@@ -942,6 +942,7 @@ MonoBehaviour:
   anchorId: table.poker
   displayName: Texas Hold'em
   dealerPosition: {fileID: 1000211}
+  tableScenePath: Assets/PokerTable/PokerTablePreview.scene
 
 --- !u!1 &1000210
 GameObject:

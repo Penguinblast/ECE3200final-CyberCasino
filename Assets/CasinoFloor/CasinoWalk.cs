@@ -10,14 +10,26 @@ public sealed class CasinoWalk : MonoBehaviour
     private CasinoAnchor[] anchors;
     private CasinoAnchor focus;
     private bool panel;
+    private static Vector3? tableReturnPosition;
     private int direction = 1;
     private float stride;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetTableReturn()
+    {
+        tableReturnPosition = null;
+    }
 
     void Start()
     {
         avatar = GetComponent<SpriteRenderer>();
         view = Camera.main;
         anchors = FindObjectsOfType<CasinoAnchor>();
+        if (tableReturnPosition.HasValue)
+        {
+            transform.position = tableReturnPosition.Value;
+            tableReturnPosition = null;
+        }
         Follow();
     }
 
@@ -48,8 +60,14 @@ public sealed class CasinoWalk : MonoBehaviour
             float distance = Vector2.Distance(Feet(), anchor.dealerPosition.position);
             if (distance < nearest) { nearest = distance; focus = anchor; }
         }
-        if (focus && Input.GetKeyDown(KeyCode.E)) panel = !focus.RequestGame();
+        if (focus && Input.GetKeyDown(KeyCode.E)) InteractWithTable();
         Follow();
+    }
+
+    private void InteractWithTable()
+    {
+        panel = !focus.RequestGame();
+        if (!panel) tableReturnPosition = transform.position;
     }
 
     Vector2 Feet() { return (Vector2)transform.position + Vector2.down * 0.53f; }
