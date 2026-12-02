@@ -25,9 +25,16 @@ internal sealed class PokerTerminal
     GameObject input;
     CasinoAnchor table;
     DealerGame hand;
+    readonly string visitId=Guid.NewGuid().ToString("N");
     string handId, settlement, wishGuest;
-    int serial, dealSounds, targetSeat, eventNumber;
-    int raisedAt = -1;
+    int serial, dealSounds, targetSeat, eventNumber,dealerSeat;
+    PacedRoundDriver roundDriver;
+    readonly Dictionary<string,bool[]> reserveFlags=new Dictionary<string,bool[]>();
+    readonly Dictionary<string,int[]> bankrolls=new Dictionary<string,int[]>();
+    readonly string[] lastActions=new string[3];readonly List<string> actionHistory=new List<string>();
+    bool[] reserveInHand=new bool[3];int[] startingStacks;bool payoutStarted;float payoutElapsed;
+    const float PayoutDuration=3.5f;string resultText="";
+    bool blindsPosted;
     float nextRender;
     bool needsRender;
 
@@ -89,13 +96,14 @@ internal sealed class PokerTerminal
         {
             guests = new GuestTableSession(table.anchorId);
             guestTables[table.anchorId] = guests;
+            bankrolls.Remove(table.anchorId);reserveFlags.Remove(table.anchorId);
         }
 
         hand = null;
-        handId = table.anchorId + "-" + ++serial;
-        settlement = "";
+        handId = table.anchorId + "-" + visitId + "-" + ++serial;
+        settlement = "";resultText="";payoutStarted=false;payoutElapsed=0;actionHistory.Clear();Array.Clear(lastActions,0,3);
         wishGuest = session.WishActive && session.WishTable == table.anchorId ? session.VisitorName : "";
-        raisedAt = -1;
+        blindsPosted=false;
         dealSounds = 0;
         targetSeat = wishGuest == "Dex" ? 1 : 0;
         delayExposure = 0; peekSelected = peekHoleSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
@@ -196,16 +204,36 @@ internal sealed class PokerTerminal
     {
         var people = guests.GetSnapshot().Guests;
         // Reserve players fill vacated or broke seats for the rest of this visit.
-        var stacks = new[] { StackFor(people[0]), StackFor(people[1]), 1500 };
-        hand = new DealerGame(unchecked(Environment.TickCount + serial), 2, stacks, null, true);
+        int[] saved;var stacks=bankrolls.TryGetValue(table.anchorId,out saved)?(int[])saved.Clone():new[]{StackFor(people[0]),StackFor(people[1]),1500};
+        bool[] priorReserve;reserveFlags.TryGetValue(table.anchorId,out priorReserve);
+        for(int i=0;i<2;i++){reserveInHand[i]=UsesReserve(people[i]);if(stacks[i]<20||(reserveInHand[i]&&(priorReserve==null||!priorReserve[i]))){stacks[i]=400;actionHistory.Add("Reserve "+(i+1)+" buys in: 400");}}
+        if(stacks[2]<20){stacks[2]=1500;actionHistory.Add("House rebuys: 1500");} // Explicit house rebuy between hands, not a reset each hand.
+        startingStacks=(int[])stacks.Clone();
+        dealerSeat=(serial+1)%3;
+        hand = new DealerGame(unchecked(Environment.TickCount + serial), dealerSeat, stacks, null, true);
         hand.SetPartner(EffectivePartnerSeat);
         hand.Event += OnDealerEvent;
+        var strategies=new[]{new PersonalityBetStrategy(serial*17,.25f),new PersonalityBetStrategy(serial*19,.75f),new PersonalityBetStrategy(serial*23,.45f)};
+        roundDriver=new PacedRoundDriver(hand,context=>{
+            var partner=hand.GetSnapshot();
+            if(context.Seat==EffectivePartnerSeat&&partner.PartnerIntent!="None"){
+                var kind=(partner.PartnerIntent=="Fold"||(partner.PartnerIntent=="Hold"&&context.ToCall>0))?BetKind.Fold:partner.PartnerIntent=="Raise"&&context.CanRaise&&context.Stack+hand.Bets.Street[context.Seat]>=context.MinimumRaiseTo?BetKind.RaiseTo:BetKind.CheckCall;
+                return new DealerPrototype.BetDecision(kind,kind==BetKind.RaiseTo?context.MinimumRaiseTo:0);
+            }
+            return strategies[context.Seat].Decide(context);
+        });
+        roundDriver.BetActed+=notice=>{lastActions[notice.Seat]=notice.Label;actionHistory.Add(SeatName(notice.Seat)+": "+notice.Label);if(actionHistory.Count>5)actionHistory.RemoveAt(0);needsRender=true;};
     }
 
     void OnDealerEvent(GameEvent change)
     {
-        if (change.Kind == "DealCompleted")
+        if (change.Kind == "DealCompleted"){
             view.PlaySound(PokerTableSound.Deal, handId + "-deal-" + ++dealSounds);
+            if(hand.GetSnapshot().Board.Length>0){for(int i=0;i<3;i++)lastActions[i]=hand.Bets.Folded[i]?"FOLD":hand.Bets.Stacks[i]==0?"ALL-IN":"";actionHistory.Add(hand.GetSnapshot().Board.Length==3?"FLOP":hand.GetSnapshot().Board.Length==4?"TURN":"RIVER");if(actionHistory.Count>5)actionHistory.RemoveAt(0);}
+            if(hand.GetSnapshot().Holes.All(h=>h.Length==2)&&hand.GetSnapshot().Board.Length==0&&!blindsPosted){blindsPosted=true;
+                int sb=(dealerSeat+1)%3,bb=(dealerSeat+2)%3;lastActions[sb]="SMALL BLIND "+hand.Bets.Street[sb];lastActions[bb]="BIG BLIND "+hand.Bets.Street[bb];actionHistory.Add(SeatName(sb)+": "+lastActions[sb]);actionHistory.Add(SeatName(bb)+": "+lastActions[bb]);
+            }
+        }
         if ((change.Kind == "CheatCompleted" || change.Kind == "Delay") && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed)
         {
             delayExposure += change.Exposure;
@@ -227,8 +255,9 @@ internal sealed class PokerTerminal
         if (hand != null && string.IsNullOrEmpty(settlement))
         {
             hand.SetPartner(EffectivePartnerSeat);
-            hand.Tick(dt);
-            if (hand.Phase == Phase.Finished) FinishHand();
+            if(!payoutStarted)roundDriver.Tick(dt);
+            if (hand.Phase == Phase.Finished && !payoutStarted) FinishHand();
+            if(payoutStarted){payoutElapsed=Math.Min(PayoutDuration,payoutElapsed+dt);if(payoutElapsed>=PayoutDuration)settlement=resultText;needsRender=true;}
             else if (hand.Phase == Phase.Failed) settlement = "FAILED: inspection confirmed tampering.";
         }
 
@@ -250,37 +279,21 @@ internal sealed class PokerTerminal
             return;
         }
 
-        var context = hand.GetBetContext();
-        var partner=hand.GetSnapshot();
-        if(context.Seat==EffectivePartnerSeat&&partner.PartnerIntent!="None"){
-            var kind=(partner.PartnerIntent=="Fold"||(partner.PartnerIntent=="Hold"&&context.ToCall>0))?BetKind.Fold:partner.PartnerIntent=="Raise"&&context.CanRaise&&context.Stack+hand.Bets.Street[context.Seat]>=context.MinimumRaiseTo?BetKind.RaiseTo:BetKind.CheckCall;
-            hand.SubmitBet(new DealerPrototype.BetDecision(kind,kind==BetKind.RaiseTo?context.MinimumRaiseTo:0));needsRender=true;return;
-        }
-        int minimumBet = 20;
-        if (hand.GetSnapshot().Board.Length == 0 && context.Seat < 2 && raisedAt < 0)
-        {
-            var recommendation = guests.GetBetDecisions(minimumBet)[context.Seat];
-            int raise = Math.Min(recommendation.Amount, context.Stack + hand.Bets.Street[context.Seat]);
-            if (recommendation.ShouldBet && context.CanRaise && raise >= context.MinimumRaiseTo)
-            {
-                raisedAt = context.Seat;
-                hand.SubmitBet(new DealerPrototype.BetDecision(BetKind.RaiseTo, raise));
-                needsRender = true;
-                return;
-            }
-        }
-        hand.SubmitBet(new DealerPrototype.BetDecision(BetKind.CheckCall));
-        needsRender = true;
+        operationMessage="Betting proceeds automatically, one guest at a time.";
+        needsRender=true;
     }
 
     void FinishHand()
     {
+        payoutStarted=true;
         var snapshot = hand.GetSnapshot();
+        bankrolls[table.anchorId]=(int[])hand.Bets.Stacks.Clone();
+        reserveFlags[table.anchorId]=(bool[])reserveInHand.Clone();
         var rounds = new List<RoundSettlement>(2);
         var previousGuests = guests.GetSnapshot().Guests;
         for (int i = 0; i < 2; i++)
         {
-            if (UsesReserve(previousGuests[i])) continue;
+            if (reserveInHand[i]) continue;
             int delta = hand.Awards[i] - hand.Bets.Committed[i];
             var outcome = delta > 0 ? GuestRoundOutcome.Win : delta < 0 ? GuestRoundOutcome.Loss : GuestRoundOutcome.Push;
             rounds.Add(new RoundSettlement(SeatIds[i], outcome, delta));
@@ -291,19 +304,20 @@ internal sealed class PokerTerminal
         int mode = 0;
         if (winner >= 0 && !houseWon)
         {
-            var evaluated = DealerPrototype.Poker.Evaluate(snapshot.Holes[winner].Concat(snapshot.Board));
-            mode = evaluated.Category == 8 && evaluated.Kickers[0] == 14 ? 2 : 1;
+            mode=1;
+            if(snapshot.Board.Length>=3){var evaluated=DealerPrototype.Poker.Evaluate(snapshot.Holes[winner].Concat(snapshot.Board));if(evaluated.Category==8&&evaluated.Kickers[0]==14)mode=2;}
         }
 
-        if (winner >= 0 && session.PlayTable(table.anchorId, mode))
-            settlement = session.LastResult;
+        if (session.RecordPokerHand(handId,table.anchorId,hand.Bets.Stacks[2]-startingStacks[2],winner>=0&&winner<2,winner==targetSeat,mode==2))
+            resultText = session.LastResult;
         else
-            settlement = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";
+            resultText = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";
 
-        settlement = (winner < 0 ? "SPLIT POT" : "WINNER: " + (winner == 0 ? "Mara" : winner == 1 ? "Dex" : "House")) + "\n" + settlement;
+        resultText = (winner < 0 ? "SPLIT POT" : "WINNER: " + SeatName(winner)) + "\n" + resultText;
+        resultText += "\n" + string.Join("\n",Enumerable.Range(0,3).Select(i=>SeatName(i)+": received "+hand.Awards[i]+", net "+(hand.Bets.Stacks[i]-startingStacks[i]).ToString("+0;-0;0")+", balance "+hand.Bets.Stacks[i]).ToArray());
         var updatedGuests = guests.GetSnapshot().Guests;
         if (Enumerable.Range(0, 2).Any(i => !previousGuests[i].HasLeft && updatedGuests[i].HasLeft))
-            settlement += "\nA guest walked away after consecutive losses.";
+            resultText += "\nA guest walked away after consecutive losses.";
         needsRender = true;
     }
 
@@ -332,24 +346,30 @@ internal sealed class PokerTerminal
         bool finished = !string.IsNullOrEmpty(settlement);
         bool active = hand != null && !finished;
         bool inspection = tableGuests.PendingInspection != null;
+        var visibleAwards=payoutStarted?hand.Awards.Select(amount=>Mathf.FloorToInt(amount*PayoutProgress)).ToArray():new int[3];
         var seats = new PokerSeatState[3];
         for (int i = 0; i < seats.Length; i++)
         {
-            bool vacant = i < 2 && UsesReserve(tableGuests.Guests[i]);
+            bool vacant = i < 2 && reserveInHand[i];
             string name = i == 0 ? "Mara" : i == 1 ? "Dex" : "House";
             if (vacant) name = "Reserve";
             if (wishGuest.Length != 0 && i == targetSeat) name = wishGuest;
             seats[i] = new PokerSeatState
             {
                 Id = SeatIds[i],
-                Name = name,
+                Name = name, PositionLabel=i==dealerSeat?"D":i==(dealerSeat+1)%3?"SB":"BB",
+                Folded=hand.Bets.Folded[i], LastAction=lastActions[i],
+                IsWinner=payoutStarted&&(hand.Winners.Contains(i)||hand.Bets.Stacks[i]>startingStacks[i]),
+                SplitWinner=payoutStarted&&hand.Winners.Length>1&&hand.Winners.Contains(i),
+                HasLost=payoutStarted&&hand.Bets.Stacks[i]<startingStacks[i],
+                NetGain=payoutStarted?hand.Bets.Stacks[i]-startingStacks[i]:0,
                 Traits = i < 2 && !vacant ? tableGuests.Guests[i].Identity + " / " + tableGuests.Guests[i].Personality : i == 2 ? "House dealer" : "Reserve player",
                 Alertness = i < 2 && !vacant ? tableGuests.Guests[i].Alertness : 0,
                 IsPartner = !vacant && i == PartnerSeat,
                 IsEscortTarget = !vacant && i == EscortSeat,
                 Portrait = portraits[i],
-                Stack = snapshot?.Stacks[i] ?? (i == 2 ? 1500 : StackFor(tableGuests.Guests[i])),
-                Bet = hand?.Bets.Street[i] ?? 0,
+                Stack = snapshot.Stacks[i] - (payoutStarted?hand.Awards[i]-visibleAwards[i]:0),
+                Bet = payoutStarted?0:hand.Bets.Street[i],
                 HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.VisibleHoles[i]
                     .Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray()
             };
@@ -363,24 +383,27 @@ internal sealed class PokerTerminal
         view.Render(new PokerTableState
         {
             HandId = handId,
+            Resolving=payoutStarted,PayoutProgress=PayoutProgress,PayoutAwards=payoutStarted?(int[])hand.Awards.Clone():new int[3],
+            ActionLog=string.Join("\n",actionHistory.ToArray()),
+            ResultTitle=payoutStarted?string.Join(" / ",Enumerable.Range(0,3).Where(i=>hand.Awards[i]>0).Select(i=>SeatName(i)+" +"+hand.Awards[i]).ToArray()):"",
             Preparing=snapshot.Preparing, StashPresent=snapshot.Stash!=null, StashCard=snapshot.Stash!=null&&snapshot.Stash.CardId.HasValue?ToCard(new Card(snapshot.Stash.CardId.Value)):PokerCard.FaceDown,
             Tracking=string.Join(" / ",snapshot.Tracked.Select(t=>new Card(t.CardId).ToString()+" "+(t.DeckPosition<0?"out of deck":"#"+(t.DeckPosition+1))).ToArray()),
             CoverSeconds=snapshot.CoverRemaining, PartnerAvailable=snapshot.PartnerSeat>=0, PartnerIntent=snapshot.PartnerIntent, NextDealSeat=snapshot.NextSeat,
             Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
             TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
-            CanOperate=active && !inspection && snapshot.ActionRemaining<=0 && snapshot.Remaining>0,
+            CanOperate=active && !payoutStarted && !inspection && snapshot.ActionRemaining<=0 && snapshot.Remaining>0,
             CompletedActions=snapshot.CompletedActions, ActiveOperation=snapshot.Operation, ActionProgress=snapshot.ActionProgress, ActiveIndex=snapshot.ActiveIndex, DistractionsLeft=snapshot.DistractionsLeft,
             Operation = operationMessage + " | " + snapshot.Operation + " " + snapshot.ActionRemaining.ToString("F1") + "s",
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),
-            Pot = hand?.Bets.Committed.Sum() ?? 0,
-            ActingSeatId = active && hand.Phase == Phase.Betting && !hand.Bets.Complete ? SeatIds[hand.Bets.Actor] : null,
-            TimerTarget = active ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
+            Pot = hand.Bets.Committed.Sum() - visibleAwards.Sum(),
+            ActingSeatId = active && !payoutStarted && hand.Phase == Phase.Betting && !hand.Bets.Complete ? SeatIds[hand.Bets.Actor] : null,
+            TimerTarget = active && !payoutStarted ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
             RemainingSeconds = Mathf.CeilToInt(snapshot.Preparing?snapshot.PreparationRemaining:snapshot.Remaining),
-            Skills = finished ? Array.Empty<PokerSkillState>() : inspection ?
+            Skills = finished || payoutStarted ? Array.Empty<PokerSkillState>() : inspection ?
                 new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } : snapshot.Preparing ? new[]{Option("shuffle","Shuffle",snapshot.ActionRemaining<=0),Option("preserve","Keep top 5",snapshot.ActionRemaining<=0),Option("start","Start dealing",snapshot.ActionRemaining<=0)} :
-                new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Bet / next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
+                new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting && hand.Bets.Complete), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
             Settlement = settlement
         });
         foreach (var reaction in reactions) view.PlayReaction(reaction);
@@ -389,6 +412,8 @@ internal sealed class PokerTerminal
         needsRender = false;
     }
 
+    float PayoutProgress => !payoutStarted?0:Mathf.Clamp01(payoutElapsed/PayoutDuration);
+    string SeatName(int i){if(i<2&&reserveInHand[i])return "Reserve "+(i+1);if(wishGuest.Length!=0&&i==targetSeat)return wishGuest;return i==0?"Mara":i==1?"Dex":"House";}
     static string Street(Snapshot snapshot)
     {
         if(snapshot.Preparing)return "PREPARATION";

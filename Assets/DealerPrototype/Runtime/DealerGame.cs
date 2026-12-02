@@ -14,6 +14,7 @@ public sealed class DealerGame {
  readonly HashSet<int> marked=new HashSet<int>();Card? stash;bool preparing,shuffleDone;float prepRemaining=20,coverRemaining;int partnerSeat=-1;string partnerIntent="None";int coversLeft=2;
  public void SetPartner(int seat){if(seat < -1 || seat > 2)throw new ArgumentException("seat");partnerSeat=seat;}
  readonly int dealer;int dealt,street;bool expired;float idle;Action commit;float actionLeft,actionDuration;int activeIndex,distractionsLeft=2,completedActions;Skill actionSkill;
+ public bool AutoCompleteAfterTimeout=true;
  public Phase Phase{get;private set;} public float Remaining{get;private set;} public bool Inspecting{get;private set;} public Betting Bets{get;private set;} public int[] Awards{get;private set;} public int[] Winners{get;private set;}
  public event Action<GameEvent> Event;
  public DealerGame(int seed,int dealerSeat=0,int[] stacks=null,IEnumerable<int> fixedDeck=null,bool preparation=false){preparing=preparation;if(dealerSeat<0||dealerSeat>2)throw new ArgumentException("dealerSeat");dealer=dealerSeat;deck=(fixedDeck??Enumerable.Range(0,52)).Select(i=>new Card(i)).ToList();if(deck.Count!=52||deck.Select(c=>c.Id).Distinct().Count()!=52)throw new ArgumentException("Deck must be permutation 0..51");if(fixedDeck==null){var r=new Random(seed);for(int i=51;i>0;i--){int j=r.Next(i+1);Card c=deck[i];deck[i]=deck[j];deck[j]=c;}}Bets=new Betting(stacks??new[]{500,500,500});Remaining=75;Phase=Phase.Hole;}
@@ -74,8 +75,8 @@ public sealed class DealerGame {
  float elapsed=expired?dt:Math.Min(dt,Remaining);float before=idle;idle+=elapsed;float exposure=IdleIntegral(idle)-IdleIntegral(before);Remaining=Math.Max(0,Remaining-elapsed);
  if(commit!=null){actionLeft-=elapsed;if(actionLeft<=0){var f=commit;commit=null;actionLeft=0;f();}}
  if(Remaining<=0&&!expired){expired=true;if(commit!=null&&actionSkill!=Skill.Deal&&actionSkill!=Skill.Advance){commit=null;actionLeft=0;}Emit("TimeExpired",-1,0,Skill.Advance);}
- if(exposure>0)Emit("Delay",-1,exposure*(coverRemaining>0?.3f:1),Skill.Advance);
- if(expired&&commit==null&&!Inspecting&&Phase!=Phase.Finished&&Phase!=Phase.Failed){if(Phase==Phase.Betting){if(Bets.Complete)Advance();else SubmitBet(new BetDecision(BetKind.CheckCall));}else Deal(Skill.Deal);}
+ if(exposure>0&&!expired)Emit("Delay",-1,exposure*(coverRemaining>0?.3f:1),Skill.Advance);
+ if(AutoCompleteAfterTimeout&&expired&&commit==null&&!Inspecting&&Phase!=Phase.Finished&&Phase!=Phase.Failed){if(Phase==Phase.Betting){if(Bets.Complete)Advance();else SubmitBet(new BetDecision(BetKind.CheckCall));}else Deal(Skill.Deal);}
  }
  static float IdleIntegral(float t){return Math.Max(0,Math.Min(t,25)-12)*0.2f+Math.Max(0,t-25)*0.4f;}
 }

@@ -180,17 +180,13 @@ namespace CyberCasino.Poker
 
         private void BuildSettlement()
         {
-            var shade = Block(layout, "Settlement", 0, 0, 1280, 720, new Color32(6, 11, 13, 210));
-            shade.raycastTarget = true;
-            var dialog = Panel(shade.rectTransform, "Settlement dialog", 377, 231, 526, 253, Gold, PanelFill);
-            Label(dialog, "Heading", "HAND SETTLEMENT", 20, 22, 484, 45, 28, Gold, TextAnchor.MiddleCenter, true);
-            settlementText = Label(dialog, "Result", "", 25, 75, 474, 84, 21, Ink, TextAnchor.MiddleCenter, textFont: dataFont);
-            settlementReturn = MakeButton(dialog, "Return to lobby", 41, 183, 214, 43, () => lobbyAction?.Invoke(), true);
-            settlementNext = MakeButton(dialog, "Next hand", 271, 183, 214, 43, () => nextAction?.Invoke(), true);
-            settlementNext.gameObject.SetActive(false);
-            settlementReturn.gameObject.SetActive(false);
-            settlementOverlay = shade.gameObject;
-            settlementOverlay.SetActive(false);
+            var dialog = Panel(layout,"Table result",58,543,1164,160,Gold,PanelFill);
+            Label(dialog,"Heading","HAND RESULT — stay at table or start next hand",15,5,800,24,20,Gold,TextAnchor.MiddleLeft,true);
+            settlementText=Label(dialog,"Result","",15,32,795,117,16,Ink,TextAnchor.UpperLeft,textFont:dataFont);
+            settlementNext=MakeButton(dialog,"Next hand",846,52,293,38,()=>nextAction?.Invoke(),true);
+            settlementReturn=MakeButton(dialog,"Return to lobby",846,104,293,35,()=>lobbyAction?.Invoke(),true);
+            settlementNext.gameObject.SetActive(nextAction!=null);settlementReturn.gameObject.SetActive(lobbyAction!=null);
+            settlementOverlay=dialog.parent.gameObject;settlementOverlay.SetActive(false);
         }
 
         private void BuildReactionNotice()
@@ -218,6 +214,10 @@ namespace CyberCasino.Poker
             alertFill.rectTransform.anchorMin = alertFill.rectTransform.anchorMax = new Vector2(0,0);
             alertFill.rectTransform.pivot = new Vector2(0,0);
             alertFill.rectTransform.anchoredPosition = new Vector2(1,1);
+            var position=Label(root,"Dealer and blinds","",185,90,45,20,14,Gold,TextAnchor.MiddleCenter,true);
+            var outcome=Label(root,"Outcome","",55,-25,145,24,17,Gold,TextAnchor.MiddleCenter,true);
+            var emotion=Label(root,"Emotion","",0,7,65,35,15,Ink,TextAnchor.MiddleCenter,true);
+            var action=Label(root,"Bet action","",0,108,240,22,16,Gold,TextAnchor.MiddleCenter,true);
             var partner = Label(root, "Partner badge", "ALLY", 0, 56, 65, 22, 15, Gold, TextAnchor.MiddleCenter, true);
             var escort = Label(root, "Escort badge", "ESCORT", 0, 81, 65, 22, 14, Alert, TextAnchor.MiddleCenter, true);
             var info = Panel(root, "Guest hover details", -5, -65, 250, 61, Edge, PanelFill);
@@ -239,7 +239,7 @@ namespace CyberCasino.Poker
             var bet = Label(root, "Current wager", "", 132, 198, 104, 18, 13, Gold, TextAnchor.MiddleCenter);
             info.parent.gameObject.SetActive(false); moneyInfo.parent.gameObject.SetActive(false);
             return new SeatDisplay {
-                Root=root, Portrait=portrait, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
+                Root=root, Portrait=portrait, Position=position, Outcome=outcome, Emotion=emotion, Action=action, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
                 HoleCards=holeCards, ReactionHighlight=reaction, Turn=turn.gameObject,
                 Info=info.parent.gameObject, MoneyInfo=moneyInfo.parent.gameObject,
                 MoneyRect=money, ChipPieces=chips, AlertFill=alertFill.rectTransform,

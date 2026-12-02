@@ -5,7 +5,7 @@ namespace DealerPrototype {
 public enum BetKind { Fold, CheckCall, RaiseTo }
 public struct BetDecision { public BetKind Kind; public int Amount; public BetDecision(BetKind kind,int amount=0){Kind=kind;Amount=amount;} }
 public sealed class BetContext {
- public int Seat,Stack,ToCall,MinimumRaiseTo,Pot; public bool CanRaise;
+ public int Seat,Stack,StreetContribution,ToCall,MinimumRaiseTo,Pot; public bool CanRaise;
  public Card[] Hole,Board; public HandValue CurrentHand;
 }
 public interface IBetStrategy { BetDecision Decide(BetContext context); }
@@ -20,7 +20,7 @@ public sealed class Betting {
  void Begin(int first){for(int i=0;i<3;i++){pending[i]=!Folded[i]&&Stacks[i]>0;lastActed[i]=-1;}Complete=false;Choose(first);}
  void Choose(int start){if(Folded.Count(x=>!x)<=1){Complete=true;Actor=-1;return;}var active=Enumerable.Range(0,3).Where(i=>!Folded[i]&&Stacks[i]>0).ToArray();if(active.Length<=1){if(active.Length==0||Street[active[0]]>=current){Complete=true;Actor=-1;return;}}
  for(int n=0;n<3;n++){int i=(start+n)%3;if(pending[i]&&!Folded[i]&&Stacks[i]>0){Actor=i;return;}}Complete=true;Actor=-1;}
- public BetContext Context(Card[] hole,Card[] board){int s=Actor;if(Complete)throw new InvalidOperationException();return new BetContext{Seat=s,Stack=Stacks[s],ToCall=Math.Max(0,current-Street[s]),MinimumRaiseTo=current+minimum,Pot=Committed.Sum(),CanRaise=(lastActed[s]<0||current-lastActed[s]>=minimum)&&Enumerable.Range(0,3).Any(i=>i!=s&&!Folded[i]&&Stacks[i]>0),Hole=(Card[])hole.Clone(),Board=(Card[])board.Clone(),CurrentHand=board.Length>=3?Poker.Evaluate(hole.Concat(board)):null};}
+ public BetContext Context(Card[] hole,Card[] board){int s=Actor;if(Complete)throw new InvalidOperationException();return new BetContext{Seat=s,Stack=Stacks[s],StreetContribution=Street[s],ToCall=Math.Max(0,current-Street[s]),MinimumRaiseTo=current+minimum,Pot=Committed.Sum(),CanRaise=(lastActed[s]<0||current-lastActed[s]>=minimum)&&Enumerable.Range(0,3).Any(i=>i!=s&&!Folded[i]&&Stacks[i]>0),Hole=(Card[])hole.Clone(),Board=(Card[])board.Clone(),CurrentHand=board.Length>=3?Poker.Evaluate(hole.Concat(board)):null};}
  public void Act(BetDecision d){if(Complete)throw new InvalidOperationException("No actor");int s=Actor;int call=Math.Max(0,current-Street[s]);
  if(d.Kind==BetKind.Fold)Folded[s]=true;
  else if(d.Kind==BetKind.CheckCall)Pay(s,Math.Min(call,Stacks[s]));

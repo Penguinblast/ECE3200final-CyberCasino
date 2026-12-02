@@ -76,6 +76,7 @@ namespace CyberCasino.Poker
             }
 
             RenderDeckWindow(state);
+            RenderResults(state);
             streetText.text = string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street;
             potChips.SetActive(state.Pot > 0);
             potText.text = state.Pot.ToString("N0");
@@ -94,7 +95,7 @@ namespace CyberCasino.Poker
         {
             int seconds = Mathf.Max(0, state.RemainingSeconds);
             bool running = state.TimerTarget != PokerTimerTarget.None;
-            timerHeading.text = running && seconds == 0 ? "TIME UP" : "TIME LEFT";
+            timerHeading.text = running && seconds == 0 ? "DEALER LOCKED" : "TIME LEFT";
             secondsText.text = running ? seconds.ToString("00") + " s" : "—";
             secondsText.color = !running ? Muted : seconds <= 5 ? Alert : Ink;
             timerTargetText.color = Ink;
@@ -110,7 +111,7 @@ namespace CyberCasino.Poker
                         : string.IsNullOrEmpty(seatId) ? "Unknown seat" : seatId;
                     break;
                 case PokerTimerTarget.Dealer:
-                    timerTargetText.text = "Remote link";
+                    timerTargetText.text = seconds==0?"Table continues":"Remote link";
                     timerTargetText.color = Gold;
                     break;
                 case PokerTimerTarget.None:
@@ -185,6 +186,7 @@ namespace CyberCasino.Poker
         private void Update()
         {
             if (layout == null) return;
+            AnimateTransfers();
 
             foreach (var seat in seats)
             {
@@ -204,6 +206,12 @@ namespace CyberCasino.Poker
             if (newHand || display.Id != seat?.Id)
                 display.ReactionHighlight.SetActive(false);
 
+            display.Position.text=seat?.PositionLabel??"";
+            display.Winner=seat?.IsWinner??false;display.Loser=seat?.HasLost??false;display.Folded=seat?.Folded??false;
+            display.Outcome.text=display.Winner?(seat.SplitWinner?"SPLIT":"WINNER"):display.Loser?"LOSS":"";
+            display.Emotion.text=display.Winner?"Ha ha!":display.Loser?"...":"";
+            display.Action.text=seat?.LastAction??"";
+            if(display.Folded)display.Action.text="FOLD";
             display.Id = seat?.Id;
             display.Turn.SetActive(acting);
             display.Portrait.sprite = seat?.Portrait;
@@ -251,6 +259,8 @@ namespace CyberCasino.Poker
             public string Id;
             public RectTransform Root, MoneyRect, AlertFill;
             public Image Portrait;
+            public bool Winner,Loser,Folded,Celebrating;
+            public Text Position,Outcome,Emotion,Action;
             public Text Name, Traits, Stack, Delta, Bet;
             public GameObject Turn, Info, MoneyInfo, Partner, Escort;
             public GameObject[] ChipPieces;

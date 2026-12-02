@@ -27,6 +27,7 @@ namespace CyberCasino.Poker
         // Only used when TimerTarget is Seat. It can differ from ActingSeatId.
         public string TimerSeatId;
         public int RemainingSeconds;
+        public bool Resolving;public float PayoutProgress;public int[] PayoutAwards;public string ResultTitle,ActionLog;
         public string Settlement;
     }
 
@@ -38,6 +39,7 @@ namespace CyberCasino.Poker
     {
         public string Id;
         public string Name;
+        public string PositionLabel;public bool Folded,IsWinner,SplitWinner,HasLost;public string LastAction;public int NetGain;
         public string Traits;
         public float Alertness;
         public bool IsPartner;
