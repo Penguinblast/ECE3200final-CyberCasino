@@ -14,6 +14,10 @@ namespace CyberCasino.Poker
         public PokerCard[] TopDeck = Array.Empty<PokerCard>();
         public PokerCard[] BottomDeck = Array.Empty<PokerCard>();
         public string Operation;
+        public string ActiveOperation;
+        public bool CanOperate;
+        public float ActionProgress;
+        public int ActiveIndex,DistractionsLeft;
         public string HandId;
         public string Street;
         public int Pot;

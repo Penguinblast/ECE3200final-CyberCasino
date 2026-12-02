@@ -3,14 +3,14 @@ using System.Linq;
 using System.Collections.Generic;
 namespace DealerPrototype {
 public enum Phase { Hole, Betting, Flop, Turn, River, Finished, Failed }
-public enum Skill { PeekOne, PeekThree, PeekBottom, Deal, SecondDeal, BottomDeal, SortTop, Cut, SwapHole, SwapBoard, Advance }
+public enum Skill { PeekOne, PeekThree, PeekBottom, Deal, SecondDeal, BottomDeal, SortTop, Cut, SwapHole, SwapBoard, Advance, PeekSeven, PeekHole, BuryTop, ExchangeEnds, Distract }
 public sealed class Command {public Skill Skill;public int Index,Seat;public int[] Order;}
 public sealed class GameEvent {public string Kind;public int Seat;public float Exposure;public Skill Skill;}
 public sealed class Slot {public int Position;public int? CardId;}
-public sealed class Snapshot {public Phase Phase;public float Remaining,ActionRemaining;public string Operation;public Slot[] Top,Bottom;public Card[][] Holes;public Card[] Board;public int NextSeat;public bool Inspecting;public int[] Stacks;}
+public sealed class Snapshot {public Slot[][] VisibleHoles;public float ActionProgress;public int ActiveIndex,DistractionsLeft;public Phase Phase;public float Remaining,ActionRemaining;public string Operation;public Slot[] Top,Bottom;public Card[][] Holes;public Card[] Board;public int NextSeat;public bool Inspecting;public int[] Stacks;}
 public sealed class DealerGame {
  readonly List<Card> deck;readonly HashSet<int> known=new HashSet<int>();readonly List<Card>[] holes={new List<Card>(),new List<Card>(),new List<Card>()};readonly List<Card> board=new List<Card>(),burn=new List<Card>();
- readonly int dealer;int dealt,street;bool expired;float idle;Action commit;float actionLeft;Skill actionSkill;
+ readonly int dealer;int dealt,street;bool expired;float idle;Action commit;float actionLeft,actionDuration;int activeIndex,distractionsLeft=2;Skill actionSkill;
  public Phase Phase{get;private set;} public float Remaining{get;private set;} public bool Inspecting{get;private set;} public Betting Bets{get;private set;} public int[] Awards{get;private set;} public int[] Winners{get;private set;}
  public event Action<GameEvent> Event;
  public DealerGame(int seed,int dealerSeat=0,int[] stacks=null,IEnumerable<int> fixedDeck=null){if(dealerSeat<0||dealerSeat>2)throw new ArgumentException("dealerSeat");dealer=dealerSeat;deck=(fixedDeck??Enumerable.Range(0,52)).Select(i=>new Card(i)).ToList();if(deck.Count!=52||deck.Select(c=>c.Id).Distinct().Count()!=52)throw new ArgumentException("Deck must be permutation 0..51");if(fixedDeck==null){var r=new Random(seed);for(int i=51;i>0;i--){int j=r.Next(i+1);Card c=deck[i];deck[i]=deck[j];deck[j]=c;}}Bets=new Betting(stacks??new[]{500,500,500});Remaining=75;Phase=Phase.Hole;}
@@ -18,27 +18,32 @@ public sealed class DealerGame {
  Card Take(int i){Card c=deck[i];deck.RemoveAt(i);return c;}
  int NextSeat{get{return (dealer+1+dealt)%3;}}
  bool Dealing{get{return Phase==Phase.Hole||Phase==Phase.Flop||Phase==Phase.Turn||Phase==Phase.River;}}
- public Snapshot GetSnapshot(){return new Snapshot{Phase=Phase,Remaining=Remaining,ActionRemaining=actionLeft,Operation=commit==null?"Idle":actionSkill.ToString(),Top=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>new Slot{Position=i,CardId=known.Contains(deck[i].Id)?(int?)deck[i].Id:null}).ToArray(),Bottom=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>{Card c=deck[deck.Count-1-i];return new Slot{Position=i,CardId=known.Contains(c.Id)?(int?)c.Id:null};}).ToArray(),Holes=holes.Select(h=>h.ToArray()).ToArray(),Board=board.ToArray(),NextSeat=Phase==Phase.Hole?NextSeat:-1,Inspecting=Inspecting,Stacks=(int[])Bets.Stacks.Clone()};}
+ public Snapshot GetSnapshot(){return new Snapshot{VisibleHoles=holes.Select((h,seat)=>h.Select((c,i)=>new Slot{Position=i,CardId=known.Contains(c.Id)||(Phase==Phase.Finished&&board.Count==5&&!Bets.Folded[seat])?(int?)c.Id:null}).ToArray()).ToArray(),ActionProgress=commit==null?0:1-actionLeft/actionDuration,ActiveIndex=activeIndex,DistractionsLeft=distractionsLeft,Phase=Phase,Remaining=Remaining,ActionRemaining=actionLeft,Operation=commit==null?"Idle":actionSkill.ToString(),Top=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>new Slot{Position=i,CardId=known.Contains(deck[i].Id)?(int?)deck[i].Id:null}).ToArray(),Bottom=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>{Card c=deck[deck.Count-1-i];return new Slot{Position=i,CardId=known.Contains(c.Id)?(int?)c.Id:null};}).ToArray(),Holes=holes.Select(h=>h.ToArray()).ToArray(),Board=board.ToArray(),NextSeat=Phase==Phase.Hole?NextSeat:-1,Inspecting=Inspecting,Stacks=(int[])Bets.Stacks.Clone()};}
  public bool TryStartAction(Command c,out string error){error=null;if(c==null){error="Missing command";return false;}if(commit!=null||Inspecting||Phase==Phase.Finished||Phase==Phase.Failed){error="Busy or stopped";return false;}bool normal=c.Skill==Skill.Deal||c.Skill==Skill.Advance;if(expired&&!normal){error="Time expired";return false;}Action effect=null;float duration=0,exposure=0;int affected=c.Seat;
  switch(c.Skill){
- case Skill.PeekOne:if(c.Index<0||c.Index>=Math.Min(3,deck.Count))break;int id=deck[c.Index].Id;if(known.Contains(id))break;duration=1.2f;exposure=2;effect=()=>known.Add(id);break;
- case Skill.PeekThree:if(deck.Count<3||deck.Take(3).All(x=>known.Contains(x.Id)))break;var ids=deck.Take(3).Select(x=>x.Id).ToArray();duration=3;exposure=6;effect=()=>{foreach(int x in ids)known.Add(x);};break;
- case Skill.PeekBottom:if(deck.Count==0||known.Contains(deck.Last().Id))break;int bottom=deck.Last().Id;duration=1.2f;exposure=2;effect=()=>known.Add(bottom);break;
+ case Skill.PeekOne:if(c.Index<0||c.Index>=Math.Min(3,deck.Count))break;int id=deck[c.Index].Id;if(known.Contains(id))break;duration=1.2f;exposure=1;effect=()=>known.Add(id);break;
+ case Skill.PeekThree:if(deck.Count<3||deck.Take(3).All(x=>known.Contains(x.Id)))break;var ids=deck.Take(3).Select(x=>x.Id).ToArray();duration=2;exposure=2;effect=()=>{foreach(int x in ids)known.Add(x);};break;
+ case Skill.PeekBottom:if(deck.Count==0||known.Contains(deck.Last().Id))break;int bottom=deck.Last().Id;duration=1.2f;exposure=1;effect=()=>known.Add(bottom);break;
  case Skill.Deal:case Skill.SecondDeal:case Skill.BottomDeal:
- if(!Dealing)break;if(c.Skill!=Skill.Deal&&Phase==Phase.Flop)break;duration=c.Skill==Skill.Deal?(Phase==Phase.Hole?0.6f:Phase==Phase.Flop?1.6f:1f):c.Skill==Skill.SecondDeal?1.4f:1.8f;exposure=c.Skill==Skill.SecondDeal?5:c.Skill==Skill.BottomDeal?7:0;affected=Phase==Phase.Hole?NextSeat:-1;Skill ds=c.Skill;effect=()=>Deal(ds);break;
- case Skill.SortTop:if(deck.Count<5||c.Order==null||c.Order.Length!=5||!c.Order.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,5)))break;var order=(int[])c.Order.Clone();duration=3;exposure=8;effect=()=>{var cards=deck.Take(5).ToArray();for(int i=0;i<5;i++)deck[i]=cards[order[i]];};break;
- case Skill.Cut:if(c.Index<=0||c.Index>=deck.Count)break;int cut=c.Index;duration=2;exposure=4;effect=()=>{var cards=deck.Take(cut).ToArray();deck.RemoveRange(0,cut);deck.AddRange(cards);};break;
- case Skill.SwapHole:if(Phase!=Phase.Betting||street!=0||c.Seat<0||c.Seat>2||c.Index<0||c.Index>1)break;int s=c.Seat,h=c.Index;duration=3.5f;exposure=12;effect=()=>{Card old=holes[s][h];holes[s][h]=deck[0];deck[0]=old;};break;
- case Skill.SwapBoard:if(Phase!=Phase.Betting||street==0||c.Index<0||c.Index>=board.Count||betActed)break;int b=c.Index;duration=4.5f;exposure=18;affected=-1;effect=()=>{Card old=board[b];board[b]=deck[0];deck[0]=old;};break;
+ if(!Dealing)break;if(c.Skill!=Skill.Deal&&Phase==Phase.Flop)break;duration=c.Skill==Skill.Deal?(Phase==Phase.Hole?0.6f:Phase==Phase.Flop?1.6f:1f):c.Skill==Skill.SecondDeal?1.4f:1.8f;exposure=c.Skill==Skill.SecondDeal?2:c.Skill==Skill.BottomDeal?3:0;affected=Phase==Phase.Hole?NextSeat:-1;Skill ds=c.Skill;effect=()=>Deal(ds);break;
+ case Skill.SortTop:if(deck.Count<5||c.Order==null||c.Order.Length!=5||!c.Order.OrderBy(x=>x).SequenceEqual(Enumerable.Range(0,5)))break;var order=(int[])c.Order.Clone();duration=2;exposure=3;effect=()=>{var cards=deck.Take(5).ToArray();for(int i=0;i<5;i++)deck[i]=cards[order[i]];};break;
+ case Skill.Cut:if(c.Index<=0||c.Index>=deck.Count)break;int cut=c.Index;duration=1.5f;exposure=1;effect=()=>{var cards=deck.Take(cut).ToArray();deck.RemoveRange(0,cut);deck.AddRange(cards);};break;
+ case Skill.SwapHole:if(Phase!=Phase.Betting||street!=0||c.Seat<0||c.Seat>2||c.Index<0||c.Index>1)break;int s=c.Seat,h=c.Index;duration=2.5f;exposure=5;effect=()=>{Card old=holes[s][h];holes[s][h]=deck[0];deck[0]=old;};break;
+ case Skill.SwapBoard:if(Phase!=Phase.Betting||street==0||c.Index<0||c.Index>=board.Count||betActed)break;int b=c.Index;duration=3;exposure=8;affected=-1;effect=()=>{Card old=board[b];board[b]=deck[0];known.Add(board[b].Id);known.Add(old.Id);deck[0]=old;};break;
+ case Skill.PeekSeven:if(deck.Count<7||deck.Take(7).All(x=>known.Contains(x.Id)))break;var seven=deck.Take(7).Select(x=>x.Id).ToArray();duration=4;exposure=4;effect=()=>{foreach(int x in seven)known.Add(x);};break;
+ case Skill.PeekHole:if(c.Seat<0||c.Seat>2||c.Index<0||c.Index>=holes[c.Seat].Count)break;int holeId=holes[c.Seat][c.Index].Id;if(known.Contains(holeId))break;duration=1.8f;exposure=3;effect=()=>known.Add(holeId);break;
+ case Skill.BuryTop:if(deck.Count<2)break;duration=1;exposure=1;effect=()=>{Card top=Take(0);deck.Add(top);};break;
+ case Skill.ExchangeEnds:if(deck.Count<2)break;duration=1.5f;exposure=3;effect=()=>{Card top=deck[0];deck[0]=deck[deck.Count-1];deck[deck.Count-1]=top;};break;
+ case Skill.Distract:if(distractionsLeft<=0)break;duration=2.5f;effect=()=>{distractionsLeft--;Emit("DistractionCompleted",-1,0,Skill.Distract);};break;
  case Skill.Advance:if(Phase!=Phase.Betting||!Bets.Complete)break;duration=0.01f;effect=Advance;break;
  }
  if(effect==null){error="Invalid target, phase, or already known";return false;}
  // Hole replacement is permitted only before anyone acts in preflop: handled via explicit gate.
  if(c.Skill==Skill.SwapHole&&betActed){error="Betting already started";return false;}
  
- actionLeft=duration;actionSkill=c.Skill;commit=()=>{effect();if(exposure>0)Emit("CheatCompleted",affected,exposure,c.Skill);};return true;}
+ actionLeft=actionDuration=duration;activeIndex=c.Index;actionSkill=c.Skill;commit=()=>{effect();if(exposure>0)Emit("CheatCompleted",affected,exposure,c.Skill);};return true;}
  bool betActed;
- void Deal(Skill skill){if(Phase!=Phase.Hole){burn.Add(Take(0));int count=Phase==Phase.Flop?3:1;for(int n=0;n<count;n++)board.Add(Take(skill==Skill.SecondDeal?1:skill==Skill.BottomDeal?deck.Count-1:0));street++;Bets.StartStreet(dealer);}
+ void Deal(Skill skill){if(Phase!=Phase.Hole){burn.Add(Take(0));int count=Phase==Phase.Flop?3:1;for(int n=0;n<count;n++){Card revealed=Take(skill==Skill.SecondDeal?1:skill==Skill.BottomDeal?deck.Count-1:0);board.Add(revealed);known.Add(revealed.Id);}street++;Bets.StartStreet(dealer);}
  else{holes[NextSeat].Add(Take(skill==Skill.SecondDeal?1:skill==Skill.BottomDeal?deck.Count-1:0));dealt++;if(dealt==6)Bets.StartPreflop(dealer);}
  idle=0;Emit("DealCompleted",-1,0,skill);if(dealt==6){Phase=Phase.Betting;betActed=false;}}
  void Advance(){if(Bets.Folded.Count(x=>!x)==1||street==3){Finish();return;}Phase=street==0?Phase.Flop:street==1?Phase.Turn:Phase.River;}
@@ -54,7 +59,7 @@ public sealed class DealerGame {
  if(exposure>0)Emit("Delay",-1,exposure,Skill.Advance);
  if(expired&&commit==null&&!Inspecting&&Phase!=Phase.Finished&&Phase!=Phase.Failed){if(Phase==Phase.Betting){if(Bets.Complete)Advance();else SubmitBet(new BetDecision(BetKind.CheckCall));}else Deal(Skill.Deal);}
  }
- static float IdleIntegral(float t){return Math.Max(0,Math.Min(t,12)-5)*0.8f+Math.Max(0,t-12)*1.6f;}
+ static float IdleIntegral(float t){return Math.Max(0,Math.Min(t,25)-12)*0.2f+Math.Max(0,t-25)*0.4f;}
 }
 public sealed class SuspicionAdapter {
  public readonly float[] Values=new float[3];public readonly float[] Sensitivity={1,1,1};readonly DealerGame game;

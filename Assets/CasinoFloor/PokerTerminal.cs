@@ -13,7 +13,7 @@ internal sealed class PokerTerminal
     static readonly string[] SeatIds = { "cautious-tycoon", "gambling-novice", "house-bot" };
     float delayExposure;
     string operationMessage = "";
-    bool peekSelected;
+    bool peekSelected, peekHoleSelected;
     int selectedTop = -1;
     readonly Transform host;
     readonly CasinoSession session;
@@ -96,7 +96,7 @@ internal sealed class PokerTerminal
         raisedAt = -1;
         dealSounds = 0;
         targetSeat = wishGuest == "Dex" ? 1 : 0;
-        delayExposure = 0; peekSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
+        delayExposure = 0; peekSelected = peekHoleSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
         reactions.Clear();
         BeginHand();
         Render();
@@ -112,7 +112,11 @@ internal sealed class PokerTerminal
             Render(); return;
         }
         if (hand.GetSnapshot().ActionRemaining > 0f) { operationMessage = "Wait for the current action to finish."; Render(); return; }
+        if (id != "peek" && !id.StartsWith("top:")) peekSelected=false;
+        if (id != "peekHole" && !id.StartsWith("hole:")) peekHoleSelected=false;
+        if (!id.StartsWith("top:")) selectedTop=-1;
         if (id == "peek") { peekSelected = true; operationMessage = "Click one of the first three top cards to reveal it."; Render(); return; }
+        if (id == "peekHole") { peekHoleSelected = true; operationMessage = "Click a hidden hole card to peek at it."; Render(); return; }
         var command = new Command();
         if (id.StartsWith("top:"))
         {
@@ -123,11 +127,15 @@ internal sealed class PokerTerminal
                 if (selectedTop >= 5 || index >= 5) { selectedTop = -1; operationMessage = "Sorting is limited to the first five cards."; Render(); return; }
                 command.Order[selectedTop] = index; command.Order[index] = selectedTop; selectedTop = -1; }
         }
-        else if (id.StartsWith("hole:")) { var parts=id.Split(':'); command.Skill=Skill.SwapHole; command.Seat=int.Parse(parts[1]); command.Index=int.Parse(parts[2]); }
+        else if (id.StartsWith("hole:")) { var parts=id.Split(':'); command.Skill=peekHoleSelected?Skill.PeekHole:Skill.SwapHole; peekHoleSelected=false; command.Seat=int.Parse(parts[1]); command.Index=int.Parse(parts[2]); }
         else if (id.StartsWith("board:")) { command.Skill=Skill.SwapBoard; command.Index=int.Parse(id.Substring(6)); }
         else if (id == "deal") command.Skill=Skill.Deal;
         else if (id == "second") command.Skill=Skill.SecondDeal;
         else if (id == "bottom") command.Skill=Skill.BottomDeal;
+        else if (id == "peek7") command.Skill=Skill.PeekSeven;
+        else if (id == "bury") command.Skill=Skill.BuryTop;
+        else if (id == "exchange") command.Skill=Skill.ExchangeEnds;
+        else if (id == "distract") command.Skill=Skill.Distract;
         else if (id == "peek3") command.Skill=Skill.PeekThree;
         else if (id == "peekBottom") command.Skill=Skill.PeekBottom;
         else if (id == "cut") { command.Skill=Skill.Cut;command.Index=7; }
@@ -172,6 +180,7 @@ internal sealed class PokerTerminal
                 if (observation.NewInspection != null) hand.RequestInspection();
             }
         }
+        if(change.Kind == "DistractionCompleted") { guests.CalmObservers(8); operationMessage="Distraction complete: alertness -8."; }
         needsRender = true;
     }
 
@@ -298,8 +307,8 @@ internal sealed class PokerTerminal
                 Portrait = portraits[i],
                 Stack = snapshot?.Stacks[i] ?? (i == 2 ? 1500 : StackFor(tableGuests.Guests[i])),
                 Bet = hand?.Bets.Street[i] ?? 0,
-                HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.Holes[i]
-                    .Select(card => ToCard(card)).ToArray()
+                HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.VisibleHoles[i]
+                    .Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray()
             };
         }
 
@@ -314,6 +323,8 @@ internal sealed class PokerTerminal
             Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
             TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
+            CanOperate=active && !inspection && snapshot.ActionRemaining<=0 && snapshot.Remaining>0,
+            ActiveOperation=snapshot.Operation, ActionProgress=snapshot.ActionProgress, ActiveIndex=snapshot.ActiveIndex, DistractionsLeft=snapshot.DistractionsLeft,
             Operation = operationMessage + " | " + snapshot.Operation + " " + snapshot.ActionRemaining.ToString("F1") + "s",
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),
