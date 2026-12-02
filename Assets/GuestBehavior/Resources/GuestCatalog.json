@@ -14,6 +14,7 @@
   "identities": [
     {
       "id": 1,
+      "startingChips": 1000,
       "name": "荒坂财务高管",
       "traits": [
         "胆大",
@@ -27,6 +28,7 @@
     },
     {
       "id": 2,
+      "startingChips": 700,
       "name": "军用科技退役安保",
       "traits": [
         "谨慎",
@@ -40,6 +42,7 @@
     },
     {
       "id": 3,
+      "startingChips": 400,
       "name": "刚入职的企业职员",
       "traits": [
         "好赌",
@@ -53,6 +56,7 @@
     },
     {
       "id": 4,
+      "startingChips": 1000,
       "name": "夜店老板",
       "traits": [
         "好赌",
@@ -66,6 +70,7 @@
     },
     {
       "id": 5,
+      "startingChips": 400,
       "name": "街头夜市摊主",
       "traits": [
         "守财奴",
@@ -79,6 +84,7 @@
     },
     {
       "id": 6,
+      "startingChips": 400,
       "name": "战后重建工地的临时工",
       "traits": [
         "谨慎",
@@ -92,6 +98,7 @@
     },
     {
       "id": 7,
+      "startingChips": 700,
       "name": "旧网设备维修师",
       "traits": [
         "守财奴",
@@ -105,6 +112,7 @@
     },
     {
       "id": 8,
+      "startingChips": 1000,
       "name": "地下义体零件掮客",
       "traits": [
         "贪心",
@@ -118,6 +126,7 @@
     },
     {
       "id": 9,
+      "startingChips": 400,
       "name": "初到夜之城的送货员",
       "traits": [
         "轻信",
@@ -131,6 +140,7 @@
     },
     {
       "id": 10,
+      "startingChips": 400,
       "name": "街区诊所护工",
       "traits": [
         "轻信",
@@ -144,6 +154,7 @@
     },
     {
       "id": 11,
+      "startingChips": 700,
       "name": "战后废料回收站老板",
       "traits": [
         "好赌",
@@ -157,6 +168,7 @@
     },
     {
       "id": 12,
+      "startingChips": 700,
       "name": "地下牌室的前庄家",
       "traits": [
         "好赌",
@@ -170,6 +182,7 @@
     },
     {
       "id": 13,
+      "startingChips": 700,
       "name": "地下电台主持人",
       "traits": [
         "好赌",
@@ -183,6 +196,7 @@
     },
     {
       "id": 14,
+      "startingChips": 700,
       "name": "小义体店的改装技师",
       "traits": [
         "好赌",
@@ -196,6 +210,7 @@
     },
     {
       "id": 15,
+      "startingChips": 400,
       "name": "社区食品配给站管理员",
       "traits": [
         "谨慎",
@@ -209,6 +224,7 @@
     },
     {
       "id": 16,
+      "startingChips": 1000,
       "name": "重建项目的包工头",
       "traits": [
         "谨慎",
@@ -222,6 +238,7 @@
     },
     {
       "id": 17,
+      "startingChips": 700,
       "name": "市政供水调度员",
       "traits": [
         "谨慎",
@@ -235,6 +252,7 @@
     },
     {
       "id": 18,
+      "startingChips": 700,
       "name": "给停电街区抢修线路的电工",
       "traits": [
         "谨慎",
@@ -248,6 +266,7 @@
     },
     {
       "id": 19,
+      "startingChips": 700,
       "name": "企业食堂领班",
       "traits": [
         "守财奴",
@@ -261,6 +280,7 @@
     },
     {
       "id": 20,
+      "startingChips": 400,
       "name": "临时安置点的洗衣工",
       "traits": [
         "守财奴",
@@ -274,6 +294,7 @@
     },
     {
       "id": 21,
+      "startingChips": 700,
       "name": "从前线退下来的飞行员",
       "traits": [
         "胆大",
@@ -287,6 +308,7 @@
     },
     {
       "id": 22,
+      "startingChips": 1000,
       "name": "从旧网回收遗失档案的数据打捞人",
       "traits": [
         "胆大",
@@ -300,6 +322,7 @@
     },
     {
       "id": 24,
+      "startingChips": 700,
       "name": "地下摩托赛车手",
       "traits": [
         "胆大",
@@ -313,6 +336,7 @@
     },
     {
       "id": 25,
+      "startingChips": 1000,
       "name": "替巨型企业收购的地产经纪",
       "traits": [
         "贪心",
@@ -326,6 +350,7 @@
     },
     {
       "id": 26,
+      "startingChips": 1000,
       "name": "刚拿到拆迁补偿的老城区房东",
       "traits": [
         "贪心",
@@ -339,6 +364,7 @@
     },
     {
       "id": 27,
+      "startingChips": 400,
       "name": "失业的银行柜员",
       "traits": [
         "知足",
@@ -352,6 +378,7 @@
     },
     {
       "id": 28,
+      "startingChips": 700,
       "name": "负责恢复通信的基站维护员",
       "traits": [
         "知足",
@@ -365,6 +392,7 @@
     },
     {
       "id": 29,
+      "startingChips": 400,
       "name": "战后回到夜之城的退休教师",
       "traits": [
         "知足",
@@ -378,6 +406,7 @@
     },
     {
       "id": 30,
+      "startingChips": 400,
       "name": "给安置区街坊看运势的占卜师",
       "traits": [
         "轻信",

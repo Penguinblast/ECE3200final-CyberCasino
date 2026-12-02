@@ -10,6 +10,7 @@ public sealed class CasinoWalk : MonoBehaviour
     private CasinoAnchor[] anchors;
     private CasinoAnchor focus;
     private bool panel;
+    private RouletteTable roulette;
     private int direction = 1;
     private float stride;
 
@@ -18,11 +19,13 @@ public sealed class CasinoWalk : MonoBehaviour
         avatar = GetComponent<SpriteRenderer>();
         view = Camera.main;
         anchors = FindObjectsOfType<CasinoAnchor>();
+        roulette = gameObject.AddComponent<RouletteTable>();
         Follow();
     }
 
     void Update()
     {
+        if (roulette.IsOpen) return;
         if (panel)
         {
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.E)) panel = false;
@@ -74,7 +77,7 @@ public sealed class CasinoWalk : MonoBehaviour
 
     void OnGUI()
     {
-        if (!focus) return;
+        if (!focus || (roulette != null && roulette.IsOpen)) return;
         var area = new Rect(Screen.width / 2f - 130, Screen.height - 65, 260, 42);
         GUI.Box(area, panel ? focus.displayName + "\nTable reserved  |  Esc to return" : "[E]  " + focus.displayName);
     }

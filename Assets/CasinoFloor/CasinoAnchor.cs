@@ -7,12 +7,15 @@ public sealed class CasinoAnchor : MonoBehaviour
     public Transform dealerPosition;
 
     // Subscribe when a table game is ready to take control.
-    public static event System.Action<CasinoAnchor> TableRequested;
+    public static event System.Func<CasinoAnchor, bool> TableRequested;
     public bool RequestGame()
     {
         var handler = TableRequested;
         if (handler == null) return false;
-        handler(this);
-        return true;
+        foreach (System.Func<CasinoAnchor, bool> subscriber in handler.GetInvocationList())
+        {
+            if (subscriber(this)) return true;
+        }
+        return false;
     }
 }
