@@ -6,6 +6,7 @@ using CyberCasino.Poker;
 using DealerPrototype;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using static CasinoLanguage;
 
 internal sealed class PokerTerminal
 {
@@ -46,6 +47,7 @@ internal sealed class PokerTerminal
         // Prepare the canvas and fonts at lobby startup instead of blocking the first connection.
         view = UnityEngine.Object.Instantiate(prefab, host);
         view.SkillRequested += RequestOperation;
+        view.LanguageChanged += Render;
         view.SetLobbyAction(back);
         view.SetNextHand(Prepare);
         view.gameObject.SetActive(false);
@@ -297,18 +299,18 @@ internal sealed class PokerTerminal
             };
         }
 
-        string wish = session.WishActive ? session.VisitorName + " / " + session.WishTableName + " / " + session.WishAction : "No mirror wish";
+        string wish = session.WishActive ? T(session.VisitorName) + " / " + T(session.WishTableName) + " / " + T(session.WishAction) : T("No wish in progress");
         string mission = session.MissionActive ? session.MissionProgress + "/" + session.MissionGoal
-            + " / " + Mathf.CeilToInt(session.MissionSeconds) + "s" : "No active contract";
-        view.SetLinkStatus(table.displayName.ToUpperInvariant(),
-            "CREDITS " + session.Credits + "     /     " + wish + "     /     " + mission);
+            + " / " + F("{0}s", Mathf.CeilToInt(session.MissionSeconds)) : T("No active contract");
+        view.SetLinkStatus(T(table.displayName).ToUpperInvariant(),
+            F("CREDITS {0}", session.Credits) + "     /     " + wish + "     /     " + mission);
         view.Render(new PokerTableState
         {
             HandId = handId,
             Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
             TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
-            Operation = operationMessage + " | " + snapshot.Operation + " " + snapshot.ActionRemaining.ToString("F1") + "s",
+            Operation = Operation(operationMessage) + " | " + T(snapshot.Operation) + " " + F("{0}s", snapshot.ActionRemaining.ToString("F1")),
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),
             Pot = hand?.Bets.Committed.Sum() ?? 0,
@@ -316,9 +318,9 @@ internal sealed class PokerTerminal
             TimerTarget = active ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
             RemainingSeconds = Mathf.CeilToInt(snapshot?.Remaining ?? 0f),
             Skills = finished ? Array.Empty<PokerSkillState>() : inspection ?
-                new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
+                new[] { Option("purge", F("Purge trace ({0} cr)", PurgeCost), session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
                 new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Bet / next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
-            Settlement = settlement
+            Settlement = Settlement(settlement)
         });
         foreach (var reaction in reactions) view.PlayReaction(reaction);
         reactions.Clear();

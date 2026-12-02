@@ -1,4 +1,5 @@
 using UnityEngine;
+using static CasinoLanguage;
 
 // Draw in screen pixels so that brackets stay crisp at both camera magnifications.
 internal sealed class CasinoFeedOverlay
@@ -72,13 +73,13 @@ internal sealed class CasinoFeedOverlay
         Color color = Accent(node);
         Fill(r, new Color(color.r, color.g, color.b, 0.075f));
         Brackets(r, color);
-        Caption(r, node.displayName.ToUpperInvariant(), color);
+        Caption(r, T(node.displayName).ToUpperInvariant(), color);
     }
 
     void Caption(Rect target, string title, Color color)
     {
         float s = Scale;
-        if (label == null) label = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+        if (label == null) label = new GUIStyle(GUI.skin.label) { font = UiFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
         label.fontSize = Mathf.Max(9, Mathf.RoundToInt(13 * s));
         label.normal.textColor = color;
         float w = label.CalcSize(new GUIContent(title)).x + 20f * s, h = 24f * s;
@@ -107,6 +108,6 @@ internal sealed class CasinoFeedOverlay
         float barY = target.center.y;
         Fill(new Rect(target.xMin, barY, target.width, 4f * Scale), new Color32(8, 26, 32, 224));
         Fill(new Rect(target.xMin, barY, target.width * t, 4f * Scale), color);
-        Caption(target, node ? "CONNECTING  " + Mathf.FloorToInt(t * 100) + "%" : "FLOOR FEED", color);
+        Caption(target, node ? F("CONNECTING  {0}%", Mathf.FloorToInt(t * 100)) : T("FLOOR FEED"), color);
     }
 }

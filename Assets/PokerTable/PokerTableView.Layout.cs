@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using static CasinoLanguage;
 
 namespace CyberCasino.Poker
 {
@@ -17,15 +19,13 @@ namespace CyberCasino.Poker
         private static readonly Color EmptyCard = Rgb(0x20473E);
         private static readonly Color DarkSuit = Rgb(0x152A2C);
         private static readonly Color RedSuit = Rgb(0xA7293A);
-        private static readonly string[] DataFontNames =
-        {
-            "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "SimHei"
-        };
         [SerializeField] private Sprite tableFelt;
         [SerializeField] private Sprite cardBack;
         private RectTransform layout;
-        private Font font;
-        private Font dataFont;
+        private readonly List<(Text Label, string Key)> localizedLabels = new List<(Text, string)>();
+        private bool? displayedChinese;
+        private Button languageButton;
+        private Text languageLabel;
         private Button lobbyButton;
         private Button handButton;
         private Button settlementReturn;
@@ -38,6 +38,16 @@ namespace CyberCasino.Poker
         private GameObject settlementOverlay;
         private Action lobbyAction;
         private Action handAction;
+
+        private void RefreshLanguage()
+        {
+            if (displayedChinese == Chinese) return;
+            displayedChinese = Chinese;
+            foreach (var entry in localizedLabels)
+                entry.Label.text = T(entry.Key);
+            languageLabel.text = SwitchLabel;
+            if (reactionNotice.activeSelf) RenderLatestReaction();
+        }
 
         public void SetLobbyAction(Action exit)
         {
@@ -95,10 +105,6 @@ namespace CyberCasino.Poker
         {
             if (layout != null) return;
 
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var installedFonts = Font.GetOSInstalledFontNames() ?? Array.Empty<string>();
-            string dataFontName = Array.Find(DataFontNames, name => Array.IndexOf(installedFonts, name) >= 0);
-            if (dataFontName != null) dataFont = Font.CreateDynamicFontFromOSFont(dataFontName, 16);
             var canvas = new GameObject("Dealer View UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvas.transform.SetParent(transform, false);
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
@@ -126,6 +132,14 @@ namespace CyberCasino.Poker
             handButton.gameObject.SetActive(false);
             lobbyButton = MakeButton(layout, "Lobby  [Esc]", 1053, 26, 169, 34, () => lobbyAction?.Invoke(), true);
             lobbyButton.gameObject.SetActive(false);
+            languageButton = MakeButton(layout, "Language", 692, 26, 124, 34, () =>
+            {
+                Toggle();
+                RefreshLanguage();
+                LanguageChanged?.Invoke();
+            });
+            languageLabel = languageButton.GetComponentInChildren<Text>();
+            languageLabel.text = SwitchLabel;
 
             var felt = Block(layout, "Perspective table", 38, 241, 1204, 349, Color.white);
             felt.sprite = tableFelt;
@@ -159,9 +173,8 @@ namespace CyberCasino.Poker
             {
                 var button = MakeButton(dealer, "Skill " + (i + 1), 567 + i * 193, 41, 180, 38);
                 var skillLabel = button.GetComponentInChildren<Text>();
-                if (dataFont) skillLabel.font = dataFont;
                 var reason = Label((RectTransform)button.transform, "Disabled reason", "", 4, 40, 172, 29,
-                    12, Alert, TextAnchor.MiddleCenter, textFont: dataFont);
+                    12, Alert, TextAnchor.MiddleCenter);
                 var skill = new SkillDisplay { Button = button, Label = skillLabel, DisabledReason = reason };
                 button.onClick.AddListener(() =>
                 {
@@ -184,7 +197,7 @@ namespace CyberCasino.Poker
             shade.raycastTarget = true;
             var dialog = Panel(shade.rectTransform, "Settlement dialog", 377, 231, 526, 253, Gold, PanelFill);
             Label(dialog, "Heading", "HAND SETTLEMENT", 20, 22, 484, 45, 28, Gold, TextAnchor.MiddleCenter, true);
-            settlementText = Label(dialog, "Result", "", 25, 75, 474, 84, 21, Ink, TextAnchor.MiddleCenter, textFont: dataFont);
+            settlementText = Label(dialog, "Result", "", 25, 75, 474, 84, 21, Ink, TextAnchor.MiddleCenter);
             settlementReturn = MakeButton(dialog, "Return to lobby", 41, 183, 214, 43, () => lobbyAction?.Invoke(), true);
             settlementNext = MakeButton(dialog, "Next hand", 271, 183, 214, 43, () => nextAction?.Invoke(), true);
             settlementNext.gameObject.SetActive(false);
@@ -197,8 +210,8 @@ namespace CyberCasino.Poker
         {
             var notice = Panel(layout, "Latest reaction", 227, 497, 826, 41, Rgb(0xD48E75), Rgb(0x252523));
             Block(notice, "Reaction accent", 0, 0, 4, 39, Alert);
-            reactionSummary = Label(notice, "Summary", "", 14, 0, 626, 21, 17, Ink, TextAnchor.MiddleLeft, true, dataFont);
-            reactionEffect = Label(notice, "Effect", "", 14, 20, 626, 18, 13, Muted, TextAnchor.MiddleLeft, textFont: dataFont);
+            reactionSummary = Label(notice, "Summary", "", 14, 0, 626, 21, 17, Ink, TextAnchor.MiddleLeft, true);
+            reactionEffect = Label(notice, "Effect", "", 14, 20, 626, 18, 13, Muted, TextAnchor.MiddleLeft);
             reactionSuspicion = Label(notice, "Suspicion change", "", 645, 0, 164, 39, 16, Alert, TextAnchor.MiddleRight, true);
             reactionNotice = notice.parent.gameObject;
             reactionNotice.SetActive(false);
@@ -327,11 +340,12 @@ namespace CyberCasino.Poker
         }
 
         private Text Label(RectTransform parent, string name, string value, float x, float y, float w, float h,
-            int size, Color color, TextAnchor alignment, bool bold = false, Font textFont = null)
+            int size, Color color, TextAnchor alignment, bool bold = false)
         {
             var label = Place(parent, name, x, y, w, h).gameObject.AddComponent<Text>();
-            label.font = textFont ? textFont : font;
-            label.text = value;
+            label.font = UiFont;
+            label.text = T(value);
+            if (HasTranslation(value)) localizedLabels.Add((label, value));
             label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             label.fontSize = size;
             label.resizeTextForBestFit = true;
@@ -341,11 +355,6 @@ namespace CyberCasino.Poker
             label.alignment = alignment;
             label.raycastTarget = false;
             return label;
-        }
-
-        private void OnDestroy()
-        {
-            if (dataFont) Destroy(dataFont);
         }
 
         private static RectTransform Place(RectTransform parent, string name, float x, float y, float w, float h)
