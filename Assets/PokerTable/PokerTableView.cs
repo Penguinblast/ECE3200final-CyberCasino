@@ -10,12 +10,13 @@ namespace CyberCasino.Poker
     public sealed partial class PokerTableView : MonoBehaviour
     {
         public event Action<string> SkillRequested;
+        internal event Action<PokerSkillRequest> ContextualSkillRequested;
 
         private static readonly string[] SuitSymbols = { "♣", "♦", "♥", "♠" };
         private const float ReactionDuration = 3f;
         private readonly SeatDisplay[] seats = new SeatDisplay[3];
         private readonly CardDisplay[] cards = new CardDisplay[5];
-        private readonly SkillDisplay[] skills = new SkillDisplay[3];
+        private readonly SkillDisplay[] skills = new SkillDisplay[4];
         private readonly HashSet<string> shownReactionIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<(PokerTableSound, string)> playedSounds = new HashSet<(PokerTableSound, string)>();
         [SerializeField] private AudioClip dealSound;
@@ -66,8 +67,8 @@ namespace CyberCasino.Poker
             {
                 var skill = At(state.Skills, i);
                 var display = skills[i];
-                display.Id = skill?.Id;
-                display.Button.gameObject.SetActive(!string.IsNullOrEmpty(display.Id));
+                display.Request = skill == null ? default : new PokerSkillRequest(skill, state);
+                display.Button.gameObject.SetActive(!string.IsNullOrEmpty(display.Request.SkillId));
                 bool available = skill?.Available ?? false;
                 display.Button.interactable = available;
                 display.Label.text = skill?.Label ?? string.Empty;
@@ -259,7 +260,7 @@ namespace CyberCasino.Poker
 
         private sealed class SkillDisplay
         {
-            public string Id;
+            public PokerSkillRequest Request;
             public Button Button;
             public Text Label;
             public Text DisabledReason;

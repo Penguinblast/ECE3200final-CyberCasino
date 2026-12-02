@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -13,35 +14,33 @@ namespace CyberCasino.Poker
         private const float TurnSeconds = 18f;
         private const float DealerSeconds = 8f;
         private const float TimeoutDisplaySeconds = 1.5f;
-        private const string WindowClosedReason = "Dealer window closed";
-        private static readonly PokerCard[] SampleBoard =
-        {
-            new PokerCard("A", PokerSuit.Spades),
-            new PokerCard("7", PokerSuit.Hearts),
-            new PokerCard("J", PokerSuit.Clubs),
-            new PokerCard("K", PokerSuit.Diamonds),
-            new PokerCard("2", PokerSuit.Clubs)
-        };
+        private const string StackSkill = "stack";
+        private const string PeekSkill = "peek";
+        private const string SwapSkill = "swap";
+        private const string DistractSkill = "distract";
 
         [SerializeField] private Sprite guestA;
         [SerializeField] private Sprite guestB;
         [SerializeField] private Sprite guestC;
         [SerializeField] private string lobbyScenePath;
+        [SerializeField] private bool useFixedDeckOrder;
 
         private PokerTableView view;
         private PokerTableState state;
-        private float remaining = TurnSeconds;
+        private PokerHand hand;
+        private float remaining;
         private float pausedSeatSeconds;
         private float advanceAfter;
         private int handNumber;
-        private int actorIndex = 1;
-        private int operationCount;
+        private int windowNumber;
+        private int actorIndex;
         private bool leaving;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private Text dealerWindowLabel;
-        private Button dealHandsButton;
+        private Button dealHoleCardButton;
         private Button nextStreetButton;
 #endif
+
+        private bool DealerWindowOpen => state.TimerTarget == PokerTimerTarget.Dealer;
 
         private void Start()
         {
@@ -62,17 +61,18 @@ namespace CyberCasino.Poker
                 },
                 Skills = new[]
                 {
-                    new PokerSkillState { Id = "peek", Label = "Peek", DisabledReason = WindowClosedReason },
-                    new PokerSkillState { Id = "swap", Label = "Swap", DisabledReason = WindowClosedReason },
-                    new PokerSkillState { Id = "distract", Label = "Distract", DisabledReason = WindowClosedReason }
+                    new PokerSkillState { Id = PeekSkill, Label = "Peek" },
+                    new PokerSkillState { Id = SwapSkill, Label = "Swap" },
+                    new PokerSkillState { Id = DistractSkill, Label = "Distract" },
+                    new PokerSkillState { Id = StackSkill, Label = "Stack Deck" }
                 }
             };
 
-            view.SkillRequested += OnSkillRequested;
+            view.ContextualSkillRequested += OnSkillRequested;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            (dealHandsButton, nextStreetButton, dealerWindowLabel) = view.AddPreviewToolbar(
-                NextActor, () => ChangeTime(-5), ResetTime, () => ChangeTime(5), ToggleDealerWindow,
-                TestReactionA, TestReactionB, DealHands, NextStreet, NewHand);
+            (dealHoleCardButton, nextStreetButton) = view.AddPreviewToolbar(
+                NextActor, () => ChangeTime(-5), ResetTime, () => ChangeTime(5),
+                TestReactionA, TestReactionB, DealNext, DealNext, NewHand);
 #endif
             NewHand();
         }
@@ -88,7 +88,6 @@ namespace CyberCasino.Poker
             }
 
             if (state.TimerTarget == PokerTimerTarget.None) return;
-
             if (remaining > 0)
             {
                 SetTime(remaining - Time.unscaledDeltaTime);
@@ -104,10 +103,7 @@ namespace CyberCasino.Poker
         {
             int previousSeconds = state.RemainingSeconds;
             SetRemainingSeconds(seconds);
-            if (state.RemainingSeconds == previousSeconds) return;
-
-            UpdateSkillAvailability();
-            view.Render(state);
+            if (state.RemainingSeconds != previousSeconds) RenderHand();
         }
 
         private void SetRemainingSeconds(float seconds)
@@ -131,17 +127,71 @@ namespace CyberCasino.Poker
             SceneManager.LoadScene(lobbyScenePath);
         }
 
-        private void DealHoleCards()
+        private void NewHand()
         {
-            foreach (var seat in state.Seats)
-                seat.HoleCards = new[] { PokerCard.FaceDown, PokerCard.FaceDown };
+            hand = new PokerHand((++handNumber).ToString(), state.Seats.Length, useFixedDeckOrder);
+            state.HandId = hand.Id;
+            state.Street = "PRE-FLOP";
+            state.Settlement = null;
+            SetBets(0, 0, 0, 0);
+            actorIndex = 1;
+            state.ActingSeatId = state.Seats[actorIndex].Id;
+            SetTimer(PokerTimerTarget.Seat, state.ActingSeatId, TurnSeconds);
+            PublishCards();
+            RenderHand();
         }
 
-        private void SetCommunityCards(int count)
+        private void DealNext()
         {
-            var board = new PokerCard[count];
-            Array.Copy(SampleBoard, board, count);
-            state.CommunityCards = board;
+            if (leaving) return;
+            PokerHandPhase dealtPhase = hand.Phase;
+            if (!hand.Deal()) return;
+
+            // A request from before the deal belongs to a different opportunity.
+            // Keep the running countdown when advancing within an open window.
+            if (DealerWindowOpen) state.DealerWindowId = ++windowNumber;
+
+            switch (dealtPhase)
+            {
+                case PokerHandPhase.HoleCards:
+                    if (hand.Phase == PokerHandPhase.Flop) SetBets(50, 100, 0, 150);
+                    break;
+                case PokerHandPhase.Flop:
+                    state.Street = "FLOP";
+                    SetBets(100, 200, 100, 640);
+                    break;
+                case PokerHandPhase.Turn:
+                    state.Street = "TURN";
+                    SetBets(0, 350, 350, 1340);
+                    break;
+                case PokerHandPhase.River:
+                    state.Street = "RIVER";
+                    SetBets(200, 200, 0, 1740);
+                    break;
+            }
+
+            PublishCards();
+            RenderHand();
+            view.PlaySound(PokerTableSound.Deal, hand.Id + ":deal-" + hand.CardsDealt);
+        }
+
+        private void PublishCards()
+        {
+            state.Phase = hand.Phase;
+            state.PendingDealCount = hand.PendingDealCount;
+            state.CommunityCards = hand.PublicBoard();
+
+            var targets = new List<PokerHoleCardTarget>();
+            for (int i = 0; i < state.Seats.Length; i++)
+            {
+                var seat = state.Seats[i];
+                seat.HoleCards = hand.PublicHoleCards(i);
+                if (hand.Phase == PokerHandPhase.Complete) continue;
+                for (int card = 0; card < seat.HoleCards.Length; card++)
+                    targets.Add(new PokerHoleCardTarget(seat.Id, card));
+            }
+
+            state.HoleCardTargets = targets.ToArray();
         }
 
         private void SetBets(int first, int second, int third, int pot)
@@ -152,134 +202,79 @@ namespace CyberCasino.Poker
             state.Pot = pot;
         }
 
-        private bool HasHoleCards => state.Seats[0].HoleCards.Length > 0;
-        private bool DealerWindowOpen => state.TimerTarget == PokerTimerTarget.Dealer;
-
-        private void NewHand()
-        {
-            state.HandId = (++handNumber).ToString();
-            state.Street = "PRE-FLOP";
-            state.Settlement = null;
-            operationCount = 0;
-            state.CommunityCards = Array.Empty<PokerCard>();
-            foreach (var seat in state.Seats)
-                seat.HoleCards = Array.Empty<PokerCard>();
-            SetBets(0, 0, 0, 0);
-            actorIndex = 1;
-            state.ActingSeatId = state.Seats[actorIndex].Id;
-            SetTimer(PokerTimerTarget.Seat, state.ActingSeatId, TurnSeconds);
-            RenderHand();
-        }
-
-        private void DealPracticeHand()
-        {
-            DealFlop();
-            if (DealerWindowOpen) RenderHand();
-            else OpenDealerWindow();
-            PlayDealSound("board-3");
-        }
-
-        private void DealFlop()
-        {
-            if (!HasHoleCards) DealHoleCards();
-            state.Street = "FLOP";
-            SetCommunityCards(3);
-            SetBets(100, 200, 100, 640);
-        }
-
-        private void PlayDealSound(string dealId)
-        {
-            view.PlaySound(PokerTableSound.Deal, state.HandId + ":" + dealId);
-        }
-
         private void SettleHand()
         {
+            if (leaving || !hand.Settle()) return;
+
             state.Settlement = "Practice hand complete\n" + state.Pot.ToString("N0") + " chips in the pot";
             state.ActingSeatId = null;
             SetTimer(PokerTimerTarget.None, null, 0);
+            PublishCards();
             RenderHand();
         }
-
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private void DealHands()
-        {
-            if (HasHoleCards) return;
-            DealHoleCards();
-            SetBets(50, 100, 0, 150);
-            RenderHand();
-            PlayDealSound("hole");
-        }
-
-        private void NextStreet()
-        {
-            switch (state.CommunityCards.Length)
-            {
-                case 0:
-                    DealFlop();
-                    break;
-                case 3:
-                    state.Street = "TURN";
-                    SetCommunityCards(4);
-                    // This mock state deliberately leaves the turn card face down.
-                    state.CommunityCards[3] = PokerCard.FaceDown;
-                    SetBets(0, 350, 350, 1340);
-                    break;
-                case 4:
-                    state.Street = "RIVER";
-                    SetCommunityCards(5);
-                    state.Seats[2].HoleCards = new[]
-                    {
-                        new PokerCard("Q", PokerSuit.Diamonds),
-                        new PokerCard("10", PokerSuit.Hearts)
-                    };
-                    SetBets(200, 200, 0, 1740);
-                    break;
-                default:
-                    return;
-            }
-
-            RenderHand();
-            PlayDealSound("board-" + state.CommunityCards.Length);
-        }
-#endif
 
         private void RenderHand()
         {
+            UpdateSkillAvailability();
             view.Render(state);
-            UpdateHandAction();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            dealHandsButton.interactable = !HasHoleCards;
-            nextStreetButton.interactable = state.CommunityCards.Length < SampleBoard.Length;
-#endif
-        }
 
-        private void UpdateHandAction()
-        {
-            if (!string.IsNullOrEmpty(state.Settlement)) view.SetHandAction(null, null);
-            else if (operationCount > 0) view.SetHandAction("Settle hand", SettleHand);
-            else if (state.CommunityCards.Length == 0) view.SetHandAction("Deal cards", DealPracticeHand);
-            else if (!DealerWindowOpen) view.SetHandAction("Open dealer window", OpenDealerWindow);
-            else view.SetHandAction(null, null);
+            switch (hand.Phase)
+            {
+                case PokerHandPhase.HoleCards:
+                    view.SetHandAction("Deal next card", DealNext);
+                    break;
+                case PokerHandPhase.Flop:
+                    view.SetHandAction("Deal flop", DealNext);
+                    break;
+                case PokerHandPhase.Turn:
+                    view.SetHandAction("Deal turn", DealNext);
+                    break;
+                case PokerHandPhase.River:
+                    view.SetHandAction("Deal river", DealNext);
+                    break;
+                case PokerHandPhase.Settlement:
+                    view.SetHandAction("Settle hand", SettleHand);
+                    break;
+                case PokerHandPhase.Complete:
+                    view.SetHandAction(null, null);
+                    break;
+            }
+
+            if (hand.Phase == PokerHandPhase.Complete) view.SetDealerWindowAction(null, null);
+            else if (DealerWindowOpen) view.SetDealerWindowAction("Close dealer window", CloseDealerWindow);
+            else view.SetDealerWindowAction("Open dealer window", OpenDealerWindow);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            dealHoleCardButton.interactable = hand.Phase == PokerHandPhase.HoleCards;
+            nextStreetButton.interactable = hand.Phase != PokerHandPhase.HoleCards && hand.PendingDealCount > 0;
+#endif
         }
 
         private void NextActor()
         {
+            if (leaving || hand.Phase == PokerHandPhase.Complete) return;
+
             actorIndex = (actorIndex + 1) % state.Seats.Length;
             state.ActingSeatId = state.Seats[actorIndex].Id;
             if (DealerWindowOpen) pausedSeatSeconds = TurnSeconds;
             else SetTimer(PokerTimerTarget.Seat, state.ActingSeatId, TurnSeconds);
-            view.Render(state);
+            RenderHand();
         }
 
         private void OpenDealerWindow()
         {
+            if (leaving || DealerWindowOpen || hand.Phase == PokerHandPhase.Complete) return;
+
             pausedSeatSeconds = remaining;
+            state.DealerWindowId = ++windowNumber;
             SetTimer(PokerTimerTarget.Dealer, null, DealerSeconds);
             RenderHand();
         }
 
         private void CloseDealerWindow()
         {
+            if (leaving || !DealerWindowOpen) return;
+
             SetTimer(PokerTimerTarget.Seat, state.ActingSeatId, pausedSeatSeconds);
             RenderHand();
         }
@@ -288,61 +283,92 @@ namespace CyberCasino.Poker
         {
             state.TimerTarget = target;
             state.TimerSeatId = timedSeatId;
+            if (target != PokerTimerTarget.Dealer) state.DealerWindowId = 0;
             SetRemainingSeconds(seconds);
-            UpdateSkillAvailability();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            dealerWindowLabel.text = DealerWindowOpen ? "Close dealer window" : "Open dealer window";
-#endif
         }
 
         private void UpdateSkillAvailability()
         {
-            string windowReason = null;
-            if (!DealerWindowOpen) windowReason = WindowClosedReason;
-            else if (state.RemainingSeconds == 0) windowReason = "Dealer window expired";
+            PokerHoleCardTarget? holeTarget = null;
+            foreach (var target in state.HoleCardTargets)
+            {
+                if (!holeTarget.HasValue) holeTarget = target;
+                if (target.SeatId != state.ActingSeatId) continue;
+                holeTarget = target;
+                break;
+            }
 
             foreach (var skill in state.Skills)
             {
-                skill.DisabledReason = windowReason ?? (skill.Id == "swap" ? "Not equipped" : null);
+                skill.TargetSeatId = skill.Id == DistractSkill ? state.ActingSeatId : null;
+                skill.TargetCardIndex = null;
+                if (skill.Id == PeekSkill || skill.Id == SwapSkill)
+                {
+                    skill.TargetSeatId = holeTarget?.SeatId;
+                    skill.TargetCardIndex = holeTarget?.CardIndex;
+                }
+
+                skill.DisabledReason = GetSkillDisabledReason(new PokerSkillRequest(skill, state));
                 skill.Available = skill.DisabledReason == null;
             }
         }
 
-        private void OnSkillRequested(string id)
+        private string GetSkillDisabledReason(PokerSkillRequest request)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log("[Poker preview] Skill ID = " + id, this);
-#endif
-            if (!DealerWindowOpen || state.RemainingSeconds == 0 || leaving) return;
+            if (hand == null || leaving || request.HandId != hand.Id) return "Hand unavailable";
+            if (hand.Phase == PokerHandPhase.Complete) return "Hand settled";
+            if (!DealerWindowOpen || request.WindowId != state.DealerWindowId) return "Dealer window closed";
+            if (request.Phase != hand.Phase) return "Hand phase changed";
+            if (remaining <= 0) return "Dealer window expired";
 
-            string eventId = state.HandId + ":skill-" + (++operationCount);
-            var reaction = id == "peek"
-                ? new PokerTableReaction(eventId, "seat-02", "Peek → Seat 02 grew suspicious", "One hole card peeked at", 12)
-                : new PokerTableReaction(eventId, "seat-03", "Distract → Seat 03 grew suspicious", "Attention diverted", 8);
-            view.PlayReaction(reaction);
-            UpdateHandAction();
+            switch (request.SkillId)
+            {
+                case StackSkill:
+                    if (hand.PendingDealCount == 0) return "No upcoming deal";
+                    return request.SeatId == null && !request.CardIndex.HasValue ? null : "Invalid deal target";
+                case PeekSkill:
+                case SwapSkill:
+                    int seat = Array.FindIndex(state.Seats, player => player.Id == request.SeatId);
+                    return seat >= 0 && request.CardIndex is int index && index >= 0 && index < hand.HoleCardCount(seat)
+                        ? null : "No valid hole card";
+                case DistractSkill:
+                    return !request.CardIndex.HasValue && Array.Exists(state.Seats, player => player.Id == request.SeatId)
+                        ? null : "No valid seat";
+                default:
+                    return "Unknown skill";
+            }
+        }
+
+        internal bool TryRequestSkill(PokerSkillRequest request)
+        {
+            // Future effects can use this same validation before touching the hand.
+            return GetSkillDisabledReason(request) == null;
+        }
+
+        private void OnSkillRequested(PokerSkillRequest request)
+        {
+            if (!TryRequestSkill(request)) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Debug.Log("[Poker preview] Validated skill: " + request.SkillId, this);
+#endif
         }
 
         private void OnDestroy()
         {
-            if (view != null) view.SkillRequested -= OnSkillRequested;
+            if (view != null) view.ContextualSkillRequested -= OnSkillRequested;
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private void ToggleDealerWindow()
-        {
-            if (DealerWindowOpen) CloseDealerWindow();
-            else OpenDealerWindow();
-        }
-
         private void ResetTime()
         {
-            SetTime(DealerWindowOpen ? DealerSeconds : TurnSeconds);
+            if (state.TimerTarget != PokerTimerTarget.None)
+                SetTime(DealerWindowOpen ? DealerSeconds : TurnSeconds);
         }
 
         private void ChangeTime(int delta)
         {
-            SetTime(state.RemainingSeconds + delta);
+            if (state.TimerTarget != PokerTimerTarget.None)
+                SetTime(state.RemainingSeconds + delta);
         }
 
         private void TestReactionA()
