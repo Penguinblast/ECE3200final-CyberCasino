@@ -31,6 +31,8 @@ internal sealed class PokerTerminal
     float nextRender;
     bool needsRender;
 
+    internal int PartnerSeat = -1;
+    internal int EscortSeat = -1;
     internal bool IsOpen => view.gameObject.activeSelf;
 
     internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session,
@@ -289,6 +291,10 @@ internal sealed class PokerTerminal
             {
                 Id = SeatIds[i],
                 Name = name,
+                Traits = i < 2 && !vacant ? tableGuests.Guests[i].Identity + " / " + tableGuests.Guests[i].Personality : i == 2 ? "House dealer" : "Reserve player",
+                Alertness = i < 2 && !vacant ? tableGuests.Guests[i].Alertness : 0,
+                IsPartner = !vacant && i == PartnerSeat,
+                IsEscortTarget = !vacant && i == EscortSeat,
                 Portrait = portraits[i],
                 Stack = snapshot?.Stacks[i] ?? (i == 2 ? 1500 : StackFor(tableGuests.Guests[i])),
                 Bet = hand?.Bets.Street[i] ?? 0,

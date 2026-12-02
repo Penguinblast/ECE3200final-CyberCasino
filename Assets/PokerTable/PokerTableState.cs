@@ -33,6 +33,10 @@ namespace CyberCasino.Poker
     {
         public string Id;
         public string Name;
+        public string Traits;
+        public float Alertness;
+        public bool IsPartner;
+        public bool IsEscortTarget;
         public Sprite Portrait;
         public int Stack;
         // Chips wagered by this seat in the current betting round.
