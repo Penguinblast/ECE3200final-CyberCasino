@@ -60,7 +60,7 @@ namespace CyberCasino.Poker
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = At(state.Seats, i);
-                bool acting = !string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId;
+                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (!state.Preparing && state.NextDealSeat==i);
                 RenderSeat(seats[i], seat, acting, newHand);
                 if (acting) actor = "SEAT " + (i+1).ToString("00");
             }
@@ -82,6 +82,7 @@ namespace CyberCasino.Poker
             }
 
             RenderDeckWindow(state);
+            RenderResults(state);
             streetText.text = T(string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street);
             potChips.SetActive(state.Pot > 0);
             potText.text = state.Pot.ToString("N0");
@@ -101,7 +102,7 @@ namespace CyberCasino.Poker
         {
             int seconds = Mathf.Max(0, state.RemainingSeconds);
             bool running = state.TimerTarget != PokerTimerTarget.None;
-            timerHeading.text = T(running && seconds == 0 ? "TIME UP" : "TIME LEFT");
+            timerHeading.text = T(running && seconds == 0 ? "DEALER LOCKED" : "TIME LEFT");
             secondsText.text = running ? F("{0} s", seconds.ToString("00")) : "—";
             secondsText.color = !running ? Muted : seconds <= 5 ? Alert : Ink;
             timerTargetText.color = Ink;
@@ -117,7 +118,7 @@ namespace CyberCasino.Poker
                         : string.IsNullOrEmpty(seatId) ? "Unknown seat" : seatId);
                     break;
                 case PokerTimerTarget.Dealer:
-                    timerTargetText.text = T(state.DealerWindowId > 0 ? "Dealer window" : "Remote link");
+                    timerTargetText.text = T(seconds == 0 ? "Table continues" : "Remote link");
                     timerTargetText.color = Gold;
                     break;
                 case PokerTimerTarget.None:
@@ -198,6 +199,7 @@ namespace CyberCasino.Poker
         private void Update()
         {
             if (layout == null) return;
+            AnimateTransfers();
 
             foreach (var seat in seats)
             {
@@ -217,6 +219,12 @@ namespace CyberCasino.Poker
             if (newHand || display.Id != seat?.Id)
                 display.ReactionHighlight.SetActive(false);
 
+            display.Position.text=seat?.PositionLabel??"";
+            display.Winner=seat?.IsWinner??false;display.Loser=seat?.HasLost??false;display.Folded=seat?.Folded??false;
+            display.Outcome.text=display.Winner?(seat.SplitWinner?"SPLIT":"WINNER"):display.Loser?"LOSS":"";
+            display.Emotion.text=display.Winner?"Ha ha!":display.Loser?"...":"";
+            display.Action.text=seat?.LastAction??"";
+            if(display.Folded)display.Action.text="FOLD";
             display.Id = seat?.Id;
             display.Turn.SetActive(acting);
             display.Portrait.sprite = seat?.Portrait;
@@ -244,6 +252,10 @@ namespace CyberCasino.Poker
         private static void RenderCard(CardDisplay display, PokerCard card)
         {
             bool faceUp = card.Visibility == PokerCardVisibility.FaceUp && !string.IsNullOrEmpty(card.Rank);
+            if(faceUp && display.WasHidden) {
+                var motion=display.Root.GetComponent<DealerCardReveal>();if(motion==null)motion=display.Root.AddComponent<DealerCardReveal>();motion.Flip();
+            }
+            display.WasHidden=card.Visibility==PokerCardVisibility.FaceDown;
             bool faceDown = card.Visibility == PokerCardVisibility.FaceDown;
             bool hasCard = faceUp || faceDown;
             display.Root.SetActive(hasCard || display.SlotMark != null);
@@ -262,6 +274,8 @@ namespace CyberCasino.Poker
             public string RawName;
             public RectTransform Root, MoneyRect, AlertFill;
             public Image Portrait;
+            public bool Winner,Loser,Folded,Celebrating;
+            public Text Position,Outcome,Emotion,Action;
             public Text Name, Traits, Stack, Delta, Bet;
             public GameObject Turn, Info, MoneyInfo, Partner, Escort;
             public GameObject[] ChipPieces;
@@ -281,6 +295,7 @@ namespace CyberCasino.Poker
             public Text Rank;
             public Text Suit;
             public GameObject SlotMark;
+            public bool WasHidden;
         }
 
         private sealed class SkillDisplay

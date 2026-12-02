@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>The shared ledger for the mirror, table terminals and executive desk.</summary>
@@ -307,6 +308,21 @@ public sealed class CasinoSession
         if (MissionActive) RecordMissionRound(tableIndex, mode, delta, fulfilledWish);
         Save();
         return true;
+    }
+
+    readonly HashSet<string> recordedPokerHands=new HashSet<string>();
+    // Poker uses actual settled house net, not the fixed reward from the older remote-operation demo.
+    public bool RecordPokerHand(string handId,string tableId,int houseNet,bool guestWon,bool targetWon,bool signature)
+    {
+        int index=FindTable(tableId);
+        if(string.IsNullOrEmpty(handId)||index<0||(tableId!="table.poker"&&tableId!="table.vip")||!recordedPokerHands.Add(handId))return false;
+        state.houseProfit+=houseNet;
+        int mode=signature?2:guestWon?1:0;
+        state.result=Tables[index].Name+" / actual house net "+houseNet.ToString("+0;-0;0")+" chips.";
+        bool fulfilled=WishActive&&tableId==WishTable&&targetWon&&(!WantsSignature||signature);
+        if(fulfilled){bool trusted=VisitorBelieves;state.fulfilled[VisitorIndex]++;state.result+=" "+VisitorName+"'s wish fulfilled.";if(!trusted&&VisitorBelieves)state.result+=" Trust gained.";state.wishActive=false;AdvanceVisitor();}
+        if(MissionActive)RecordMissionRound(index,mode,houseNet,fulfilled);
+        Save();return true;
     }
 
     public bool SpendCredits(int amount)

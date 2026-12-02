@@ -15,9 +15,10 @@ namespace CyberCasino.Poker
         public PokerCard[] BottomDeck = Array.Empty<PokerCard>();
         public string Operation;
         public string ActiveOperation;
-        public bool CanOperate;
+        public bool CanOperate,Preparing,StashPresent,PartnerAvailable;
+        public PokerCard StashCard;public string Tracking,PartnerIntent;public float CoverSeconds;public int NextDealSeat;
         public float ActionProgress;
-        public int ActiveIndex,DistractionsLeft;
+        public int ActiveIndex,DistractionsLeft,CompletedActions;
         public string HandId;
         public string Street;
         // Phase describes the next hand action. Street describes the visible board.
@@ -31,6 +32,7 @@ namespace CyberCasino.Poker
         // Only used when TimerTarget is Seat. It can differ from ActingSeatId.
         public string TimerSeatId;
         public int RemainingSeconds;
+        public bool Resolving;public float PayoutProgress;public int[] PayoutAwards;public string ResultTitle,ActionLog;
         public string Settlement;
     }
 
@@ -55,6 +57,7 @@ namespace CyberCasino.Poker
     {
         public string Id;
         public string Name;
+        public string PositionLabel;public bool Folded,IsWinner,SplitWinner,HasLost;public string LastAction;public int NetGain;
         public string Traits;
         public float Alertness;
         public bool IsPartner;
