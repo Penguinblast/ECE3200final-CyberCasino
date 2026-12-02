@@ -2,79 +2,83 @@ using System;
 
 namespace CyberCasino.GuestBehavior
 {
+    [Flags]
+    internal enum GuestTrait
+    {
+        Gambler = 1 << 0,
+        Cautious = 1 << 1,
+        Miser = 1 << 2,
+        Bold = 1 << 3,
+        Greedy = 1 << 4,
+        Content = 1 << 5,
+        Suspicious = 1 << 6,
+        Trusting = 1 << 7,
+        Follower = 1 << 8,
+        Superstitious = 1 << 9
+    }
+
     internal sealed class GuestProfile
     {
         internal const int MaxAlertness = 100;
         internal const int InspectionThreshold = 60;
         internal const int ClearedInspectionAlertness = 35;
+        internal const string SuspiciousLine = "刚才的动作有些蹊跷，我再看看。";
+        internal const string InspectionLine = "请先暂停，我要求核查刚才的动作。";
+        internal const string ContinueLine = "我按这个数押一局。";
+        internal const string ClearedLine = "既然查清了，我们继续。";
+        internal const string ConfirmedLine = "证据已经确认，这局到此为止。";
 
-        internal static readonly GuestProfile Tycoon = new GuestProfile(
-            "cautious-tycoon", GuestRole.CautiousTycoon, "谨慎富翁", "谨慎、讲究分寸",
-            startingChips: 1000, preferredBet: 100, startingWillingness: 80,
-            willingnessLoss: 20, minimumWillingness: 20, lossStreakToLeave: 3,
-            suspiciousLine: "这个动作有些蹊跷，我再看看。",
-            inspectionLine: "请先暂停，我要求核查刚才的动作。",
-            continueLine: "我按这个数再押一局。",
-            leaveLine: "已经连输三局，今天就到这里。",
-            clearedLine: "既然查清了，我们继续。",
-            confirmedLine: "证据已经确认，这局到此为止。");
+        internal readonly string Id, Identity, Name, Introduction, Personality, LuckyOptionId;
+        internal readonly int IdentityId, StartingChips, Seat;
+        internal readonly int? LuckySeat;
+        private readonly GuestTrait traits;
 
-        internal static readonly GuestProfile Novice = new GuestProfile(
-            "gambling-novice", GuestRole.GamblingNovice, "好赌新手", "好赌、容易上头",
-            startingChips: 400, preferredBet: 40, startingWillingness: 85,
-            willingnessLoss: 8, minimumWillingness: 25, lossStreakToLeave: null,
-            suspiciousLine: "咦，刚才那一下有点怪啊。",
-            inspectionLine: "等等，先查查刚才那一下！",
-            continueLine: "再来一把，我还押！",
-            leaveLine: "行吧，我先撤了。",
-            clearedLine: "原来没事啊，那接着来！",
-            confirmedLine: "还真有问题！这把打不下去了。");
+        internal int StartingWillingness => Has(GuestTrait.Gambler) ? 85 : 80;
+        internal int WillingnessLoss => Has(GuestTrait.Gambler) ? 8 : 20;
+        internal int MinimumWillingness => Has(GuestTrait.Gambler) ? 25 : 20;
 
-        internal readonly string Id;
-        internal readonly GuestRole Role;
-        internal readonly string Identity;
-        internal readonly string Personality;
-        internal readonly int StartingChips;
-        internal readonly int PreferredBet;
-        internal readonly int StartingWillingness;
-        internal readonly int WillingnessLoss;
-        internal readonly int MinimumWillingness;
-        internal readonly int? LossStreakToLeave;
-        internal readonly string SuspiciousLine;
-        internal readonly string InspectionLine;
-        internal readonly string ContinueLine;
-        internal readonly string LeaveLine;
-        internal readonly string ClearedLine;
-        internal readonly string ConfirmedLine;
-
-        private GuestProfile(string id, GuestRole role, string identity, string personality,
-            int startingChips, int preferredBet, int startingWillingness, int willingnessLoss,
-            int minimumWillingness, int? lossStreakToLeave, string suspiciousLine,
-            string inspectionLine, string continueLine, string leaveLine, string clearedLine,
-            string confirmedLine)
+        internal GuestProfile(string id, int identityId, string identity, string name, string introduction,
+            string personality, GuestTrait traits, int startingChips, int seat, int? luckySeat, string luckyOptionId)
         {
             Id = id;
-            Role = role;
+            IdentityId = identityId;
             Identity = identity;
+            Name = name;
+            Introduction = introduction;
             Personality = personality;
+            this.traits = traits;
             StartingChips = startingChips;
-            PreferredBet = preferredBet;
-            StartingWillingness = startingWillingness;
-            WillingnessLoss = willingnessLoss;
-            MinimumWillingness = minimumWillingness;
-            LossStreakToLeave = lossStreakToLeave;
-            SuspiciousLine = suspiciousLine;
-            InspectionLine = inspectionLine;
-            ContinueLine = continueLine;
-            LeaveLine = leaveLine;
-            ClearedLine = clearedLine;
-            ConfirmedLine = confirmedLine;
+            Seat = seat;
+            LuckySeat = luckySeat;
+            LuckyOptionId = luckyOptionId;
         }
 
-        internal int RecommendBet(int willingness, int chips, int minimumBet)
+        internal bool Has(GuestTrait trait) => (traits & trait) != 0;
+
+        internal int RecommendBet(GuestState guest, int minimumBet, string optionId)
         {
-            int scaledBet = (int)((long)PreferredBet * willingness / StartingWillingness);
-            return Math.Min(chips, Math.Max(minimumBet, scaledBet));
+            decimal amount = (StartingChips / 10) * guest.BettingWillingness / StartingWillingness;
+            if (Has(GuestTrait.Bold))
+                amount *= 1.5m;
+            if (Has(GuestTrait.Greedy) && guest.NetProfit >= StartingChips / 5)
+                amount *= 1.25m;
+            if (Has(GuestTrait.Superstitious))
+                amount *= Seat == LuckySeat || optionId == LuckyOptionId ? 1.25m : 0.9m;
+
+            int maximumBet = guest.Chips;
+            if (Has(GuestTrait.Miser))
+                maximumBet = Math.Min(maximumBet, Math.Max(minimumBet, guest.Chips / 20));
+            return Math.Min(maximumBet, Math.Max(minimumBet, (int)amount));
+        }
+
+        internal decimal ObserveRisk(int riskIncrease)
+        {
+            decimal multiplier = 1m;
+            if (Has(GuestTrait.Suspicious))
+                multiplier *= 1.5m;
+            if (Has(GuestTrait.Trusting))
+                multiplier *= 0.5m;
+            return riskIncrease * multiplier;
         }
     }
 }

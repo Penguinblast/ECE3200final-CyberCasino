@@ -82,7 +82,7 @@ namespace CyberCasino.Poker
             }
 
             RenderDeckWindow(state);
-            RenderResults(state);
+            if (state.TopDeck != null && state.TopDeck.Length > 0) RenderResults(state);
             streetText.text = T(string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street);
             potChips.SetActive(state.Pot > 0);
             potText.text = state.Pot.ToString("N0");

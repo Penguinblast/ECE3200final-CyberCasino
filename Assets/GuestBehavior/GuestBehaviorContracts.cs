@@ -3,10 +3,79 @@ using System.Collections.Generic;
 
 namespace CyberCasino.GuestBehavior
 {
-    public enum GuestRole
+    public enum BetRisk
     {
-        CautiousTycoon,
-        GamblingNovice
+        Standard,
+        High
+    }
+
+    public sealed class BetOption
+    {
+        public string Id { get; }
+        public BetRisk Risk { get; }
+
+        public BetOption(string id, BetRisk risk)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                throw new ArgumentException("A bet option needs an ID.", nameof(id));
+            if (risk != BetRisk.Standard && risk != BetRisk.High)
+                throw new ArgumentOutOfRangeException(nameof(risk));
+            Id = id;
+            Risk = risk;
+        }
+    }
+
+    public sealed class PublicBet
+    {
+        public string BettorId { get; }
+        public string OptionId { get; }
+
+        public PublicBet(string bettorId, string optionId)
+        {
+            if (string.IsNullOrWhiteSpace(bettorId) || string.IsNullOrWhiteSpace(optionId))
+                throw new ArgumentException("A public bet needs a bettor and option ID.");
+            BettorId = bettorId;
+            OptionId = optionId;
+        }
+    }
+
+    public sealed class BetContext
+    {
+        public int MinimumBet { get; }
+        public IReadOnlyList<BetOption> Options { get; }
+        public IReadOnlyList<PublicBet> PublicBets { get; }
+
+        public BetContext(int minimumBet, IReadOnlyList<BetOption> options, IReadOnlyList<PublicBet> publicBets = null)
+        {
+            if (minimumBet <= 0)
+                throw new ArgumentOutOfRangeException(nameof(minimumBet));
+
+            MinimumBet = minimumBet;
+            Options = CopyOptions(options);
+            var bets = publicBets == null ? new List<PublicBet>() : new List<PublicBet>(publicBets);
+            var bettorIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (PublicBet bet in bets)
+            {
+                if (bet == null || !bettorIds.Add(bet.BettorId))
+                    throw new ArgumentException("Supply at most one confirmed option per bettor.", nameof(publicBets));
+            }
+            PublicBets = bets.AsReadOnly();
+        }
+
+        internal static IReadOnlyList<BetOption> CopyOptions(IReadOnlyList<BetOption> options)
+        {
+            if (options == null || options.Count == 0)
+                throw new ArgumentException("Provide at least one legal bet option.", nameof(options));
+
+            var copy = new List<BetOption>(options);
+            var optionIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (BetOption option in copy)
+            {
+                if (option == null || !optionIds.Add(option.Id))
+                    throw new ArgumentException("Bet options must have unique IDs.", nameof(options));
+            }
+            return copy.AsReadOnly();
+        }
     }
 
     public enum GuestRoundOutcome
@@ -44,29 +113,38 @@ namespace CyberCasino.GuestBehavior
         internal GuestProfile Profile { get; }
 
         public string Id => Profile.Id;
-        public GuestRole Role => Profile.Role;
+        public int IdentityId => Profile.IdentityId;
         public string Identity => Profile.Identity;
+        public string Name => Profile.Name;
+        public string Introduction => Profile.Introduction;
         public string Personality => Profile.Personality;
+        public int Seat => Profile.Seat;
+        public int? LuckySeat => Profile.LuckySeat;
+        public string LuckyOptionId => Profile.LuckyOptionId;
+        public int StartingChips => Profile.StartingChips;
         public int Chips { get; }
+        public int NetProfit => Chips - StartingChips;
         public int BettingWillingness { get; }
-        public int Alertness { get; }
+        public decimal Alertness { get; }
         public int ConsecutiveLosses { get; }
+        public int Wins { get; }
         public bool HasLeft { get; }
 
         internal GuestState(GuestProfile profile, int chips, int bettingWillingness,
-            int alertness, int consecutiveLosses, bool hasLeft)
+            decimal alertness, int consecutiveLosses, int wins, bool hasLeft)
         {
             Profile = profile;
             Chips = chips;
             BettingWillingness = bettingWillingness;
             Alertness = alertness;
             ConsecutiveLosses = consecutiveLosses;
+            Wins = wins;
             HasLeft = hasLeft;
         }
 
-        internal GuestState WithAlertness(int alertness)
+        internal GuestState WithAlertness(decimal alertness)
         {
-            return new GuestState(Profile, Chips, BettingWillingness, alertness, ConsecutiveLosses, HasLeft);
+            return new GuestState(Profile, Chips, BettingWillingness, alertness, ConsecutiveLosses, Wins, HasLeft);
         }
     }
 
@@ -102,13 +180,15 @@ namespace CyberCasino.GuestBehavior
     {
         public GuestState Guest { get; }
         public int Amount { get; }
+        public string OptionId { get; }
         public bool ShouldBet => Amount > 0;
         public GuestReaction Reaction { get; }
 
-        internal BetDecision(GuestState guest, int amount, GuestReaction reaction)
+        internal BetDecision(GuestState guest, int amount, string optionId, GuestReaction reaction)
         {
             Guest = guest;
             Amount = amount;
+            OptionId = optionId;
             Reaction = reaction;
         }
     }

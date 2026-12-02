@@ -13,10 +13,13 @@ public sealed partial class PokerTableView {
     readonly CardDisplay[] deckTop=new CardDisplay[7],deckBottom=new CardDisplay[7];
     readonly Text[] topNumbers=new Text[7];
     readonly System.Collections.Generic.Dictionary<string,Button> deckActions = new System.Collections.Generic.Dictionary<string,Button>();
-    bool showTools;Text gestureHelp;
+    const string GestureInstructions = "Click a card: timed peek\nRight-click a known card: mark\nDrag to next guest: deal\nDrag onto a card: swap\nDrag to sleeve: store / exchange\nDrag first five cards: rearrange";
+    bool showTools;
+    Text gestureHelp, deckHeading, bottomHeading, sleeveHeading;
     Text operationText, progressText;
     RectTransform operationFill;
     void RenderDeckWindow(PokerTableState state) {
+        if (state.TopDeck == null || state.TopDeck.Length == 0) return;
         if(previousOperation!="Idle" && state.ActiveOperation=="Idle" && state.CompletedActions>pendingSequence && state.CanOperate && pendingHand==state.HandId && pendingFrom!=null && pendingTo!=null){
             Vector3 a=pendingFrom.position,b=pendingTo.position;
             var motion=pendingTo.GetComponent<DealerCardReveal>();if(motion==null)motion=pendingTo.gameObject.AddComponent<DealerCardReveal>();motion.SlideFrom(a);
@@ -28,8 +31,12 @@ public sealed partial class PokerTableView {
         liveState=state;
         if (operationText == null) BuildDeckWindow();
         RenderCard(sleeveCard,state.StashPresent?state.StashCard:default(PokerCard));
-        trackingText.text="Right-click a known deck card: mark it\n"+(state.Tracking??"");
-        allyText.text=state.PartnerAvailable?"ALLY: "+state.PartnerIntent+" | cover "+state.CoverSeconds.ToString("F1")+"s":"No ally: assign pokerPartnerSeat in CasinoNetwork";
+        deckHeading.text = T("DECK: click / drag / right-click");
+        bottomHeading.text = T("BOTTOM 7: bottom card is left");
+        sleeveHeading.text = T("SLEEVE");
+        gestureHelp.text = T(GestureInstructions);
+        trackingText.text = T("Right-click a known deck card: mark it") + "\n" + (state.Tracking ?? "");
+        allyText.text = state.PartnerAvailable ? F("ALLY: {0} | cover {1}s", T(state.PartnerIntent), state.CoverSeconds.ToString("F1")) : T("No ally assigned");
         foreach(var b in allyButtons)b.interactable=state.CanOperate&&state.PartnerAvailable;
         for (int i=0;i<7;i++) {
             var card=At(state.TopDeck,i);
@@ -81,7 +88,7 @@ public sealed partial class PokerTableView {
     }
     void BuildDeckWindow() {
         var panel=Panel(layout,"Live deck window",930,220,296,316,Gold,PanelFill);
-        Label(panel,"Top heading","DECK: click / drag / right-click",6,0,216,20,13,Gold,TextAnchor.MiddleLeft);
+        deckHeading = Label(panel,"Top heading","DECK: click / drag / right-click",6,0,216,20,13,Gold,TextAnchor.MiddleLeft);
         for(int i=0;i<7;i++) {
             int index=i;
             topNumbers[i]=Label(panel,"Top index "+i,(i+1).ToString(),5+i*41,17,35,12,10,Muted,TextAnchor.MiddleCenter);
@@ -92,9 +99,9 @@ public sealed partial class PokerTableView {
             deckBottom[i].Face.raycastTarget=true;BindPointer(deckBottom[i].Root,"bottom:"+index,true);
 
         }
-        Label(panel,"Bottom heading","BOTTOM 7: bottom card is left",6,71,282,20,13,Gold,TextAnchor.MiddleLeft);
+        bottomHeading = Label(panel,"Bottom heading","BOTTOM 7: bottom card is left",6,71,282,20,13,Gold,TextAnchor.MiddleLeft);
         MakeButton(panel,"Tools",228,0,60,18,()=>{showTools=!showTools;foreach(var tool in deckActions.Values)tool.gameObject.SetActive(showTools);gestureHelp.gameObject.SetActive(!showTools);});
-        gestureHelp=Label(panel,"Mouse controls","Click a card: timed peek\nRight-click a known card: mark\nDrag to next guest: deal\nDrag onto a card: swap\nDrag to sleeve: store / exchange\nDrag first five cards: rearrange",6,138,282,116,14,Muted,TextAnchor.UpperLeft);
+        gestureHelp=Label(panel,"Mouse controls",GestureInstructions,6,138,282,116,14,Muted,TextAnchor.UpperLeft);
         string[] ids={"peek3","peekBottom","second","bottom","cut","peek7","bury","exchange","peekHole","distract"};
         string[] names={"Peek top 3","Peek bottom","Deal second","Deal bottom","Cut at 7","Peek top 7","Bury top","Swap top/bottom","Peek hole card","Distract (-8)"};
         for(int i=0;i<ids.Length;i++){string id=ids[i];deckActions[id]=MakeButton(panel,names[i],5+(i%2)*143,138+(i/2)*24,138,22,()=>SkillRequested?.Invoke(id));}
@@ -103,7 +110,7 @@ public sealed partial class PokerTableView {
         operationFill=Block(track.rectTransform,"Progress",0,0,0,6,Gold).rectTransform;
         operationText=Label(panel,"Operation","",5,291,282,23,11,Ink,TextAnchor.UpperLeft);
         var tray=Panel(layout,"Dealer sleeve and ally",58,357,340,175,Edge,PanelFill);
-        Label(tray,"Sleeve heading","SLEEVE",8,2,65,20,13,Gold,TextAnchor.MiddleLeft,true);
+        sleeveHeading = Label(tray,"Sleeve heading","SLEEVE",8,2,65,20,13,Gold,TextAnchor.MiddleLeft,true);
         sleeveCard=BuildCard(tray,"Sleeve slot",8,25,52,73,true);BindCard(sleeveCard,"stash");
         trackingText=Label(tray,"Tracking","",70,24,260,49,12,Ink,TextAnchor.UpperLeft);
         allyText=Label(tray,"Ally status","",70,76,260,25,12,Gold,TextAnchor.MiddleLeft);

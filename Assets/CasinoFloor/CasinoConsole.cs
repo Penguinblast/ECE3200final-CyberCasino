@@ -41,7 +41,8 @@ public sealed class CasinoConsole
         return y <= Header * Scale || y >= Screen.height - Footer * Scale;
     }
 
-    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPractice)
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPractice,
+        Action openRoulette, Action<Rect, Action> drawRoulette)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -61,7 +62,9 @@ public sealed class CasinoConsole
             if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
             DrawHeader(session, zone, width, modal, back, openPractice);
             DrawFooter(session, width, height);
-            if (modal) DrawPanel(session, panel, table, zone, back, width, height);
+            if (panel == "roulette")
+                drawRoulette(new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f), back);
+            else if (modal) DrawPanel(session, panel, table, zone, back, width, height, openRoulette);
         }
         finally
         {
@@ -116,7 +119,7 @@ public sealed class CasinoConsole
             Text(new Rect(18, y - 34, width - 36, 30), session.SaveWarning, 15, Rose, true);
     }
 
-    void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height)
+    void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height, Action openRoulette)
     {
         const float w = 1000, h = 518;
         GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
@@ -134,7 +137,7 @@ public sealed class CasinoConsole
             Fill(new Rect(335, 92, 1, h - 92), Rule);
             if (panel == "mirror") DrawMirror(session);
             else if (panel == "manager") DrawManager(session);
-            else if (table) DrawTable(session, table.anchorId);
+            else if (table) DrawTable(session, table.anchorId, openRoulette);
         }
         finally { GUI.EndGroup(); }
     }
@@ -195,7 +198,7 @@ public sealed class CasinoConsole
         else if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission();
     }
 
-    void DrawTable(CasinoSession session, string id)
+    void DrawTable(CasinoSession session, string id, Action openRoulette)
     {
         int value;
         int lastMode = lastModes.TryGetValue(id, out value) ? value : -1;
@@ -236,8 +239,11 @@ public sealed class CasinoConsole
             float recovered = 1f - Mathf.Clamp01(session.Cooldown / Mathf.Max(0.01f, session.RoundDelay));
             Fill(new Rect(366, 457, 600, 4), Rule);
             Fill(new Rect(366, 457, 600 * recovered, 4), Jade);
-            Text(new Rect(366, 466, 600, 23), F("Reconnecting in {0} s", session.Cooldown.ToString("0.0")), 14, Mist);
+            Text(new Rect(366, 466, 276, 23), F("Reconnecting in {0} s", session.Cooldown.ToString("0.0")), 14, Mist);
         }
+        if (id == RouletteGame.AnchorId &&
+            Button(new Rect(689, 463, 277, 36), "Open live roulette", Jade))
+            openRoulette();
     }
 
     void Metric(float x, float y, float w, string label, string value, Color tint)

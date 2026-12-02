@@ -150,3 +150,11 @@ The lobby uses `PacedRoundDriver`, which disables the core's old frame-by-frame 
 - `CasinoSession.RecordPokerHand` records the real house net rather than the old fixed demo payout, and ignores duplicate hand IDs within the session. Mission profit uses this actual delta. Poker seat chips belong to those seats; the hacker's CREDITS remain a separate mission/ability currency and are not silently awarded the entire pot.
 
 Validation additionally covers all four betting streets/order, paced timeout, early fold win, side-pot eligibility, duplicate payout blocking and carrying balances into a new hand. `Tools/DealerPrototype/TerminalSmoke.cs` can be copied into an isolated Unity Editor project with the core, guest, terminal, CasinoSession and PokerTable sources. It exercises the actual terminal through expiry, payout, staying at table, ledger recording and starting the next hand.
+
+## Live roulette and table guests
+
+- Click Roulette in the lobby, then choose Open live roulette. Confirm each guest's bet, then spin to settle real payouts. The table offers red (1:1) and zero (35:1), and settled spins update the casino ledger.
+- The compact controls still let the hacker select a scripted result, including straight-up 17. The live table also shows guest reactions and supports dealer inspections. Use its back button or Esc to return to the compact controls.
+- Live Poker and VIP Poker use guests drawn from the same catalog as live roulette. Each guest has two traits and carries house or seat balances through subsequent hands in the current session.
+
+See the [guest behavior guide](Assets/GuestBehavior/README.md) for trait rules and verification.

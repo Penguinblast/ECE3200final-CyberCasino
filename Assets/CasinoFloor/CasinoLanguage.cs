@@ -32,7 +32,15 @@ internal static class CasinoLanguage
     {
         if (!Chinese || string.IsNullOrEmpty(value)) return value;
         var match = RoundLog.Match(value);
-        if (!match.Success) return T(value);
+        if (!match.Success)
+        {
+            var actual = ActualRoundLog.Match(value).Groups;
+            if (!actual[0].Success) return T(value);
+            string actualMessage = F("{0} / actual house net {1} chips.", T(actual[1].Value), actual[2].Value);
+            if (actual[3].Success) actualMessage += F("{0}'s wish fulfilled.", T(actual[3].Value));
+            if (actual[4].Success) actualMessage += F("{0} now believes.", T(actual[4].Value));
+            return actualMessage;
+        }
 
         var fields = match.Groups;
         string message = F("{0} / {1} / House {2} cr.", T(fields[1].Value), T(fields[2].Value), fields[3].Value);
@@ -61,17 +69,28 @@ internal static class CasinoLanguage
     internal static string Settlement(string value)
     {
         if (!Chinese || string.IsNullOrEmpty(value)) return value;
-        return string.Join("\n", Array.ConvertAll(value.Split('\n'), line =>
-            line.StartsWith("WINNER: ", StringComparison.Ordinal) ? F("WINNER: {0}", T(line.Substring(8))) : Receipt(line)));
+        return string.Join("\n", Array.ConvertAll(value.Split('\n'), SettlementLine));
+    }
+
+    static string SettlementLine(string line)
+    {
+        if (line.StartsWith("WINNER: ", StringComparison.Ordinal))
+            return F("WINNER: {0}", SeatLabel(line.Substring(8)));
+        var fields = SeatSettlement.Match(line).Groups;
+        return fields[0].Success
+            ? F("{0}: received {1}, net {2}, balance {3}", SeatLabel(fields[1].Value), fields[2].Value, fields[3].Value, fields[4].Value)
+            : Receipt(line);
     }
 
     internal static string ReactionSummary(string value)
     {
         if (!Chinese) return value;
-        int space = value.IndexOf(' ');
-        if (space < 0) return value;
-        string action = value.Substring(space + 1);
-        return HasTranslation(action) ? T(value.Substring(0, space)) + T(action) : T(value);
+        for (int space = value.IndexOf(' '); space >= 0; space = value.IndexOf(' ', space + 1))
+        {
+            string action = value.Substring(space + 1);
+            if (HasTranslation(action)) return SeatLabel(value.Substring(0, space)) + T(action);
+        }
+        return T(value);
     }
 
     internal static string ReactionEffect(string value)
@@ -84,8 +103,133 @@ internal static class CasinoLanguage
         return F("Alertness {0}/100", value.Substring(prefix.Length, value.Length - prefix.Length - suffix.Length));
     }
 
+    static readonly Regex ActualRoundLog = new Regex(@"^(.+?) / actual house net ([+-]?\d+) chips\.(?: (.+?)'s wish fulfilled\.)?(?: (.+?) now believes\.)?$");
+    static readonly Regex SeatSettlement = new Regex(@"^(.+?): received (\d+), net ([+-]?\d+), balance (\d+)$");
+    static readonly Regex ReserveBuyIn = new Regex(@"^Reserve (\d+) buys in: 400$");
+    static readonly string[] BetPrefixes = { "RAISE TO", "SMALL BLIND", "BIG BLIND", "ALL-IN", "BET", "CALL" };
+
+    internal static string GuestIdentity(string value) =>
+        !Chinese && EnglishIdentities.TryGetValue(value, out string english) ? english : value;
+
+    internal static string GuestTraits(string value) => Chinese ? value :
+        string.Join(" / ", Array.ConvertAll(value.Split('、'), trait =>
+            EnglishTraits.TryGetValue(trait, out string english) ? english : trait));
+
+    static string SeatLabel(string value)
+    {
+        const string reserve = "Reserve ";
+        return value.StartsWith(reserve, StringComparison.Ordinal) ? F("Reserve {0}", value.Substring(reserve.Length)) : T(value);
+    }
+
+    internal static string BetAction(string value)
+    {
+        if (!Chinese || string.IsNullOrEmpty(value)) return value;
+        int separator = value.IndexOf(": ", StringComparison.Ordinal);
+        var buyIn = ReserveBuyIn.Match(value);
+        if (buyIn.Success) return F("Reserve {0} buys in: 400", buyIn.Groups[1].Value);
+        if (HasTranslation(value)) return T(value);
+        if (separator >= 0) return SeatLabel(value.Substring(0, separator)) + "：" + BetAction(value.Substring(separator + 2));
+        foreach (string prefix in BetPrefixes)
+            if (value.StartsWith(prefix + " ", StringComparison.Ordinal))
+                return F(prefix + " {0}", value.Substring(prefix.Length + 1));
+        return value;
+    }
+
+    static readonly Dictionary<string, string> EnglishIdentities = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["荒坂财务高管"] = "Arasaka finance executive",
+        ["军用科技退役安保"] = "Retired Militech security officer",
+        ["刚入职的企业职员"] = "New corporate employee",
+        ["夜店老板"] = "Nightclub owner",
+        ["街头夜市摊主"] = "Night-market vendor",
+        ["战后重建工地的临时工"] = "Temporary reconstruction worker",
+        ["旧网设备维修师"] = "Old Net equipment repairer",
+        ["地下义体零件掮客"] = "Black-market cyberware broker",
+        ["初到夜之城的送货员"] = "New Night City courier",
+        ["街区诊所护工"] = "Neighborhood clinic aide",
+        ["战后废料回收站老板"] = "Salvage yard owner",
+        ["地下牌室的前庄家"] = "Former underground card dealer",
+        ["地下电台主持人"] = "Underground radio host",
+        ["小义体店的改装技师"] = "Cyberware mod technician",
+        ["社区食品配给站管理员"] = "Community ration station manager",
+        ["重建项目的包工头"] = "Reconstruction contractor",
+        ["市政供水调度员"] = "Municipal water dispatcher",
+        ["给停电街区抢修线路的电工"] = "Emergency electrician",
+        ["企业食堂领班"] = "Corporate cafeteria supervisor",
+        ["临时安置点的洗衣工"] = "Shelter laundry worker",
+        ["从前线退下来的飞行员"] = "Former combat pilot",
+        ["从旧网回收遗失档案的数据打捞人"] = "Old Net data salvager",
+        ["地下摩托赛车手"] = "Underground motorcycle racer",
+        ["替巨型企业收购的地产经纪"] = "Corporate property broker",
+        ["刚拿到拆迁补偿的老城区房东"] = "Recently displaced landlord",
+        ["失业的银行柜员"] = "Unemployed bank teller",
+        ["负责恢复通信的基站维护员"] = "Telecom tower technician",
+        ["战后回到夜之城的退休教师"] = "Retired teacher",
+        ["给安置区街坊看运势的占卜师"] = "Shelter district fortune teller",
+    };
+
+    static readonly Dictionary<string, string> EnglishTraits = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["好赌"] = "Gambler",
+        ["谨慎"] = "Cautious",
+        ["守财奴"] = "Frugal",
+        ["胆大"] = "Daring",
+        ["贪心"] = "Greedy",
+        ["知足"] = "Content",
+        ["多疑"] = "Suspicious",
+        ["轻信"] = "Trusting",
+        ["随大流"] = "Follows the crowd",
+        ["迷信"] = "Superstitious",
+    };
+
     static readonly Dictionary<string, string> ChineseText = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["ALLY: {0} | cover {1}s"] = "同伙：{0}｜掩护 {1} 秒",
+        ["No ally assigned"] = "暂无同伙",
+        ["None"] = "暂无",
+        ["Open live roulette"] = "进入实时轮盘",
+        ["Live roulette"] = "实时轮盘",
+        ["Return to roulette controls"] = "返回轮盘控制台",
+        ["Guest catalog unavailable. Check the Console."] = "无法读取赌客名单，请检查控制台。",
+        ["Round {0}: {1} ({2})"] = "第 {0} 局：{1}（{2}）",
+        ["Round {0}"] = "第 {0} 局",
+        ["{0}   |   Minimum {1}   |   Red 1:1 / Zero 35:1"] = "{0}　｜　底注 {1}　｜　红色 1:1／零号 35:1",
+        ["Seat {0}   {1} · {2} ({3})"] = "{0} 号位　{1} · {2}（{3}）",
+        ["Left table"] = "已离桌",
+        ["Insufficient chips"] = "筹码不足",
+        ["Seated"] = "在桌",
+        ["{0}   |   Chips {1}   |   Willingness {2}   |   Alertness {3:0.#}   |   Wins {4}   |   Consecutive losses {5}"] = "{0}　｜　筹码 {1}　｜　意愿 {2}　｜　警觉 {3:0.#}　｜　累计获胜 {4}　｜　连输 {5}",
+        ["Lucky seat {0} · Lucky bet {1}"] = "幸运座位 {0} 号 · 幸运玩法 {1}",
+        ["Public bet: {0} {1}"] = "已公开下注：{0} {1}",
+        ["Won {0}"] = "赢得 {0}",
+        ["Lost {0}"] = "输掉 {0}",
+        ["Tampering confirmed. This table session has ended."] = "违规查实，本次赌桌会话结束。",
+        ["Review last dealer action"] = "核查上一项荷官动作",
+        ["Confirm next guest bet"] = "确认下一名赌客的下注",
+        ["Spin and settle"] = "转动轮盘并结算",
+        ["No guests can bet. Reenter the table for a new session."] = "当前没有赌客可下注，重新入桌可开始新一轮。",
+        ["Dealer actions"] = "荷官动作",
+        ["Check wheel early (both seats see)"] = "提前检查轮盘（全桌可见）",
+        ["Try touching the ball (seat 1 sees)"] = "尝试拨动小球（仅 1 号位可见）",
+        ["Zero"] = "零号",
+        ["Red"] = "红色",
+        ["Black"] = "黑色",
+        ["left the table"] = "离开了赌桌",
+        ["A guest left the table."] = "有赌客离开了赌桌。",
+        ["{0} / actual house net {1} chips."] = "{0}／赌场实际净收益 {1} 筹码。",
+        ["{0}: received {1}, net {2}, balance {3}"] = "{0}：收到 {1}，净收益 {2}，余额 {3}",
+        ["Reserve {0}"] = "替补 {0}",
+        ["FOLD"] = "弃牌",
+        ["CHECK"] = "过牌",
+        ["ALL-IN"] = "全下",
+        ["CALL {0}"] = "跟注 {0}",
+        ["RAISE TO {0}"] = "加注至 {0}",
+        ["ALL-IN {0}"] = "全下 {0}",
+        ["SMALL BLIND {0}"] = "小盲注 {0}",
+        ["BIG BLIND {0}"] = "大盲注 {0}",
+        ["Reserve {0} buys in: 400"] = "替补 {0} 买入 400",
+        ["House rebuys: 1500"] = "赌场补入 1500",
+        ["Betting proceeds automatically, one guest at a time."] = "赌客依次自动下注。",
         ["ARASAKA"] = "荒坂",
         ["REMOTE ACCESS"] = "远程接入",
         ["Casino floor"] = "赌场大厅",

@@ -16,14 +16,15 @@ public static class TerminalSmoke {
   var type=typeof(CasinoSession).Assembly.GetType("PokerTerminal");var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;int backCalls=0;
   object terminal=type.GetConstructors(flags).Single().Invoke(new object[]{prefab,root.transform,ledger,nodes,(Action)(()=>backCalls++)});
   type.GetMethod("Open",flags).Invoke(terminal,new object[]{table});var tick=type.GetMethod("Tick",flags);var handField=type.GetField("hand",flags);
+  var initialHand=(DealerGame)handField.GetValue(terminal);int tableChips=initialHand.Bets.Stacks.Sum();int houseStack=initialHand.Bets.Stacks[2];
   for(int i=0;i<3000&&string.IsNullOrEmpty((string)type.GetField("settlement",flags).GetValue(terminal));i++){
    tick.Invoke(terminal,new object[]{.1f});var displayedView=(PokerTableView)type.GetField("view",flags).GetValue(terminal);var visible=(PokerTableState)typeof(PokerTableView).GetField("liveState",flags).GetValue(displayedView);
-   if(visible.Seats.Sum(seat=>seat.Stack)+visible.Pot!=2900)throw new Exception("Displayed chips do not conserve funds during payout");
+   if(visible.Seats.Sum(seat=>seat.Stack)+visible.Pot!=tableChips)throw new Exception("Displayed chips do not conserve funds during payout");
   }
   var hand=(DealerGame)handField.GetValue(terminal);if(hand.Phase!=Phase.Finished)throw new Exception("Terminal did not finish paced play");
   if(backCalls!=0||!(bool)type.GetProperty("IsOpen",flags).GetValue(terminal,null))throw new Exception("Terminal returned to lobby automatically");
-  int[] balances=(int[])hand.Bets.Stacks.Clone();if(balances.Sum()!=2900)throw new Exception("Table funds not conserved");
-  if(ledger.HouseProfit!=balances[2]-1500)throw new Exception("Ledger does not match actual house net");
+  int[] balances=(int[])hand.Bets.Stacks.Clone();if(balances.Sum()!=tableChips)throw new Exception("Table funds not conserved");
+  if(ledger.HouseProfit!=balances[2]-houseStack)throw new Exception("Ledger does not match actual house net");
   string recordedId=(string)type.GetField("handId",flags).GetValue(terminal);if(ledger.RecordPokerHand(recordedId,"table.poker",999,false,false,false))throw new Exception("Duplicate hand ID accepted by ledger");
   int profit=ledger.HouseProfit;for(int i=0;i<10;i++)tick.Invoke(terminal,new object[]{.1f});if(ledger.HouseProfit!=profit)throw new Exception("Duplicate settlement");
   int oldDealer=(int)type.GetField("dealerSeat",flags).GetValue(terminal);

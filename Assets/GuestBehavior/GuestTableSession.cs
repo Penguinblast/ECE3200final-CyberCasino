@@ -5,6 +5,8 @@ namespace CyberCasino.GuestBehavior
 {
     public sealed class GuestTableSession
     {
+        private static readonly BetOption[] OrdinaryBet = { new BetOption("default", BetRisk.Standard) };
+
         private readonly HashSet<string> settledRounds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> observedActions = new HashSet<string>(StringComparer.Ordinal);
         private GuestState[] guests;
@@ -14,12 +16,17 @@ namespace CyberCasino.GuestBehavior
         public Guid SessionId { get; }
         public string TableId { get; }
 
-        public GuestTableSession(string tableId)
+        public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+            IReadOnlyList<BetOption> options, int? seed = null)
         {
             RequireId(tableId, nameof(tableId));
+            if (catalog == null)
+                throw new ArgumentNullException(nameof(catalog));
+
             TableId = tableId;
             SessionId = Guid.NewGuid();
-            guests = new[] { CreateGuest(GuestProfile.Tycoon), CreateGuest(GuestProfile.Novice) };
+            guests = catalog.Draw(SessionId, seatCount, BetContext.CopyOptions(options),
+                new Random(seed ?? SessionId.GetHashCode()));
         }
 
         public GuestTableSnapshot GetSnapshot()
@@ -30,25 +37,72 @@ namespace CyberCasino.GuestBehavior
 
         public IReadOnlyList<BetDecision> GetBetDecisions(int minimumBet)
         {
-            if (minimumBet <= 0)
-                throw new ArgumentOutOfRangeException(nameof(minimumBet));
+            return GetBetDecisions(new BetContext(minimumBet, OrdinaryBet));
+        }
+
+        public IReadOnlyList<BetDecision> GetBetDecisions(BetContext context)
+        {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
 
             var decisions = new BetDecision[guests.Length];
             for (int i = 0; i < guests.Length; i++)
-            {
-                GuestState guest = guests[i];
-                if (failure != null || guest.HasLeft || guest.Chips < minimumBet)
-                {
-                    decisions[i] = new BetDecision(guest, 0, null);
-                    continue;
-                }
-
-                GuestProfile profile = guest.Profile;
-                int amount = profile.RecommendBet(guest.BettingWillingness, guest.Chips, minimumBet);
-                var reaction = new GuestReaction(GuestReactionType.ContinueBetting, guest, profile.ContinueLine);
-                decisions[i] = new BetDecision(guest, amount, reaction);
-            }
+                decisions[i] = DecideBet(guests[i], context);
             return Array.AsReadOnly(decisions);
+        }
+
+        public BetDecision GetBetDecision(string guestId, BetContext context)
+        {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
+
+            return DecideBet(guests[FindGuestIndex(guestId, nameof(guestId))], context);
+        }
+
+        private BetDecision DecideBet(GuestState guest, BetContext context)
+        {
+            if (failure != null || guest.HasLeft || guest.Chips < context.MinimumBet)
+                return new BetDecision(guest, 0, null, null);
+
+            GuestProfile profile = guest.Profile;
+            string optionId = profile.Has(GuestTrait.Follower) ? FindMajorityOption(guest.Id, context) : null;
+            if (optionId == null && profile.Has(GuestTrait.Bold))
+            {
+                foreach (BetOption option in context.Options)
+                {
+                    if (option.Risk != BetRisk.High)
+                        continue;
+                    optionId = option.Id;
+                    break;
+                }
+            }
+
+            optionId = optionId ?? context.Options[0].Id;
+            int amount = profile.RecommendBet(guest, context.MinimumBet, optionId);
+            var reaction = new GuestReaction(GuestReactionType.ContinueBetting, guest, GuestProfile.ContinueLine);
+            return new BetDecision(guest, amount, optionId, reaction);
+        }
+
+        private static string FindMajorityOption(string guestId, BetContext context)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (BetOption option in context.Options)
+                counts.Add(option.Id, 0);
+
+            int total = 0;
+            foreach (PublicBet bet in context.PublicBets)
+            {
+                if (bet.BettorId == guestId || !counts.TryGetValue(bet.OptionId, out int count))
+                    continue;
+                counts[bet.OptionId] = count + 1;
+                total++;
+            }
+            foreach (BetOption option in context.Options)
+            {
+                if (counts[option.Id] > total / 2)
+                    return option.Id;
+            }
+            return null;
         }
 
         public IReadOnlyList<GuestReaction> SettleRound(string roundId, IReadOnlyList<RoundSettlement> settlements)
@@ -76,7 +130,10 @@ namespace CyberCasino.GuestBehavior
                 GuestState updated = ApplySettlement(guest, settlement);
                 nextGuests[index] = updated;
                 if (!guest.HasLeft && updated.HasLeft)
-                    reactions.Add(new GuestReaction(GuestReactionType.LeftTable, updated, updated.Profile.LeaveLine));
+                {
+                    string line = updated.ConsecutiveLosses >= 2 ? "连输两把，今天就到这里。" : "赢得够多了，我先走了。";
+                    reactions.Add(new GuestReaction(GuestReactionType.LeftTable, updated, line));
+                }
             }
 
             // Commit and remember the ID only after validating every guest's result.
@@ -108,12 +165,13 @@ namespace CyberCasino.GuestBehavior
                 if (!observers[i] || guest.HasLeft || riskIncrease == 0)
                     continue;
 
-                int alertness = (int)Math.Min(GuestProfile.MaxAlertness, (long)guest.Alertness + riskIncrease);
+                decimal alertness = Math.Min(GuestProfile.MaxAlertness,
+                    guest.Alertness + guest.Profile.ObserveRisk(riskIncrease));
                 if (alertness != guest.Alertness)
                 {
                     guest = guest.WithAlertness(alertness);
                     guests[i] = guest;
-                    reactions.Add(new GuestReaction(GuestReactionType.Suspicious, guest, guest.Profile.SuspiciousLine));
+                    reactions.Add(new GuestReaction(GuestReactionType.Suspicious, guest, GuestProfile.SuspiciousLine));
                 }
 
                 if (pendingInspection == null && initiator == null && alertness >= GuestProfile.InspectionThreshold)
@@ -126,7 +184,7 @@ namespace CyberCasino.GuestBehavior
                 newInspection = new InspectionRequest(actionId, initiator.Id);
                 pendingInspection = newInspection;
                 reactions.Add(new GuestReaction(GuestReactionType.InspectionRequested, initiator,
-                    initiator.Profile.InspectionLine));
+                    GuestProfile.InspectionLine));
             }
 
             return new ObservationResult(reactions.AsReadOnly(), newInspection);
@@ -137,8 +195,9 @@ namespace CyberCasino.GuestBehavior
         {
             if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
             if (pendingInspection != null || failure != null) return;
-            for (int i=0;i<guests.Length;i++)
-                if (!guests[i].HasLeft) guests[i]=guests[i].WithAlertness(Math.Max(0,guests[i].Alertness-amount));
+            for (int i = 0; i < guests.Length; i++)
+                if (!guests[i].HasLeft)
+                    guests[i] = guests[i].WithAlertness(Math.Max(0m, guests[i].Alertness - amount));
         }
 
         public InspectionResolution ResolveInspection(Guid inspectionId, bool confirmed)
@@ -155,20 +214,15 @@ namespace CyberCasino.GuestBehavior
             {
                 failure = new TableFailure(inspection);
                 var confirmedReaction = new GuestReaction(GuestReactionType.InspectionConfirmed, initiator,
-                    initiator.Profile.ConfirmedLine);
+                    GuestProfile.ConfirmedLine);
                 return new InspectionResolution(InspectionStatus.Confirmed, confirmedReaction, failure);
             }
 
             GuestState updated = initiator.WithAlertness(GuestProfile.ClearedInspectionAlertness);
             guests[index] = updated;
             var clearedReaction = new GuestReaction(GuestReactionType.InspectionCleared, updated,
-                updated.Profile.ClearedLine);
+                GuestProfile.ClearedLine);
             return new InspectionResolution(InspectionStatus.Cleared, clearedReaction, null);
-        }
-
-        private static GuestState CreateGuest(GuestProfile profile)
-        {
-            return new GuestState(profile, profile.StartingChips, profile.StartingWillingness, 0, 0, false);
         }
 
         private static GuestState ApplySettlement(GuestState guest, RoundSettlement settlement)
@@ -207,12 +261,16 @@ namespace CyberCasino.GuestBehavior
 
             GuestProfile profile = guest.Profile;
             if (outcome == GuestRoundOutcome.Win)
-                return new GuestState(profile, (int)chips, guest.BettingWillingness, guest.Alertness, 0, false);
+            {
+                int wins = (int)Math.Min(int.MaxValue, (long)guest.Wins + 1);
+                bool content = profile.Has(GuestTrait.Content) && wins >= 3 && chips > profile.StartingChips;
+                return new GuestState(profile, (int)chips, guest.BettingWillingness, guest.Alertness, 0, wins, content);
+            }
 
             int losses = (int)Math.Min(int.MaxValue, (long)guest.ConsecutiveLosses + 1);
             int willingness = Math.Max(profile.MinimumWillingness, guest.BettingWillingness - profile.WillingnessLoss);
-            bool hasLeft = profile.LossStreakToLeave.HasValue && losses >= profile.LossStreakToLeave.Value;
-            return new GuestState(profile, (int)chips, willingness, guest.Alertness, losses, hasLeft);
+            bool cautious = profile.Has(GuestTrait.Cautious) && losses >= 2;
+            return new GuestState(profile, (int)chips, willingness, guest.Alertness, losses, guest.Wins, cautious);
         }
 
         private int FindGuestIndex(string guestId, string parameterName)

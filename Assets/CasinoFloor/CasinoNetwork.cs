@@ -10,6 +10,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
     readonly CasinoConsole console = new CasinoConsole();
+    readonly RouletteTable roulette = new RouletteTable();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
     [Header("Poker guest mission markers (-1 = none, seats 0 / 1 / 2)")]
@@ -141,7 +142,12 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (IsConnecting) return;
         hover = null;
-        if (Panel.Length != 0)
+        if (Panel == "roulette")
+        {
+            roulette.Close();
+            Panel = "table";
+        }
+        else if (Panel.Length != 0)
         {
             poker?.Close();
             Panel = "";
@@ -197,12 +203,19 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, Back, OpenPokerPractice);
+        console.Draw(Session, Panel, activeTable, Zone, Back, OpenPokerPractice, OpenRoulette, roulette.Draw);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
 
     void OnApplicationPause(bool paused) { if (paused) Session?.Save(); }
+
+    void OpenRoulette()
+    {
+        if (Panel != "table" || !activeTable || activeTable.anchorId != RouletteGame.AnchorId) return;
+        roulette.Open(Session);
+        Panel = "roulette";
+    }
 
     internal void OpenPokerPractice()
     {
