@@ -28,16 +28,19 @@ namespace CyberCasino.Poker
         private Text languageLabel;
         private Button lobbyButton;
         private Button handButton;
+        private Button windowButton;
         private Button settlementReturn;
         private Text handButtonLabel;
+        private Text windowButtonLabel;
         private Text settlementText;
         private Text titleText;
         private Text linkStatus;
         private Button settlementNext;
-        private Action nextAction;
         private GameObject settlementOverlay;
         private Action lobbyAction;
         private Action handAction;
+        private Action windowAction;
+        private Action nextAction;
 
         private void RefreshLanguage()
         {
@@ -61,8 +64,16 @@ namespace CyberCasino.Poker
         {
             EnsureLayout();
             handAction = action;
-            handButtonLabel.text = label;
+            handButtonLabel.text = T(label);
             handButton.gameObject.SetActive(action != null);
+        }
+
+        internal void SetDealerWindowAction(string label, Action action)
+        {
+            EnsureLayout();
+            windowAction = action;
+            windowButtonLabel.text = T(label);
+            windowButton.gameObject.SetActive(action != null);
         }
 
         internal void SetLinkStatus(string title, string status)
@@ -80,24 +91,24 @@ namespace CyberCasino.Poker
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        internal (Button Deal, Button NextStreet, Text DealerWindow) AddPreviewToolbar(
-            Action nextActor, Action subtract, Action reset, Action add, Action toggleDealerWindow,
+        internal (Button Deal, Button NextStreet) AddPreviewToolbar(
+            Action nextActor, Action subtract, Action reset, Action add,
             Action reactionA, Action reactionB, Action deal, Action nextStreet, Action newHand)
         {
             EnsureLayout();
             var tools = Panel(layout, "Development preview", 58, 670, 1164, 36, Edge, PanelFill);
+            linkStatus.gameObject.SetActive(false);
             Label(tools, "Label", "DEV PREVIEW", 12, 0, 96, 34, 13, Gold, TextAnchor.MiddleLeft, true);
             MakeButton(tools, "Next actor", 112, 3, 94, 28, nextActor, true);
             MakeButton(tools, "-5 s", 211, 3, 43, 28, subtract, true);
             MakeButton(tools, "Reset time", 259, 3, 84, 28, reset, true);
             MakeButton(tools, "+5 s", 348, 3, 43, 28, add, true);
-            var dealerWindow = MakeButton(tools, "Dealer window", 399, 3, 153, 28, toggleDealerWindow, true);
-            var dealButton = MakeButton(tools, "Deal hands", 559, 3, 89, 28, deal, true);
-            var nextStreetButton = MakeButton(tools, "Next street", 653, 3, 96, 28, nextStreet, true);
-            MakeButton(tools, "New hand", 754, 3, 82, 28, newHand, true);
-            MakeButton(tools, "Test A (Seat 02)", 844, 3, 143, 28, reactionA);
-            MakeButton(tools, "Test B (Seat 03)", 992, 3, 155, 28, reactionB);
-            return (dealButton, nextStreetButton, dealerWindow.GetComponentInChildren<Text>());
+            var dealButton = MakeButton(tools, "Deal next card", 399, 3, 124, 28, deal, true);
+            var nextStreetButton = MakeButton(tools, "Next street", 529, 3, 96, 28, nextStreet, true);
+            MakeButton(tools, "New hand", 631, 3, 91, 28, newHand, true);
+            MakeButton(tools, "Test A (Seat 02)", 730, 3, 143, 28, reactionA);
+            MakeButton(tools, "Test B (Seat 03)", 879, 3, 155, 28, reactionB);
+            return (dealButton, nextStreetButton);
         }
 #endif
 
@@ -127,6 +138,9 @@ namespace CyberCasino.Poker
             Block(layout, "Title rule", 58, 76, 1164, 1, Edge);
             Block(layout, "Title accent", 58, 27, 4, 35, Gold);
             titleText = Label(layout, "Table title", "", 74, 19, 420, 48, 33, Ink, TextAnchor.MiddleLeft, true);
+            windowButton = MakeButton(layout, "Dealer window", 493, 26, 186, 34, () => windowAction?.Invoke(), true);
+            windowButtonLabel = windowButton.GetComponentInChildren<Text>();
+            windowButton.gameObject.SetActive(false);
             handButton = MakeButton(layout, "Hand action", 838, 26, 201, 34, () => handAction?.Invoke(), true);
             handButtonLabel = handButton.GetComponentInChildren<Text>();
             handButton.gameObject.SetActive(false);
@@ -171,17 +185,19 @@ namespace CyberCasino.Poker
             Label(dealer, "Skill label", "REMOTE OPERATIONS", 567, 17, 574, 18, 13, Muted, TextAnchor.MiddleLeft, true);
             for (int i = 0; i < skills.Length; i++)
             {
-                var button = MakeButton(dealer, "Skill " + (i + 1), 567 + i * 193, 41, 180, 38);
+                var button = MakeButton(dealer, "Skill " + (i + 1), 567 + i * 145, 38, 135, 38);
                 var skillLabel = button.GetComponentInChildren<Text>();
-                var reason = Label((RectTransform)button.transform, "Disabled reason", "", 4, 40, 172, 29,
+                var reason = Label((RectTransform)button.transform, "Disabled reason", "", 2, 39, 131, 27,
                     12, Alert, TextAnchor.MiddleCenter);
                 var skill = new SkillDisplay { Button = button, Label = skillLabel, DisabledReason = reason };
                 button.onClick.AddListener(() =>
                 {
-                    if (button.isActiveAndEnabled && button.IsInteractable() && !string.IsNullOrEmpty(skill.Id))
+                    var request = skill.Request;
+                    if (button.isActiveAndEnabled && button.IsInteractable() && !string.IsNullOrEmpty(request.SkillId))
                     {
                         PlayButtonClick();
-                        SkillRequested?.Invoke(skill.Id);
+                        ContextualSkillRequested?.Invoke(request);
+                        SkillRequested?.Invoke(request.SkillId);
                     }
                 });
                 skills[i] = skill;

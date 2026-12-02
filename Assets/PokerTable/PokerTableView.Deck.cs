@@ -9,8 +9,12 @@ public sealed partial class PokerTableView {
     readonly System.Collections.Generic.Dictionary<string,Button> deckActions = new System.Collections.Generic.Dictionary<string,Button>();
     Text operationText, progressText;
     RectTransform operationFill;
+    GameObject deckWindow;
     void RenderDeckWindow(PokerTableState state) {
-        if (operationText == null) BuildDeckWindow();
+        bool hasDeck = (state.TopDeck?.Length ?? 0) != 0 || (state.BottomDeck?.Length ?? 0) != 0;
+        if (deckWindow) deckWindow.SetActive(hasDeck);
+        if (!hasDeck) return;
+        if (!deckWindow) BuildDeckWindow();
         for (int i=0;i<7;i++) {
             var card=At(state.TopDeck,i);
             topSlots[i].GetComponentInChildren<Text>().text=(i+1)+"\n"+DeckLabel(card);
@@ -38,6 +42,7 @@ public sealed partial class PokerTableView {
     }
     void BuildDeckWindow() {
         var panel=Panel(layout,"Live deck window",930,220,296,316,Gold,PanelFill);
+        deckWindow = panel.parent.gameObject;
         Label(panel,"Top heading","TOP 7: click 2 to reorder first 5",6,0,282,20,13,Gold,TextAnchor.MiddleLeft);
         for(int i=0;i<7;i++) {
             int index=i;

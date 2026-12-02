@@ -4,6 +4,8 @@ Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/C
 
 The interface starts in Simplified Chinese. Use **English** or **简体中文** in the top bar to change languages, including while connected to a table. The game remembers the choice on this device.
 
+Choose **Poker practice** from the lobby to try the dealer-window and dealing preview. Practice uses sample hands and a sample pot. Connect to either poker table on the floor for the casino's live game.
+
 The bundled UI font is a subset of Noto Sans SC, distributed under the [SIL Open Font License](Assets/FontLicenses/NotoSansSC-OFL.txt).
 
 - Move the cursor over any table or side room to select it. The rooms brighten on hover. Click to connect, then use **Esc** to disconnect or return to the lobby.
@@ -49,7 +51,7 @@ and betting advance only when clicked; after expiry the core completes the norma
 - Click a hole card before the first preflop bet: exchange it with the top card.
 - Click a public card before the first bet of that street: exchange it with the top card.
 - The right-hand deck window shows top seven, bottom seven, and operation status. Bottom row is read-only; Peek bottom reveals its first slot.
-- All three hole-card hands are visible to the dealer for planning. NPC decision contexts remain restricted to their own cards.
+- NPC decision contexts are restricted to their own cards. The current hole-card visibility rules are described below.
 - Completed cheats and delayed dealing feed actual exposure into the guest inspection system. A pending inspection blocks play and freezes the hand clock; Purge trace resumes, Abort confirms failure.
 
 Invalid or busy actions show an error and do not change cards. No operation selects a winner or injects a predefined winning hand. Final results come from the existing Hold'em evaluator and ledger integration.

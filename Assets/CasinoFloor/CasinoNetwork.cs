@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections.Generic;
 using CyberCasino.Poker;
+using UnityEngine.SceneManagement;
 
 public sealed class CasinoNetwork : MonoBehaviour
 {
@@ -196,12 +197,20 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, Back);
+        console.Draw(Session, Panel, activeTable, Zone, Back, OpenPokerPractice);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
 
     void OnApplicationPause(bool paused) { if (paused) Session?.Save(); }
+
+    internal void OpenPokerPractice()
+    {
+        const string practiceScene = "Assets/PokerTable/PokerTablePreview.scene";
+        if (IsConnecting || Zone != Lobby || Panel.Length != 0) return;
+        Session.Save();
+        SceneManager.LoadScene(practiceScene);
+    }
     void OnApplicationFocus(bool hasFocus)
     {
         focused = hasFocus;

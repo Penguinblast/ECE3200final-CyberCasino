@@ -41,7 +41,7 @@ public sealed class CasinoConsole
         return y <= Header * Scale || y >= Screen.height - Footer * Scale;
     }
 
-    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back)
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPractice)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -59,7 +59,7 @@ public sealed class CasinoConsole
             float width = Screen.width / scale, height = Screen.height / scale;
             bool modal = !string.IsNullOrEmpty(panel);
             if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
-            DrawHeader(session, zone, width, !modal && zone != "lobby", back);
+            DrawHeader(session, zone, width, modal, back, openPractice);
             DrawFooter(session, width, height);
             if (modal) DrawPanel(session, panel, table, zone, back, width, height);
         }
@@ -70,7 +70,7 @@ public sealed class CasinoConsole
         }
     }
 
-    void DrawHeader(CasinoSession session, string zone, float width, bool roomBack, Action back)
+    void DrawHeader(CasinoSession session, string zone, float width, bool modal, Action back, Action openPractice)
     {
         Fill(new Rect(0, 0, width, Header), Ink);
         Fill(new Rect(0, Header - 1, width, 1), Rule);
@@ -84,7 +84,15 @@ public sealed class CasinoConsole
         Text(new Rect(71, 32, 150, 16), "REMOTE ACCESS", 11, Jade, true);
         Fill(new Rect(222, 13, 1, 32), Rule);
         Text(new Rect(244, 9, 225, 40), ZoneName(zone), 19, Paper);
-        if (roomBack && Button(new Rect(478, 10, 148, 36), "Return to lobby", Jade)) back();
+        if (!modal)
+        {
+            bool lobby = zone == "lobby";
+            if (Button(new Rect(478, 10, 148, 36), lobby ? "Poker practice" : "Return to lobby", Jade))
+            {
+                if (lobby) openPractice();
+                else back();
+            }
+        }
         if (Button(new Rect(644, 10, 112, 36), SwitchLabel, Mist)) Toggle();
         Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
         Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);

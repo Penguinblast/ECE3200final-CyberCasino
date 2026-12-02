@@ -8,4 +8,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/CasinoFloor/CasinoLobby.scene
     guid: d05335dbfd774e26b01500000000001c
+  - enabled: 1
+    path: Assets/PokerTable/PokerTablePreview.scene
+    guid: 10c993171a1343869d75cee52c5b3654
   m_configObjects: {}

@@ -71,7 +71,7 @@ internal static class CasinoLanguage
         int space = value.IndexOf(' ');
         if (space < 0) return value;
         string action = value.Substring(space + 1);
-        return HasTranslation(action) ? T(value.Substring(0, space)) + T(action) : value;
+        return HasTranslation(action) ? T(value.Substring(0, space)) + T(action) : T(value);
     }
 
     internal static string ReactionEffect(string value)
@@ -306,5 +306,47 @@ internal static class CasinoLanguage
         ["Reserve player"] = "替补赌客",
         ["Cautious tycoon / Measured"] = "谨慎富翁／讲究分寸",
         ["Gambling novice / Impulsive"] = "好赌新手／容易上头",
+        ["Poker practice"] = "扑克练习",
+        ["Practice results do not affect the casino ledger."] = "练习结果不会计入赌场账本。",
+        ["Guest A"] = "赌客 A",
+        ["Guest B"] = "赌客 B",
+        ["Guest C"] = "赌客 C",
+        ["Peek"] = "窥牌",
+        ["Swap"] = "换牌",
+        ["Stack Deck"] = "排列牌堆",
+        ["Dealer window"] = "荷官操作窗口",
+        ["Open dealer window"] = "打开荷官窗口",
+        ["Close dealer window"] = "关闭荷官窗口",
+        ["Deal next card"] = "发下一张牌",
+        ["Deal flop"] = "发翻牌",
+        ["Deal turn"] = "发转牌",
+        ["Deal river"] = "发河牌",
+        ["Settle hand"] = "结算本局",
+        ["Practice hand complete"] = "本局练习完成",
+        ["{0} chips in the pot"] = "底池共有 {0} 枚筹码",
+        ["Hand unavailable"] = "牌局不可用",
+        ["Hand settled"] = "本局已结算",
+        ["Dealer window closed"] = "荷官窗口已关闭",
+        ["Hand phase changed"] = "牌局阶段已变化",
+        ["Dealer window expired"] = "荷官窗口已超时",
+        ["No upcoming deal"] = "没有待发的牌",
+        ["Invalid deal target"] = "发牌目标无效",
+        ["No valid hole card"] = "没有可选的底牌",
+        ["No valid seat"] = "没有可选的座位",
+        ["Unknown skill"] = "未知技能",
+        ["DEV PREVIEW"] = "开发预览",
+        ["Next actor"] = "下一位行动者",
+        ["Reset time"] = "重置时间",
+        ["−5 s"] = "−5 秒",
+        ["-5 s"] = "-5 秒",
+        ["+5 s"] = "+5 秒",
+        ["Next street"] = "下一轮",
+        ["New hand"] = "新一手",
+        ["Test A (Seat 02)"] = "测试 A（2 号位）",
+        ["Test B (Seat 03)"] = "测试 B（3 号位）",
+        ["Skill A raised seat 2's suspicion."] = "技能 A 引起了 2 号位的怀疑。",
+        ["Skill B lowered seat 3's suspicion."] = "技能 B 降低了 3 号位的警觉。",
+        ["One hole card was peeked."] = "偷看了一张底牌。",
+        ["Attention was diverted."] = "注意力已转移。",
     };
 }

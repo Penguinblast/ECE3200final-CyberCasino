@@ -20,6 +20,11 @@ namespace CyberCasino.Poker
         public int ActiveIndex,DistractionsLeft;
         public string HandId;
         public string Street;
+        // Phase describes the next hand action. Street describes the visible board.
+        public PokerHandPhase Phase;
+        public int PendingDealCount;
+        public PokerHoleCardTarget[] HoleCardTargets = Array.Empty<PokerHoleCardTarget>();
+        public int DealerWindowId;
         public int Pot;
         public string ActingSeatId;
         public PokerTimerTarget TimerTarget;
@@ -29,8 +34,21 @@ namespace CyberCasino.Poker
         public string Settlement;
     }
 
+    public enum PokerHandPhase { HoleCards, Flop, Turn, River, Settlement, Complete }
     public enum PokerTimerTarget { Unspecified, Seat, Dealer, None }
     public enum PokerTableSound { Deal, ButtonClick, Suspicion }
+
+    public readonly struct PokerHoleCardTarget
+    {
+        public string SeatId { get; }
+        public int CardIndex { get; }
+
+        public PokerHoleCardTarget(string seatId, int cardIndex)
+        {
+            SeatId = seatId;
+            CardIndex = cardIndex;
+        }
+    }
 
     [Serializable]
     public sealed class PokerSeatState
@@ -75,6 +93,28 @@ namespace CyberCasino.Poker
         public string Label;
         public bool Available;
         public string DisabledReason;
+        internal string TargetSeatId;
+        internal int? TargetCardIndex;
+    }
+
+    internal readonly struct PokerSkillRequest
+    {
+        internal string SkillId { get; }
+        internal string HandId { get; }
+        internal int WindowId { get; }
+        internal PokerHandPhase Phase { get; }
+        internal string SeatId { get; }
+        internal int? CardIndex { get; }
+
+        internal PokerSkillRequest(PokerSkillState skill, PokerTableState state)
+        {
+            SkillId = skill.Id;
+            HandId = state.HandId;
+            WindowId = state.DealerWindowId;
+            Phase = state.Phase;
+            SeatId = skill.TargetSeatId;
+            CardIndex = skill.TargetCardIndex;
+        }
     }
 
     public readonly struct PokerTableReaction
