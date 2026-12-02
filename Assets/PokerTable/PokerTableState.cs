@@ -1,0 +1,94 @@
+using System;
+using UnityEngine;
+
+namespace CyberCasino.Poker
+{
+    [Serializable]
+    public sealed class PokerTableState
+    {
+        // Seats are in physical order, from the dealer's left to right.
+        public PokerSeatState[] Seats = Array.Empty<PokerSeatState>();
+        public PokerCard[] CommunityCards = Array.Empty<PokerCard>();
+        public PokerSkillState[] Skills = Array.Empty<PokerSkillState>();
+        // Change this ID when a new hand begins to clear transient reactions.
+        public string HandId;
+        public string Street;
+        public int Pot;
+        public string ActingSeatId;
+        public PokerTimerTarget TimerTarget;
+        // Only used when TimerTarget is Seat. It can differ from ActingSeatId.
+        public string TimerSeatId;
+        public int RemainingSeconds;
+        public string Settlement;
+    }
+
+    public enum PokerTimerTarget { Unspecified, Seat, Dealer, None }
+    public enum PokerTableSound { Deal, ButtonClick, Suspicion }
+
+    [Serializable]
+    public sealed class PokerSeatState
+    {
+        public string Id;
+        public string Name;
+        public Sprite Portrait;
+        public int Stack;
+        // Chips wagered by this seat in the current betting round.
+        public int Bet;
+        public PokerCard[] HoleCards = Array.Empty<PokerCard>();
+    }
+
+    public enum PokerSuit { Clubs, Diamonds, Hearts, Spades }
+    public enum PokerCardVisibility { FaceUp, FaceDown, Empty }
+
+    [Serializable]
+    public struct PokerCard
+    {
+        public string Rank;
+        public PokerSuit Suit;
+        public PokerCardVisibility Visibility;
+
+        public static PokerCard FaceDown => new PokerCard(null, default, PokerCardVisibility.FaceDown);
+
+        public PokerCard(string rank, PokerSuit suit, PokerCardVisibility visibility = PokerCardVisibility.FaceUp)
+        {
+            Rank = rank;
+            Suit = suit;
+            Visibility = visibility;
+        }
+    }
+
+    [Serializable]
+    public sealed class PokerSkillState
+    {
+        public string Id;
+        public string Label;
+        public bool Available;
+        public string DisabledReason;
+    }
+
+    public readonly struct PokerTableReaction
+    {
+        public string EventId { get; }
+        public string SeatId { get; }
+        public string Message { get; }
+        public string Effect { get; }
+        public int? SuspicionDelta { get; }
+        public AudioClip Sound { get; }
+
+        public PokerTableReaction(string seatId, string message, AudioClip sound = null)
+            : this(null, seatId, message, null, null, sound)
+        {
+        }
+
+        public PokerTableReaction(string eventId, string seatId, string message, string effect,
+            int? suspicionDelta, AudioClip sound = null)
+        {
+            EventId = eventId;
+            SeatId = seatId;
+            Message = message;
+            Effect = effect;
+            SuspicionDelta = suspicionDelta;
+            Sound = sound;
+        }
+    }
+}
