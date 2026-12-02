@@ -12,7 +12,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
     [Header("Poker guest mission markers (-1 = none, seats 0 / 1 / 2)")]
-    [Range(-1, 2)] public int pokerPartnerSeat = -1;
+    [Range(-1, 2)] public int pokerPartnerSeat = 0;
     [Range(-1, 2)] public int pokerEscortSeat = -1;
     PokerTerminal poker;
     Camera feed;

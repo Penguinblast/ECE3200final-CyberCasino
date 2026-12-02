@@ -54,7 +54,7 @@ namespace CyberCasino.Poker
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = At(state.Seats, i);
-                bool acting = !string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId;
+                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (!state.Preparing && state.NextDealSeat==i);
                 RenderSeat(seats[i], seat, acting, newHand);
                 if (acting) actor = "SEAT " + (i+1).ToString("00");
             }
@@ -230,6 +230,10 @@ namespace CyberCasino.Poker
         private static void RenderCard(CardDisplay display, PokerCard card)
         {
             bool faceUp = card.Visibility == PokerCardVisibility.FaceUp && !string.IsNullOrEmpty(card.Rank);
+            if(faceUp && display.WasHidden) {
+                var motion=display.Root.GetComponent<DealerCardReveal>();if(motion==null)motion=display.Root.AddComponent<DealerCardReveal>();motion.Flip();
+            }
+            display.WasHidden=card.Visibility==PokerCardVisibility.FaceDown;
             bool faceDown = card.Visibility == PokerCardVisibility.FaceDown;
             bool hasCard = faceUp || faceDown;
             display.Root.SetActive(hasCard || display.SlotMark != null);
@@ -266,6 +270,7 @@ namespace CyberCasino.Poker
             public Text Rank;
             public Text Suit;
             public GameObject SlotMark;
+            public bool WasHidden;
         }
 
         private sealed class SkillDisplay

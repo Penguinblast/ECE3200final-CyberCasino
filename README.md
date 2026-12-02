@@ -81,3 +81,50 @@ Additional controls:
 - **Distract (-8)**: 2.5s; reduces existing guest alertness by 8, twice per hand. It cannot clear a pending inspection and cannot be used to bypass an inspection.
 
 Rebalanced existing actions: single/bottom peek 1.2s/1 exposure; top-three peek 2s/2; second deal 1.4s/2; bottom deal 1.8s/3; top-five reorder 2s/3; cut 1.5s/1; hole replacement 2.5s/5; public replacement 3s/8. The hand timer remains 75 real seconds. Delay alertness now starts after 12 seconds without normal dealing, rising 0.2/sec until 25 seconds, then 0.4/sec. These are prototype tuning values, not a claim of final balance.
+
+
+## Mouse-first dealer prototype (latest)
+
+This section supersedes the earlier click-two-to-sort / click-hole-to-replace controls. Primary operations now use real card-shaped targets. Extra buttons are hidden in the **Tools** drawer; normal dealing, peeking, marking and exchanging do not require that drawer.
+
+### Mouse controls
+
+| Input | Result |
+|---|---|
+| Left click any of the top seven cards | Start a 1.2-second peek; it stays hidden until completion |
+| Click a dealt hole card or held sleeve card | Timed peek of that one card |
+| Right click a known top card | Mark it (1.5s), maximum three marks per hand |
+| Drag between the first five top positions | Reorder those two positions (2s); unknown cards stay unknown |
+| Drag a top card to the highlighted next guest, or their next empty hole slot | Deal that exact card; non-top selection is a timed controlled deal, not a free normal deal |
+| Drag the bottom-most card to the next guest | Bottom deal |
+| Drag a top card onto an existing hole card, or the hole card back to a top slot | Exchange the two real cards before the first preflop betting action |
+| Drag a top card to the sleeve slot | Store it; if the sleeve is occupied, exchange them |
+| Drag the sleeve card onto an existing hole card | Exchange the held card and that hole card before preflop betting |
+| Drag sleeve to the next guest / next empty public slot | Deal the held card |
+| Drag a top card onto an existing public card | Replace it before the first bet of that street |
+| Drag a top card to the next empty public slot | Deal the public stage; the selected card becomes the first new public card and the remaining flop/burn still happen legally in inventory |
+
+For normal public dealing the current top card is the burn: dragging the second card is the ordinary public-stage deal. Dragging another top card is a higher-exposure controlled public deal. Three-card flop remains a single logical action. Subsequent flop cards come from the remaining deck.
+
+A visual proxy follows the pointer. Invalid drops fade out and never change rules. After a valid drop the core action consumes real time; only completion commits card movement. Exchanges have a short travel feedback; newly revealed physical cards have a width-flip reveal. Two left/right reversals while holding a card can confirm a sleight-style drop, but this optional gesture is cosmetic: it does not bypass conditions, shorten action duration, or alter success. Plain dragging works too. Cancelling or dropping outside targets has no effect. Busy, inspection, timeout and hand changes invalidate input.
+
+### Preparation and preservation
+
+The lobby terminal creates a **20-second preparation phase**, followed by the existing **75-second live hand**. Thinking consumes the current phase timer. During preparation you can inspect, rearrange, mark and store a card. Choose normal **Shuffle** (3s) or **Keep top 5** (4s), then **Start dealing**. The preservation shuffle randomizes only the tail and keeps exactly the first five current positions. A normal shuffle breaks unmarked position knowledge; marked cards and the held sleeve card remain recognizable. Manual start requires a completed shuffle; preparation expiry cancels unfinished actions and begins with the current valid deck. It never manufactures a winning hand.
+
+The sleeve holds exactly one real card, not a copy. All 52 unique IDs must remain distributed among deck, hands, board, burn pile and sleeve; `HasValidCardInventory()` is provided for integration checks. Marks show the current deck position or 'out of deck'; they do not reveal unrelated cards. Sleeve/marks reset for a new hand.
+
+### Ally and cover
+
+`CasinoNetwork.pokerPartnerSeat` now defaults to **0** for prototype play (set -1 to disable; existing serialized configurations remain authoritative). The ally badge is independent of escort status. A departed guest replaced by a reserve cannot keep acting as an ally.
+
+- **Report**: 1s / 1 exposure, reports only the ally's own dealt cards.
+- **Hold / Call / Raise / Fold**: 0.6s / 1 exposure to send an intent. Hold checks if possible, otherwise folds; Call checks/calls; Raise makes a legal minimum raise if permitted, otherwise calls. The intent is applied when that seat is processed by Bet / next stage; it never controls another guest.
+- **Cover**: 1s / 2 exposure, grants eight real seconds of 70% reduced action/delay exposure. Two uses per hand. It does not erase accumulated evidence, block inspection, or freeze the main timer.
+- The old Distract button remains in Tools as a separate prototype calming action.
+
+### Validation
+
+`Tools/DealerPrototype/run-live-tests.ps1` covers preparation expiry, real versus preservation shuffle, sleeve operations, marker tracking, ally reports/signals, timed cover, controlled dealing, hidden information and 52-card conservation.
+
+`Tools/DealerPrototype/InteractionSmoke.cs` can be copied to an Editor folder in an isolated Unity project containing the PokerTable sources, then invoked with `-executeMethod InteractionSmoke.Run`. It dispatches click, right-click, valid drag, invalid drag and busy input through the actual pointer components. This is a simulated input smoke test, not a full human playthrough of the lobby.

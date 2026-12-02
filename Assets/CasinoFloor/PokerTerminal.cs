@@ -33,6 +33,7 @@ internal sealed class PokerTerminal
 
     internal int PartnerSeat = -1;
     internal int EscortSeat = -1;
+    int EffectivePartnerSeat => PartnerSeat>=0 && PartnerSeat<3 && (PartnerSeat==2 || !UsesReserve(guests.GetSnapshot().Guests[PartnerSeat])) ? PartnerSeat : -1;
     internal bool IsOpen => view.gameObject.activeSelf;
 
     internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session,
@@ -48,6 +49,7 @@ internal sealed class PokerTerminal
         // Prepare the canvas and fonts at lobby startup instead of blocking the first connection.
         view = UnityEngine.Object.Instantiate(prefab, host);
         view.SkillRequested += RequestOperation;
+        view.GestureRequested = RequestGesture;
         view.SetLobbyAction(back);
         view.SetNextHand(Prepare);
         view.gameObject.SetActive(false);
@@ -115,6 +117,9 @@ internal sealed class PokerTerminal
         if (id != "peek" && !id.StartsWith("top:")) peekSelected=false;
         if (id != "peekHole" && !id.StartsWith("hole:")) peekHoleSelected=false;
         if (!id.StartsWith("top:")) selectedTop=-1;
+        if(id.StartsWith("peekAt:")){StartCommand(new Command{Skill=Skill.PeekOne,Index=int.Parse(id.Substring(7))});return;}
+        if(id.StartsWith("markAt:")){StartCommand(new Command{Skill=Skill.MarkCard,Index=int.Parse(id.Substring(7))});return;}
+        if(id.StartsWith("peekHoleAt:")){var parts=id.Split(':');StartCommand(new Command{Skill=Skill.PeekHole,Seat=int.Parse(parts[1]),Index=int.Parse(parts[2])});return;}
         if (id == "peek") { peekSelected = true; operationMessage = "Click one of the first three top cards to reveal it."; Render(); return; }
         if (id == "peekHole") { peekHoleSelected = true; operationMessage = "Click a hidden hole card to peek at it."; Render(); return; }
         var command = new Command();
@@ -129,6 +134,13 @@ internal sealed class PokerTerminal
         }
         else if (id.StartsWith("hole:")) { var parts=id.Split(':'); command.Skill=peekHoleSelected?Skill.PeekHole:Skill.SwapHole; peekHoleSelected=false; command.Seat=int.Parse(parts[1]); command.Index=int.Parse(parts[2]); }
         else if (id.StartsWith("board:")) { command.Skill=Skill.SwapBoard; command.Index=int.Parse(id.Substring(6)); }
+        else if (id == "peekStash") command.Skill=Skill.PeekStash;
+        else if (id == "start") command.Skill=Skill.StartHand;
+        else if (id == "shuffle") command.Skill=Skill.Shuffle;
+        else if (id == "preserve") command.Skill=Skill.PreserveShuffle;
+        else if (id == "report") command.Skill=Skill.PartnerReport;
+        else if (id == "cover") command.Skill=Skill.PartnerCover;
+        else if (id.StartsWith("signal:")) {command.Skill=Skill.PartnerSignal;command.Index=int.Parse(id.Substring(7));}
         else if (id == "deal") command.Skill=Skill.Deal;
         else if (id == "second") command.Skill=Skill.SecondDeal;
         else if (id == "bottom") command.Skill=Skill.BottomDeal;
@@ -146,6 +158,30 @@ internal sealed class PokerTerminal
         Render();
     }
 
+    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Executing "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
+    bool RequestGesture(string source,string target,bool shaken){
+        if(hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        var snapshot=hand.GetSnapshot();
+        if(target.StartsWith("hole:")&&snapshot.Phase==Phase.Hole){var parts=target.Split(':');int seat=int.Parse(parts[1]),slot=int.Parse(parts[2]);if(snapshot.Holes[seat].Length==slot)target="seat:"+seat;}
+        var from=source.Split(':');var to=target.Split(':');var command=new Command();
+        if(from[0]=="top"&&to[0]=="top"){
+            int a=int.Parse(from[1]),b=int.Parse(to[1]);if(a>=5||b>=5||a==b)return false;command.Skill=Skill.SortTop;command.Order=new[]{0,1,2,3,4};command.Order[a]=b;command.Order[b]=a;
+        }
+        else if(from[0]=="top"&&to[0]=="stash"){command.Skill=Skill.StashTop;command.Index=int.Parse(from[1]);}
+        else if(from[0]=="stash"&&to[0]=="top"){command.Skill=Skill.StashTop;command.Index=int.Parse(to[1]);}
+        else if((from[0]=="stash"&&to[0]=="hole")||(from[0]=="hole"&&to[0]=="stash")){var h=from[0]=="hole"?from:to;command.Skill=Skill.SwapStashHole;command.Seat=int.Parse(h[1]);command.Index=int.Parse(h[2]);}
+        else if((from[0]=="top"&&to[0]=="hole")||(from[0]=="hole"&&to[0]=="top")){var h=from[0]=="hole"?from:to;var d=from[0]=="top"?from:to;command.Skill=Skill.SwapHole;command.Seat=int.Parse(h[1]);command.Index=int.Parse(h[2]);command.SourceIndex=int.Parse(d[1]);}
+        else if(from[0]=="stash"&&to[0]=="board"&&(snapshot.Phase==Phase.Flop||snapshot.Phase==Phase.Turn||snapshot.Phase==Phase.River)){if(int.Parse(to[1])!=snapshot.Board.Length)return false;command.Skill=Skill.DealStash;}
+        else if(from[0]=="top"&&to[0]=="board"){command.Skill=Skill.SwapBoard;command.Index=int.Parse(to[1]);command.SourceIndex=int.Parse(from[1]);if(snapshot.Phase==Phase.Flop||snapshot.Phase==Phase.Turn||snapshot.Phase==Phase.River){if(command.Index!=snapshot.Board.Length)return false;command.Index=command.SourceIndex;command.Skill=command.SourceIndex==1?Skill.Deal:Skill.ControlledCommunity;}}
+        else if((from[0]=="top"||from[0]=="bottom"||from[0]=="stash")&&to[0]=="seat"){
+            int seat=int.Parse(to[1]);if(snapshot.Phase!=Phase.Hole||seat!=snapshot.NextSeat){operationMessage="Deal to highlighted next seat.";Render();return false;}
+            if(from[0]=="stash"){command.Skill=Skill.DealStash;return StartCommand(command);}
+            command.Index=int.Parse(from[1]);command.Skill=from[0]=="bottom"?Skill.BottomDeal:command.Index==0?Skill.Deal:Skill.ControlledDeal;if(from[0]=="bottom"&&command.Index!=0)return false;
+        }
+        else return false;
+        bool result=StartCommand(command);if(result&&shaken)operationMessage="Sleight confirmed: "+command.Skill;return result;
+    }
+
     void ResolveInspection(bool confirmed)
     {
         var pending = guests.GetSnapshot().PendingInspection;
@@ -161,7 +197,8 @@ internal sealed class PokerTerminal
         var people = guests.GetSnapshot().Guests;
         // Reserve players fill vacated or broke seats for the rest of this visit.
         var stacks = new[] { StackFor(people[0]), StackFor(people[1]), 1500 };
-        hand = new DealerGame(unchecked(Environment.TickCount + serial), 2, stacks);
+        hand = new DealerGame(unchecked(Environment.TickCount + serial), 2, stacks, null, true);
+        hand.SetPartner(EffectivePartnerSeat);
         hand.Event += OnDealerEvent;
     }
 
@@ -189,6 +226,7 @@ internal sealed class PokerTerminal
         if (!IsOpen) return;
         if (hand != null && string.IsNullOrEmpty(settlement))
         {
+            hand.SetPartner(EffectivePartnerSeat);
             hand.Tick(dt);
             if (hand.Phase == Phase.Finished) FinishHand();
             else if (hand.Phase == Phase.Failed) settlement = "FAILED: inspection confirmed tampering.";
@@ -213,6 +251,11 @@ internal sealed class PokerTerminal
         }
 
         var context = hand.GetBetContext();
+        var partner=hand.GetSnapshot();
+        if(context.Seat==EffectivePartnerSeat&&partner.PartnerIntent!="None"){
+            var kind=(partner.PartnerIntent=="Fold"||(partner.PartnerIntent=="Hold"&&context.ToCall>0))?BetKind.Fold:partner.PartnerIntent=="Raise"&&context.CanRaise&&context.Stack+hand.Bets.Street[context.Seat]>=context.MinimumRaiseTo?BetKind.RaiseTo:BetKind.CheckCall;
+            hand.SubmitBet(new DealerPrototype.BetDecision(kind,kind==BetKind.RaiseTo?context.MinimumRaiseTo:0));needsRender=true;return;
+        }
         int minimumBet = 20;
         if (hand.GetSnapshot().Board.Length == 0 && context.Seat < 2 && raisedAt < 0)
         {
@@ -320,20 +363,23 @@ internal sealed class PokerTerminal
         view.Render(new PokerTableState
         {
             HandId = handId,
+            Preparing=snapshot.Preparing, StashPresent=snapshot.Stash!=null, StashCard=snapshot.Stash!=null&&snapshot.Stash.CardId.HasValue?ToCard(new Card(snapshot.Stash.CardId.Value)):PokerCard.FaceDown,
+            Tracking=string.Join(" / ",snapshot.Tracked.Select(t=>new Card(t.CardId).ToString()+" "+(t.DeckPosition<0?"out of deck":"#"+(t.DeckPosition+1))).ToArray()),
+            CoverSeconds=snapshot.CoverRemaining, PartnerAvailable=snapshot.PartnerSeat>=0, PartnerIntent=snapshot.PartnerIntent, NextDealSeat=snapshot.NextSeat,
             Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
             TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             CanOperate=active && !inspection && snapshot.ActionRemaining<=0 && snapshot.Remaining>0,
-            ActiveOperation=snapshot.Operation, ActionProgress=snapshot.ActionProgress, ActiveIndex=snapshot.ActiveIndex, DistractionsLeft=snapshot.DistractionsLeft,
+            CompletedActions=snapshot.CompletedActions, ActiveOperation=snapshot.Operation, ActionProgress=snapshot.ActionProgress, ActiveIndex=snapshot.ActiveIndex, DistractionsLeft=snapshot.DistractionsLeft,
             Operation = operationMessage + " | " + snapshot.Operation + " " + snapshot.ActionRemaining.ToString("F1") + "s",
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),
             Pot = hand?.Bets.Committed.Sum() ?? 0,
             ActingSeatId = active && hand.Phase == Phase.Betting && !hand.Bets.Complete ? SeatIds[hand.Bets.Actor] : null,
             TimerTarget = active ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
-            RemainingSeconds = Mathf.CeilToInt(snapshot?.Remaining ?? 0f),
+            RemainingSeconds = Mathf.CeilToInt(snapshot.Preparing?snapshot.PreparationRemaining:snapshot.Remaining),
             Skills = finished ? Array.Empty<PokerSkillState>() : inspection ?
-                new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
+                new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } : snapshot.Preparing ? new[]{Option("shuffle","Shuffle",snapshot.ActionRemaining<=0),Option("preserve","Keep top 5",snapshot.ActionRemaining<=0),Option("start","Start dealing",snapshot.ActionRemaining<=0)} :
                 new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Bet / next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
             Settlement = settlement
         });
@@ -345,6 +391,7 @@ internal sealed class PokerTerminal
 
     static string Street(Snapshot snapshot)
     {
+        if(snapshot.Preparing)return "PREPARATION";
         if (snapshot.Board.Length == 0) return "PRE-FLOP";
         if (snapshot.Board.Length == 3) return "FLOP";
         if (snapshot.Board.Length == 4) return "TURN";
