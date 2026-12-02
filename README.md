@@ -27,3 +27,27 @@ The local demo combines the poker view and CC0 Kenney audio from `poker-table`, 
 ### Later design note
 
 A spoofed report or another consumable could let the player file a fabricated completion with Ichiro. Give it a tradeoff such as an audit chance or a limited inventory. For the current demo, only actual ledger progress completes contracts.
+
+
+## Live dealer controls (fix-live-cheating)
+
+The poker terminal now starts with a shuffled, undealt deck, not a preselected winner.
+The 75-second clock runs while inspecting and choosing actions. Before expiry, dealing
+and betting advance only when clicked; after expiry the core completes the normal hand.
+
+- **Deal next**: one hole card, or the current community-card stage including its burn.
+- **Bet / next stage**: one NPC betting decision; once betting is complete, opens the next street (click Deal next to reveal it).
+- **Reveal one** then a top slot: reveal one of the first three cards after 1.2 real seconds.
+- **Peek top 3 / Peek bottom**: reveal actual cards, keeping knowledge as they move.
+- Click two of the first five top slots without Reveal one selected: swap their deck positions (3 seconds). Unknown faces remain unknown.
+- **Deal second / Deal bottom**: actually deal that card to the next seat, or as the turn/river after burning. Not available for the combined three-card flop.
+- **Cut at 7**: move the top seven to the bottom.
+- Click a hole card before the first preflop bet: exchange it with the top card.
+- Click a public card before the first bet of that street: exchange it with the top card.
+- The right-hand deck window shows top seven, bottom seven, and operation status. Bottom row is read-only; Peek bottom reveals its first slot.
+- All three hole-card hands are visible to the dealer for planning. NPC decision contexts remain restricted to their own cards.
+- Completed cheats and delayed dealing feed actual exposure into the guest inspection system. A pending inspection blocks play and freezes the hand clock; Purge trace resumes, Abort confirms failure.
+
+Invalid or busy actions show an error and do not change cards. No operation selects a winner or injects a predefined winning hand. Final results come from the existing Hold'em evaluator and ledger integration.
+
+Regression tests: `powershell -ExecutionPolicy Bypass -File Tools/DealerPrototype/run-live-tests.ps1` (Windows .NET Framework compiler). Covers pre-deal input, reveal persistence, second/bottom dealing, a real swap changing the winner, timeout, and inspection. The new deck window is built at runtime by the existing view; no prefab replacement is required.

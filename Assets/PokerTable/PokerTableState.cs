@@ -11,6 +11,9 @@ namespace CyberCasino.Poker
         public PokerCard[] CommunityCards = Array.Empty<PokerCard>();
         public PokerSkillState[] Skills = Array.Empty<PokerSkillState>();
         // Change this ID when a new hand begins to clear transient reactions.
+        public PokerCard[] TopDeck = Array.Empty<PokerCard>();
+        public PokerCard[] BottomDeck = Array.Empty<PokerCard>();
+        public string Operation;
         public string HandId;
         public string Street;
         public int Pot;

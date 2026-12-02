@@ -75,6 +75,7 @@ namespace CyberCasino.Poker
                 display.DisabledReason.text = available ? string.Empty : skill?.DisabledReason ?? string.Empty;
             }
 
+            RenderDeckWindow(state);
             streetText.text = string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street;
             potChips.SetActive(state.Pot > 0);
             potText.text = state.Pot.ToString("N0");

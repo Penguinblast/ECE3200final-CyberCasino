@@ -11,7 +11,10 @@ internal sealed class PokerTerminal
 {
     const int PurgeCost = 4;
     static readonly string[] SeatIds = { "cautious-tycoon", "gambling-novice", "house-bot" };
-    static readonly string[] Titles = { "Favor the house", "Route a guest win", "Inject royal flush" };
+    float delayExposure;
+    string operationMessage = "";
+    bool peekSelected;
+    int selectedTop = -1;
     readonly Transform host;
     readonly CasinoSession session;
     readonly Sprite[] portraits;
@@ -23,7 +26,7 @@ internal sealed class PokerTerminal
     CasinoAnchor table;
     DealerGame hand;
     string handId, settlement, wishGuest;
-    int serial, dealSounds, plannedMode, targetSeat, eventNumber;
+    int serial, dealSounds, targetSeat, eventNumber;
     int raisedAt = -1;
     float nextRender;
     bool needsRender;
@@ -90,49 +93,46 @@ internal sealed class PokerTerminal
         wishGuest = session.WishActive && session.WishTable == table.anchorId ? session.VisitorName : "";
         raisedAt = -1;
         dealSounds = 0;
-        plannedMode = -1;
+        targetSeat = wishGuest == "Dex" ? 1 : 0;
+        delayExposure = 0; peekSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
         reactions.Clear();
+        BeginHand();
         Render();
     }
 
     void RequestOperation(string id)
     {
-        if (hand != null || !string.IsNullOrEmpty(settlement)) return;
-        var pending = guests.GetSnapshot().PendingInspection;
-        if (pending != null)
+        if (hand == null || !string.IsNullOrEmpty(settlement)) return;
+        if (guests.GetSnapshot().PendingInspection != null)
         {
-            if (id == "purge" && session.SpendCredits(PurgeCost))
-            {
-                ResolveInspection(confirmed: false);
-                BeginHand();
-            }
-            else if (id == "abort")
-            {
-                ResolveInspection(confirmed: true);
-                settlement = "The guests confirmed the intrusion. The hand was cancelled.";
-            }
-            Render();
-            return;
+            if (id == "purge" && session.SpendCredits(PurgeCost)) ResolveInspection(false);
+            else if (id == "abort") ResolveInspection(true);
+            Render(); return;
         }
-
-        if (session.Cooldown > 0 || !int.TryParse(id, out int mode) || mode < 0 || mode >= Titles.Length)
-            return;
-
-        var people = guests.GetSnapshot().Guests;
-        targetSeat = wishGuest == "Dex" ? 1 : 0;
-        if (UsesReserve(people[targetSeat]) && !UsesReserve(people[1 - targetSeat])) targetSeat = 1 - targetSeat;
-        plannedMode = mode;
-        if (mode > 0)
+        if (hand.GetSnapshot().ActionRemaining > 0f) { operationMessage = "Wait for the current action to finish."; Render(); return; }
+        if (id == "peek") { peekSelected = true; operationMessage = "Click one of the first three top cards to reveal it."; Render(); return; }
+        var command = new Command();
+        if (id.StartsWith("top:"))
         {
-            var observation = guests.ObserveAction(handId, SeatIds.Take(2).ToArray(), mode == 2 ? 22 : 10);
-            foreach (var reaction in observation.Reactions) QueueReaction(reaction);
-            if (observation.NewInspection != null)
-            {
-                Render();
-                return;
-            }
+            int index; if (!int.TryParse(id.Substring(4), out index) || index < 0 || index >= 7) return;
+            if (peekSelected) { command.Skill = Skill.PeekOne; command.Index = index; peekSelected = false; }
+            else { if (selectedTop < 0) { selectedTop = index; operationMessage = "Select another of the first five positions to swap their order."; Render(); return; }
+                command.Skill = Skill.SortTop; command.Order = new[] {0,1,2,3,4};
+                if (selectedTop >= 5 || index >= 5) { selectedTop = -1; operationMessage = "Sorting is limited to the first five cards."; Render(); return; }
+                command.Order[selectedTop] = index; command.Order[index] = selectedTop; selectedTop = -1; }
         }
-        BeginHand();
+        else if (id.StartsWith("hole:")) { var parts=id.Split(':'); command.Skill=Skill.SwapHole; command.Seat=int.Parse(parts[1]); command.Index=int.Parse(parts[2]); }
+        else if (id.StartsWith("board:")) { command.Skill=Skill.SwapBoard; command.Index=int.Parse(id.Substring(6)); }
+        else if (id == "deal") command.Skill=Skill.Deal;
+        else if (id == "second") command.Skill=Skill.SecondDeal;
+        else if (id == "bottom") command.Skill=Skill.BottomDeal;
+        else if (id == "peek3") command.Skill=Skill.PeekThree;
+        else if (id == "peekBottom") command.Skill=Skill.PeekBottom;
+        else if (id == "cut") { command.Skill=Skill.Cut;command.Index=7; }
+        else if (id == "continue") { AdvanceHand(); Render(); return; }
+        else return;
+        string error;
+        operationMessage = hand.TryStartAction(command, out error) ? "Executing " + command.Skill : error;
         Render();
     }
 
@@ -141,6 +141,8 @@ internal sealed class PokerTerminal
         var pending = guests.GetSnapshot().PendingInspection;
         if (pending == null) return;
         var verdict = guests.ResolveInspection(pending.Id, confirmed);
+        if (hand != null && hand.Inspecting) hand.ResolveInspection(confirmed);
+        if (confirmed) settlement = "FAILED: inspection confirmed tampering.";
         if (verdict.Reaction != null) QueueReaction(verdict.Reaction);
     }
 
@@ -149,34 +151,25 @@ internal sealed class PokerTerminal
         var people = guests.GetSnapshot().Guests;
         // Reserve players fill vacated or broke seats for the rest of this visit.
         var stacks = new[] { StackFor(people[0]), StackFor(people[1]), 1500 };
-        hand = new DealerGame(serial, 2, stacks, BuildDeck(plannedMode, targetSeat));
+        hand = new DealerGame(unchecked(Environment.TickCount + serial), 2, stacks);
         hand.Event += OnDealerEvent;
-        AdvanceHand();
-    }
-
-    static IEnumerable<int> BuildDeck(int mode, int target)
-    {
-        string[] first = mode == 2
-            ? "8C 7D 6H 4C 3D 5H 9D TS JS QS TC 2D 3C 8H".Split(' ')
-            : "AC KH 9S 2D 7C 9D 3D 9H QS QC TC 4H 3C 8D".Split(' ');
-        if (mode == 2)
-        {
-            first[target] = "AS";
-            first[target + 3] = "KS";
-        }
-        else if (mode == 1)
-        {
-            (first[target], first[2]) = (first[2], first[target]);
-            (first[target + 3], first[5]) = (first[5], first[target + 3]);
-        }
-        int[] front = first.Select(code => 13 * "CDHS".IndexOf(code[1]) + "23456789TJQKA".IndexOf(code[0])).ToArray();
-        return front.Concat(Enumerable.Range(0, 52).Except(front));
     }
 
     void OnDealerEvent(GameEvent change)
     {
         if (change.Kind == "DealCompleted")
             view.PlaySound(PokerTableSound.Deal, handId + "-deal-" + ++dealSounds);
+        if ((change.Kind == "CheatCompleted" || change.Kind == "Delay") && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed)
+        {
+            delayExposure += change.Exposure;
+            int risk = (int)delayExposure;
+            if (risk > 0) {
+                delayExposure -= risk;
+                var observation = guests.ObserveAction(handId + "-action-" + ++eventNumber, SeatIds.Take(2).ToArray(), risk);
+                foreach (var reaction in observation.Reactions) QueueReaction(reaction);
+                if (observation.NewInspection != null) hand.RequestInspection();
+            }
+        }
         needsRender = true;
     }
 
@@ -187,7 +180,7 @@ internal sealed class PokerTerminal
         {
             hand.Tick(dt);
             if (hand.Phase == Phase.Finished) FinishHand();
-            else AdvanceHand();
+            else if (hand.Phase == Phase.Failed) settlement = "FAILED: inspection confirmed tampering.";
         }
 
         nextRender -= dt;
@@ -196,7 +189,7 @@ internal sealed class PokerTerminal
 
     void AdvanceHand()
     {
-        if (hand.GetSnapshot().ActionRemaining > 0f) return;
+        if (hand.GetSnapshot().ActionRemaining > 0f || hand.Inspecting) return;
         if (hand.Phase != Phase.Betting)
         {
             hand.TryStartAction(new Command { Skill = Skill.Deal }, out _);
@@ -253,6 +246,7 @@ internal sealed class PokerTerminal
         else
             settlement = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";
 
+        settlement = (winner < 0 ? "SPLIT POT" : "WINNER: " + (winner == 0 ? "Mara" : winner == 1 ? "Dex" : "House")) + "\n" + settlement;
         var updatedGuests = guests.GetSnapshot().Guests;
         if (Enumerable.Range(0, 2).Any(i => !previousGuests[i].HasLeft && updatedGuests[i].HasLeft))
             settlement += "\nA guest walked away after consecutive losses.";
@@ -274,7 +268,7 @@ internal sealed class PokerTerminal
         }
         reactions.Add(new PokerTableReaction(handId + "-reaction-" + ++eventNumber, reaction.Guest.Id,
             label + " " + message, "Alertness " + reaction.Guest.Alertness + "/100",
-            reaction.Type == GuestReactionType.Suspicious ? (int?)(plannedMode == 2 ? 22 : 10) : null));
+            null));
     }
 
     void Render()
@@ -290,7 +284,7 @@ internal sealed class PokerTerminal
             bool vacant = i < 2 && UsesReserve(tableGuests.Guests[i]);
             string name = i == 0 ? "Mara" : i == 1 ? "Dex" : "House";
             if (vacant) name = "Reserve";
-            if (wishGuest.Length != 0 && plannedMode > 0 && i == targetSeat) name = wishGuest;
+            if (wishGuest.Length != 0 && i == targetSeat) name = wishGuest;
             seats[i] = new PokerSeatState
             {
                 Id = SeatIds[i],
@@ -299,7 +293,7 @@ internal sealed class PokerTerminal
                 Stack = snapshot?.Stacks[i] ?? (i == 2 ? 1500 : StackFor(tableGuests.Guests[i])),
                 Bet = hand?.Bets.Street[i] ?? 0,
                 HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.Holes[i]
-                    .Select(card => finished ? ToCard(card) : PokerCard.FaceDown).ToArray()
+                    .Select(card => ToCard(card)).ToArray()
             };
         }
 
@@ -311,18 +305,19 @@ internal sealed class PokerTerminal
         view.Render(new PokerTableState
         {
             HandId = handId,
-            Street = inspection ? "INSPECTION REQUESTED" : snapshot == null ? "SELECT A REMOTE OPERATION" : Street(snapshot),
+            Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
+            TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
+            BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
+            Operation = operationMessage + " | " + snapshot.Operation + " " + snapshot.ActionRemaining.ToString("F1") + "s",
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),
             Pot = hand?.Bets.Committed.Sum() ?? 0,
             ActingSeatId = active && hand.Phase == Phase.Betting && !hand.Bets.Complete ? SeatIds[hand.Bets.Actor] : null,
             TimerTarget = active ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
             RemainingSeconds = Mathf.CeilToInt(snapshot?.Remaining ?? 0f),
-            Skills = finished || active ? Array.Empty<PokerSkillState>() : inspection ?
-                new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost, "Insufficient credits"),
-                    Option("abort", "Abort hand", true) } :
-                Titles.Select((title, mode) => Option(mode.ToString(), title, session.Cooldown <= 0f,
-                    "Link cooling down")).ToArray(),
+            Skills = finished ? Array.Empty<PokerSkillState>() : inspection ?
+                new[] { Option("purge", "Purge trace (4 cr)", session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
+                new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Bet / next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
             Settlement = settlement
         });
         foreach (var reaction in reactions) view.PlayReaction(reaction);
