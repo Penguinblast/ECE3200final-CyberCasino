@@ -11,6 +11,9 @@ public sealed class CasinoNetwork : MonoBehaviour
     readonly CasinoConsole console = new CasinoConsole();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
+    [Header("Poker guest mission markers (-1 = none, seats 0 / 1 / 2)")]
+    [Range(-1, 2)] public int pokerPartnerSeat = -1;
+    [Range(-1, 2)] public int pokerEscortSeat = -1;
     PokerTerminal poker;
     Camera feed;
     CasinoAnchor hover, destination, activeTable;
@@ -46,7 +49,11 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (focused) Session.Tick(Time.deltaTime);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
-        if (focused) poker?.Tick(Time.deltaTime);
+        if (poker != null) {
+            poker.PartnerSeat = pokerPartnerSeat;
+            poker.EscortSeat = pokerEscortSeat;
+            if (focused) poker.Tick(Time.deltaTime);
+        }
         if (IsConnecting)
         {
             elapsed = Time.realtimeSinceStartup - connectionStarted;

@@ -146,9 +146,9 @@ namespace CyberCasino.Poker
             felt.enabled = tableFelt != null;
 
             for (int i = 0; i < seats.Length; i++)
-                seats[i] = BuildSeat(i, 147 + i * 335, i == 1 ? 94 : 107);
+                seats[i] = BuildSeat(i, 150 + i * 260, 104);
 
-            streetText = Label(layout, "Street", "", 386, 277, 508, 25, 20, Ink, TextAnchor.MiddleCenter, true);
+            streetText = Label(layout, "Street", "", 58, 320, 340, 25, 20, Ink, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < cards.Length; i++)
                 cards[i] = BuildCard(layout, "Community card " + (i + 1), 435 + i * 84, 308, 74, 94, true);
 
@@ -219,41 +219,44 @@ namespace CyberCasino.Poker
 
         private SeatDisplay BuildSeat(int index, float x, float y)
         {
-            const float width = 316;
-            const float height = 106;
-            Block(layout, "Seat shadow", x + 3, y + 4, width, height, Rgb(0x0A1215));
-            var reaction = Block(layout, "Reaction highlight for seat " + (index + 1),
-                x - 3, y - 3, width + 6, height + 6, Alert).gameObject;
-            reaction.SetActive(false);
-            var edge = Block(layout, "Seat " + (index + 1).ToString("00"), x, y, width, height, Edge);
-            var face = Block(edge.rectTransform, "Seat background", 1, 1, width - 2, height - 2, PanelFill);
-            var root = face.rectTransform;
-            Block(root, "Portrait background", 9, 9, 58, 84, Rgb(0x0E1B1E));
-            var portrait = Block(root, "Portrait", 8, 7, 60, 89, Color.white);
+            var root = Place(layout, "Standing guest " + index, x, y, 240, 168);
+            var portrait = Block(root, "Standing character", 68, 0, 100, 157, Color.white);
             portrait.preserveAspect = true;
-            Label(root, "Seat number", "SEAT " + (index + 1).ToString("00"), 79, 8, 71, 16, 12, Muted,
-                TextAnchor.MiddleLeft, true);
-            var status = Label(root, "Turn indicator", "", 151, 8, 78, 16, 12, Gold, TextAnchor.MiddleRight, true);
-            var name = Label(root, "Player name", "", 78, 24, 151, 28, 22, Ink, TextAnchor.MiddleLeft, true);
-            Block(root, "Player divider", 78, 57, 151, 1, Edge);
-            Label(root, "Stack label", "STACK", 78, 62, 70, 13, 11, Muted, TextAnchor.MiddleLeft, true);
-            Label(root, "Bet label", "BET", 152, 62, 77, 13, 11, Muted, TextAnchor.MiddleLeft, true);
-            var stack = Label(root, "Stack", "", 78, 75, 70, 20, 17, Ink, TextAnchor.MiddleLeft);
-            var betChips = BuildChips(root, 152, 79, 0.39f);
-            var bet = Label(root, "Bet", "", 174, 75, 57, 20, 17, Gold, TextAnchor.MiddleLeft);
-            bet.resizeTextMinSize = 8;
-            Block(root, "Cards divider", 236, 10, 1, 84, Edge);
-            Label(root, "Hole cards label", "HOLE CARDS", 241, 17, 69, 16, 11, Muted, TextAnchor.MiddleCenter, true);
-            var holeCards = new[]
-            {
-                BuildCard(root, "Hole card 1", 242, 38, 32, 44, false),
-                BuildCard(root, "Hole card 2", 277, 38, 32, 44, false)
+            var turn = Block(root, "Turn marker", 72, 155, 92, 3, Gold);
+            var reaction = Block(root, "Reaction marker", 68, 151, 100, 3, Alert).gameObject;
+            reaction.SetActive(false);
+            var alertTrack = Block(root, "Alertness track", 172, 14, 10, 66, Edge);
+            var alertFill = Block(alertTrack.rectTransform, "Alertness fill", 1, 1, 8, 64, Alert);
+            // Bottom-anchored height is animated in Update; no sprite or filled-image dependency.
+            alertFill.rectTransform.anchorMin = alertFill.rectTransform.anchorMax = new Vector2(0,0);
+            alertFill.rectTransform.pivot = new Vector2(0,0);
+            alertFill.rectTransform.anchoredPosition = new Vector2(1,1);
+            var partner = Label(root, "Partner badge", "ALLY", 0, 56, 65, 22, 15, Gold, TextAnchor.MiddleCenter, true);
+            var escort = Label(root, "Escort badge", "ESCORT", 0, 81, 65, 22, 14, Alert, TextAnchor.MiddleCenter, true);
+            var info = Panel(root, "Guest hover details", -5, -65, 250, 61, Edge, PanelFill);
+            var name = Label(info, "Name", "", 7, 3, 234, 23, 20, Ink, TextAnchor.MiddleLeft, true);
+            var traits = Label(info, "Traits", "", 7, 27, 234, 30, 13, Muted, TextAnchor.MiddleLeft);
+            var holeCards = new[] {
+                BuildCard(root, "Upright hole card 1", 22, 132, 46, 65, true),
+                BuildCard(root, "Upright hole card 2", 73, 132, 46, 65, true)
             };
-            return new SeatDisplay
-            {
-                Outline = edge, Face = face, Portrait = portrait, Name = name, Status = status,
-                Stack = stack, Bet = bet, BetChips = betChips, HoleCards = holeCards,
-                ReactionHighlight = reaction
+            var money = Place(root, "Personal chip stacks", 132, 144, 104, 53);
+            var chips = new GameObject[30];
+            for (int i=0;i<chips.Length;i++) {
+                var chip = Panel(money, "Chip " + i, (i/10)*31, 45-(i%10)*4, 28, 5, Gold, i/10==0?RedSuit:Rgb(0x477C79));
+                chips[i]=chip.parent.gameObject;
+            }
+            var moneyInfo = Panel(root, "Chip hover amount", 122, 104, 123, 38, Edge, PanelFill);
+            var stack = Label(moneyInfo, "Asset amount", "", 3, 0, 115, 19, 16, Ink, TextAnchor.MiddleCenter, true);
+            var delta = Label(moneyInfo, "Asset delta", "", 3, 19, 115, 17, 12, Muted, TextAnchor.MiddleCenter);
+            var bet = Label(root, "Current wager", "", 132, 198, 104, 18, 13, Gold, TextAnchor.MiddleCenter);
+            info.parent.gameObject.SetActive(false); moneyInfo.parent.gameObject.SetActive(false);
+            return new SeatDisplay {
+                Root=root, Portrait=portrait, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
+                HoleCards=holeCards, ReactionHighlight=reaction, Turn=turn.gameObject,
+                Info=info.parent.gameObject, MoneyInfo=moneyInfo.parent.gameObject,
+                MoneyRect=money, ChipPieces=chips, AlertFill=alertFill.rectTransform,
+                Partner=partner.gameObject, Escort=escort.gameObject
             };
         }
 

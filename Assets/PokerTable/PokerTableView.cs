@@ -61,7 +61,7 @@ namespace CyberCasino.Poker
                 var seat = At(state.Seats, i);
                 bool acting = !string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId;
                 RenderSeat(seats[i], seat, acting, newHand);
-                if (acting) actor = string.IsNullOrEmpty(seat.Name) ? seat.Id : seat.Name;
+                if (acting) actor = "SEAT " + (i+1).ToString("00");
             }
 
             for (int i = 0; i < cards.Length; i++)
@@ -200,6 +200,7 @@ namespace CyberCasino.Poker
 
             foreach (var seat in seats)
             {
+                AnimateSeat(seat);
                 if (seat.ReactionHighlight.activeSelf && Time.unscaledTime >= seat.ReactionUntil)
                     seat.ReactionHighlight.SetActive(false);
             }
@@ -216,16 +217,25 @@ namespace CyberCasino.Poker
                 display.ReactionHighlight.SetActive(false);
 
             display.Id = seat?.Id;
-            display.Outline.color = acting ? Gold : Edge;
-            display.Face.color = acting ? ActingPanel : PanelFill;
-            display.Status.text = acting ? T("TO ACT") : string.Empty;
+            display.Turn.SetActive(acting);
             display.Portrait.sprite = seat?.Portrait;
             display.Portrait.enabled = display.Portrait.sprite != null;
             display.RawName = seat == null ? "Open seat" : seat.Name;
             display.Name.text = T(display.RawName);
-            display.Stack.text = seat == null ? "—" : seat.Stack.ToString("N0");
-            display.Bet.text = seat == null ? "—" : seat.Bet.ToString("N0");
-            display.BetChips.SetActive(seat != null && seat.Bet > 0);
+            display.Traits.text = T(seat?.Traits) ?? "";
+            int amount = Mathf.Max(0, seat?.Stack ?? 0);
+            if (newHand || !display.Initialized) { display.DisplayedStack=amount; display.PreviousStack=amount; display.Initialized=true; }
+            if (display.TargetStack != amount) {
+                display.LastDelta=amount-display.PreviousStack;
+                display.PreviousStack=amount;
+                display.ChangeUntil=Time.unscaledTime+2f;
+            }
+            display.TargetStack=amount;
+            display.TargetAlert=Mathf.Clamp(seat?.Alertness ?? 0,0,100);
+            if (newHand) display.DisplayedAlert=display.TargetAlert;
+            display.Partner.SetActive(seat?.IsPartner ?? false);
+            display.Escort.SetActive(seat?.IsEscortTarget ?? false);
+            display.Bet.text = seat != null && seat.Bet>0 ? F("BET {0}", seat.Bet.ToString("N0")) : "";
             for (int i = 0; i < display.HoleCards.Length; i++)
                 RenderCard(display.HoleCards[i], At(seat?.HoleCards, i));
         }
@@ -249,15 +259,15 @@ namespace CyberCasino.Poker
         {
             public string Id;
             public string RawName;
-            public Image Outline;
-            public Image Face;
+            public RectTransform Root, MoneyRect, AlertFill;
             public Image Portrait;
-            public Text Name;
-            public Text Stack;
-            public Text Bet;
-            public GameObject BetChips;
+            public Text Name, Traits, Stack, Delta, Bet;
+            public GameObject Turn, Info, MoneyInfo, Partner, Escort;
+            public GameObject[] ChipPieces;
+            public float DisplayedStack, TargetStack, DisplayedAlert, TargetAlert, ChangeUntil;
+            public int PreviousStack, LastDelta;
+            public bool Initialized;
             public CardDisplay[] HoleCards;
-            public Text Status;
             public GameObject ReactionHighlight;
             public float ReactionUntil;
         }

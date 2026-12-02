@@ -14,6 +14,10 @@ namespace CyberCasino.Poker
         public PokerCard[] TopDeck = Array.Empty<PokerCard>();
         public PokerCard[] BottomDeck = Array.Empty<PokerCard>();
         public string Operation;
+        public string ActiveOperation;
+        public bool CanOperate;
+        public float ActionProgress;
+        public int ActiveIndex,DistractionsLeft;
         public string HandId;
         public string Street;
         public int Pot;
@@ -33,6 +37,10 @@ namespace CyberCasino.Poker
     {
         public string Id;
         public string Name;
+        public string Traits;
+        public float Alertness;
+        public bool IsPartner;
+        public bool IsEscortTarget;
         public Sprite Portrait;
         public int Stack;
         // Chips wagered by this seat in the current betting round.

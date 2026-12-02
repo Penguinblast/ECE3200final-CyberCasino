@@ -132,6 +132,15 @@ namespace CyberCasino.GuestBehavior
             return new ObservationResult(reactions.AsReadOnly(), newInspection);
         }
 
+        // A completed distraction can calm observers, but never clears an existing inspection.
+        public void CalmObservers(int amount)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (pendingInspection != null || failure != null) return;
+            for (int i=0;i<guests.Length;i++)
+                if (!guests[i].HasLeft) guests[i]=guests[i].WithAlertness(Math.Max(0,guests[i].Alertness-amount));
+        }
+
         public InspectionResolution ResolveInspection(Guid inspectionId, bool confirmed)
         {
             if (pendingInspection == null || pendingInspection.Id != inspectionId)
