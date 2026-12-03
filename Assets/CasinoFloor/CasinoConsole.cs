@@ -31,8 +31,14 @@ public sealed class CasinoConsole
     readonly Dictionary<string, string> receipts = new Dictionary<string, string>();
     GUIStyle lettering;
     GUIStyle hitArea;
+    float tableResultVisibleUntil;
+
+    internal bool IsShowingTableResult => Time.unscaledTime < tableResultVisibleUntil;
 
     static float Scale { get { return Mathf.Min(Screen.width / 1280f, Screen.height / 720f); } }
+
+    internal static string RunStatus(CasinoRun run) =>
+        F("Operation {0}/{1}  |  Strikes {2}/{3}", run.successes, CasinoRun.WithdrawalGoal, run.strikes, CasinoRun.StrikeLimit);
 
     public bool OwnsPointer(string panel)
     {
@@ -42,15 +48,11 @@ public sealed class CasinoConsole
     }
 
     public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPractice,
-        Action openRoulette, Action<Rect, Action> drawRoulette)
+        Action<Rect> drawRoulette)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
-        if (lettering == null)
-        {
-            lettering = new GUIStyle(GUI.skin.label) { font = UiFont, padding = new RectOffset(), richText = false };
-            hitArea = new GUIStyle(GUIStyle.none);
-        }
+        EnsureStyles();
         Matrix4x4 previous = GUI.matrix;
         Color savedColor = GUI.color;
         GUI.color = Color.white;
@@ -63,14 +65,21 @@ public sealed class CasinoConsole
             DrawHeader(session, zone, width, modal, back, openPractice);
             DrawFooter(session, width, height);
             if (panel == "roulette")
-                drawRoulette(new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f), back);
-            else if (modal) DrawPanel(session, panel, table, zone, back, width, height, openRoulette);
+                drawRoulette(new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f));
+            else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
         }
         finally
         {
             GUI.color = savedColor;
             GUI.matrix = previous;
         }
+    }
+
+    void EnsureStyles()
+    {
+        if (lettering != null) return;
+        lettering = new GUIStyle(GUI.skin.label) { font = UiFont, padding = new RectOffset(), richText = false };
+        hitArea = new GUIStyle(GUIStyle.none);
     }
 
     void DrawHeader(CasinoSession session, string zone, float width, bool modal, Action back, Action openPractice)
@@ -97,6 +106,11 @@ public sealed class CasinoConsole
             }
         }
         if (Button(new Rect(644, 10, 112, 36), SwitchLabel, Mist)) Toggle();
+        if (session.Run.active)
+            Text(new Rect(478, 44, 300, 14), RunStatus(session.Run), 11, Jade);
+        else if (zone == "lobby" && !modal)
+            Text(new Rect(478, 44, 300, 14), session.Run.strikes >= CasinoRun.StrikeLimit
+                ? "Run ended. Choose a table to restart." : "Choose a table to begin.", 11, Jade);
         Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
         Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
         Text(new Rect(width - 195, 11, 167, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
@@ -119,7 +133,7 @@ public sealed class CasinoConsole
             Text(new Rect(18, y - 34, width - 36, 30), session.SaveWarning, 15, Rose, true);
     }
 
-    void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height, Action openRoulette)
+    void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height)
     {
         const float w = 1000, h = 518;
         GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
@@ -129,15 +143,17 @@ public sealed class CasinoConsole
             Fill(new Rect(0, 0, w, h), Ink);
             Border(new Rect(0, 0, w, h), Rule);
             Fill(new Rect(0, 0, w, 3), accent);
-            string title = panel == "mirror" ? "Wishing mirror" : panel == "manager" ? "Manager's computer" : table ? table.displayName : "Table";
+            string title = panel == "mirror" ? "Wishing mirror" :
+                panel == "manager" ? "Manager's computer" : table ? table.displayName : "Table";
             Text(new Rect(28, 13, 560, 21), T(ZoneName(zone)).ToUpperInvariant(), 12, accent, true);
             Text(new Rect(26, 35, 650, 45), title, 32, Paper, true);
-            if (Button(new Rect(w - 160, 25, 130, 38), "Disconnect", Mist)) { back(); return; }
+            string exit = panel == "table" ? "Return to lobby" : "Disconnect";
+            if (Button(new Rect(w - 160, 25, 130, 38), exit, Mist)) { back(); return; }
             Fill(new Rect(1, 91, w - 2, 1), Rule);
             Fill(new Rect(335, 92, 1, h - 92), Rule);
             if (panel == "mirror") DrawMirror(session);
             else if (panel == "manager") DrawManager(session);
-            else if (table) DrawTable(session, table.anchorId, openRoulette);
+            else if (table) DrawTable(session, table.anchorId);
         }
         finally { GUI.EndGroup(); }
     }
@@ -198,7 +214,7 @@ public sealed class CasinoConsole
         else if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission();
     }
 
-    void DrawTable(CasinoSession session, string id, Action openRoulette)
+    void DrawTable(CasinoSession session, string id)
     {
         int value;
         int lastMode = lastModes.TryGetValue(id, out value) ? value : -1;
@@ -221,18 +237,14 @@ public sealed class CasinoConsole
         for (int mode = 0; mode < 3; mode++)
         {
             Rect row = new Rect(366, 200 + mode * 80, 600, 66);
-            bool ready = session.Cooldown <= 0;
+            bool ready = session.Cooldown <= 0 && !session.Run.HasOffer;
             bool hover = ready && row.Contains(Event.current.mousePosition);
             Fill(row, hover ? Rule : Slate);
             Fill(new Rect(row.x, row.y, 4, row.height), ready ? ModeColors[mode] : Rule);
             Text(new Rect(row.x + 17, row.y + 6, 350, 20), ModeLabels[mode], 12, ready ? ModeColors[mode] : Mist, true);
             Text(new Rect(row.x + 17, row.y + 27, 391, 33), session.OutcomeName(id, mode), 20, Paper, true);
             Text(new Rect(row.xMax - 170, row.y + 14, 151, 38), F("House  {0}", Signed(session.HouseDelta(id, mode))), 16, Mist, false, TextAnchor.MiddleRight);
-            if (ready && GUI.Button(row, GUIContent.none, hitArea) && session.PlayTable(id, mode))
-            {
-                lastModes[id] = mode;
-                receipts[id] = session.LastResult;
-            }
+            if (ready && GUI.Button(row, GUIContent.none, hitArea)) PlayCompactRound(session, id, mode);
         }
         if (session.Cooldown > 0)
         {
@@ -241,9 +253,15 @@ public sealed class CasinoConsole
             Fill(new Rect(366, 457, 600 * recovered, 4), Jade);
             Text(new Rect(366, 466, 276, 23), F("Reconnecting in {0} s", session.Cooldown.ToString("0.0")), 14, Mist);
         }
-        if (id == RouletteGame.AnchorId &&
-            Button(new Rect(689, 463, 277, 36), "Open live roulette", Jade))
-            openRoulette();
+    }
+
+    internal bool PlayCompactRound(CasinoSession session, string id, int mode)
+    {
+        if (!session.PlayTable(id, mode)) return false;
+        lastModes[id] = mode;
+        receipts[id] = session.LastResult;
+        tableResultVisibleUntil = Time.unscaledTime + 0.9f;
+        return true;
     }
 
     void Metric(float x, float y, float w, string label, string value, Color tint)

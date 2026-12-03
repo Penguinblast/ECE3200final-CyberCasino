@@ -25,6 +25,11 @@ public static class TerminalSmoke {
   if(backCalls!=0||!(bool)type.GetProperty("IsOpen",flags).GetValue(terminal,null))throw new Exception("Terminal returned to lobby automatically");
   int[] balances=(int[])hand.Bets.Stacks.Clone();if(balances.Sum()!=tableChips)throw new Exception("Table funds not conserved");
   if(ledger.HouseProfit!=balances[2]-houseStack)throw new Exception("Ledger does not match actual house net");
+  var run=typeof(CasinoSession).GetProperty("Run",flags).GetValue(ledger);
+  var choices=(Array)run.GetType().GetField("choices",flags).GetValue(run);
+  if(choices.Length!=3)throw new Exception("Finished poker round did not offer three upgrades");
+  if(!(bool)typeof(CasinoSession).GetMethod("ChooseUpgrade",flags).Invoke(ledger,new[]{choices.GetValue(0)}))
+   throw new Exception("Could not choose the round upgrade");
   string recordedId=(string)type.GetField("handId",flags).GetValue(terminal);if(ledger.RecordPokerHand(recordedId,"table.poker",999,false,false,false))throw new Exception("Duplicate hand ID accepted by ledger");
   int profit=ledger.HouseProfit;for(int i=0;i<10;i++)tick.Invoke(terminal,new object[]{.1f});if(ledger.HouseProfit!=profit)throw new Exception("Duplicate settlement");
   int oldDealer=(int)type.GetField("dealerSeat",flags).GetValue(terminal);

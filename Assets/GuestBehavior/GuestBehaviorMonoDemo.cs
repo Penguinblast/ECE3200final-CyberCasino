@@ -323,48 +323,37 @@ internal static class GuestBehaviorMonoDemo
 
     private static void CheckRoulette()
     {
+        var colors = Enumerable.Range(0, RouletteGame.PocketCount).Select(RouletteGame.PocketColor).ToArray();
+        Require(colors.Length == 33 && colors.Count(c => c == RouletteGame.Red) == 12 &&
+            colors.Count(c => c == RouletteGame.Black) == 12 && colors.Count(c => c == RouletteGame.Gray) == 8 &&
+            colors.Count(c => c == RouletteGame.Zero) == 1, "Wheel has 33 correctly distributed pockets");
+        Require(RouletteGame.NetPayout(RouletteGame.Red, 12, Array.IndexOf(colors, RouletteGame.Red), 100) == 20 &&
+            RouletteGame.NetPayout(RouletteGame.Gray, 12, Array.IndexOf(colors, RouletteGame.Gray), 100) == 36 &&
+            RouletteGame.NetPayout(RouletteGame.Zero, 12, 0, 100) == 372 &&
+            RouletteGame.NetPayout("number-17", 12, 17, 100) == 372, "Color and straight-up odds pay as configured");
+
         var game = Enumerable.Range(0, 1000).Select(seed => new RouletteGame(catalog, seed)).First(
-            entry => entry.Snapshot.Guests[1].IdentityId == 24 && !entry.Snapshot.Guests[0].Personality.Contains("胆大"));
-        Require(game.CanConfirmBet && !game.CanSpin, "Round starts with betting");
-        game.Spin();
-        Require(!game.LastNumber.HasValue && game.RoundNumber == 1, "No spin before confirmed bets");
+            entry => entry.Snapshot.Guests[1].IdentityId == 24 && !entry.Snapshot.Guests[0].Personality.Contains("\u80c6\u5927"));
+        Require(game.CanConfirmBet && !game.BeginSpin() && !game.SettleSpin(17), "Wagers are required before the wheel can settle");
         game.ConfirmNextBet();
-        Require(game.ConfirmedBets.Single().OptionId == RouletteGame.Red, "First bet becomes public");
+        var first = game.ConfirmedBets.Single();
         game.ConfirmNextBet();
         var locked = game.ConfirmedBets.ToArray();
-        Require(game.CanSpin && locked[1].OptionId == RouletteGame.Red && locked[1].Amount == 105, "Second seat follows published bet");
-        game.Spin();
-        int number = game.LastNumber.Value;
-        Require(game.ConfirmedBets.Count == 0 && game.RoundNumber == 2 &&
-            game.LastSettlements.Select(s => s.ChipDelta)
-                .SequenceEqual(locked.Select(bet => RouletteGame.IsRed(number) ? bet.Amount : -bet.Amount)), "Spin settles each locked stake once");
-
-        var outcomes = new HashSet<GuestRoundOutcome>();
-        bool paidZero = false;
-        bool left = false;
-        for (int seed = 0; seed < 1000 && (!paidZero || !left || outcomes.Count < 2); seed++)
+        Require(game.BeginSpin() && locked[1].OptionId == first.OptionId && !game.CanConfirmBet && !game.BeginSpin(),
+            "Second seat follows a public wager and spin locks the betting board");
+        int number = colors[17] == first.OptionId ? 17 : 0;
+        Require(!game.SettleSpin(33) && game.SettleSpin(number) && !game.SettleSpin(number) &&
+            game.CompletedSpins == 1 && game.BetweenSpins &&
+            game.LastSettlements.Select(result => result.ChipDelta).SequenceEqual(locked.Select(bet =>
+                RouletteGame.NetPayout(bet.OptionId, bet.Amount, number, bet.Guest.Chips))), "Each locked stake is paid once");
+        for (int spin = 2; spin <= 3; spin++)
         {
-            var sample = new RouletteGame(catalog, seed);
-            for (int round = 0; round < 2; round++)
-            {
-                while (sample.CanConfirmBet)
-                    sample.ConfirmNextBet();
-                if (!sample.CanSpin)
-                    break;
-                locked = sample.ConfirmedBets.ToArray();
-                sample.Spin();
-                foreach (var result in sample.LastSettlements)
-                {
-                    outcomes.Add(result.Outcome);
-                    var bet = locked.Single(b => b.Guest.Id == result.GuestId);
-                    if (sample.LastNumber == 0 && bet.OptionId == RouletteGame.Zero)
-                        paidZero |= result.Outcome == GuestRoundOutcome.Win && result.ChipDelta == bet.Amount * 35;
-                }
-                left |= sample.Reactions.Any(r => r.Type == GuestReactionType.LeftTable && r.Guest.HasLeft);
-            }
+            Require(game.OpenBetting(), "Betting opens between spins");
+            while (game.CanConfirmBet) game.ConfirmNextBet();
+            Require(game.BeginSpin() && game.SettleSpin(0) && game.CompletedSpins == spin, "Each stage has its own spin and payout");
         }
-        Require(paidZero && left && outcomes.Contains(GuestRoundOutcome.Loss) && outcomes.Contains(GuestRoundOutcome.Win),
-            "Wheel can pay 35:1 and remove a guest when two actual rounds are lost");
+        Require(game.SeriesComplete && !game.CanSpin && game.OpenBetting() && game.CompletedSpins == 0,
+            "Three-spin series resets only when the next round opens");
 
         var inspection = new RouletteGame(catalog, 4);
         for (int i = 0; i < 3 && inspection.Snapshot.PendingInspection == null; i++)

@@ -19,6 +19,7 @@ namespace CyberCasino.Poker
         public PokerCard StashCard;public string Tracking,PartnerIntent;public float CoverSeconds;public int NextDealSeat;
         public float ActionProgress;
         public int ActiveIndex,DistractionsLeft,CompletedActions;
+        public float DistractionRemaining;
         public string HandId;
         public string Street;
         // Phase describes the next hand action. Street describes the visible board.

@@ -112,6 +112,15 @@ namespace CyberCasino.Poker
         }
 #endif
 
+        internal void SetCoveredByReward(bool covered)
+        {
+            if (layout == null) return;
+            var canvas = layout.parent.GetComponent<Canvas>();
+            if (canvas.enabled == !covered) return;
+            canvas.enabled = !covered;
+            layout.parent.GetComponent<GraphicRaycaster>().enabled = !covered;
+        }
+
         private void EnsureLayout()
         {
             if (layout != null) return;

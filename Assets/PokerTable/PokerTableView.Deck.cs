@@ -49,13 +49,15 @@ public sealed partial class PokerTableView {
             topSlots[i].interactable=state.CanOperate && i<(state.TopDeck == null?0:state.TopDeck.Length);
 
         }
-        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(showTools);pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || state.DistractionsLeft>0);}
+        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(showTools);pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || (state.DistractionsLeft>0 && state.DistractionRemaining<=0));}
         gestureHelp.gameObject.SetActive(!showTools);
         operationText.text=state.Operation ?? "";
         bool active=!string.IsNullOrEmpty(state.ActiveOperation)&&state.ActiveOperation!="Idle";
         progressText.text = active
             ? T(state.ActiveOperation).ToUpperInvariant() + "  " + Mathf.RoundToInt(state.ActionProgress * 100) + "%"
-            : F("READY | distractions: {0}", state.DistractionsLeft);
+            : state.DistractionsLeft > 0 && state.DistractionRemaining > 0
+                ? F("DISTRACTION RECHARGES IN {0}s", Mathf.CeilToInt(state.DistractionRemaining))
+                : F("READY | distractions: {0}", state.DistractionsLeft);
         operationFill.sizeDelta=new Vector2(282*Mathf.Clamp01(active?state.ActionProgress:0),6);
     }
     static string DeckLabel(PokerCard card) {

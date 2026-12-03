@@ -28,7 +28,7 @@ Mirror trust, credits, contract progress, and the remaining contract time are sa
 
 Contracts cover net casino profit, four distinct tables, rare results at two tables, two fulfilled wishes, roulette-only profit, and three consecutive house wins.
 
-The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack, Roulette, Baccarat, and Sic Bo use their compact outcome controls.
+The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack, Baccarat, and Sic Bo use compact outcome controls. Roulette opens its live wheel.
 
 ### Later design note
 
@@ -153,8 +153,14 @@ Validation additionally covers all four betting streets/order, paced timeout, ea
 
 ## Live roulette and table guests
 
-- Click Roulette in the lobby, then choose Open live roulette. Confirm each guest's bet, then spin to settle real payouts. The table offers red (1:1) and zero (35:1), and settled spins update the casino ledger.
-- The compact controls still let the hacker select a scripted result, including straight-up 17. The live table also shows guest reactions and supports dealer inspections. Use its back button or Esc to return to the compact controls.
-- Live Poker and VIP Poker use guests drawn from the same catalog as live roulette. Each guest has two traits and carries house or seat balances through subsequent hands in the current session.
+- Click Roulette from the floor and confirm each guest's wager before starting the wheel. Its 33 pockets are 12 red, 12 black, 8 gray and a green zero. Red and black pay 5:3, gray pays 3:1, and any exact pocket pays 31:1. Payouts are rounded down to whole chips.
+- A round takes three spins. After each spin the house ledger and guest chip balances update. Continue to the next wager or pay 3 credits per remaining spin to leave early. The third spin offers one upgrade for the entire series.
+- The rotor and ball animate for about six seconds. During the highlighted intervention window, click a pocket to redirect the ball. Onlookers may request an inspection, which pauses the wheel. Confirmed tampering forfeits the remaining series and counts as a strike.
+- Live Poker, VIP Poker and Roulette use the same guest catalog. Guests have two traits and can respond differently to similar wagers, losses and suspicious actions.
 
-See the [guest behavior guide](Assets/GuestBehavior/README.md) for trait rules and verification.
+## Table-to-table upgrades
+
+- Choose a casino table from the floor to begin a run. All six casino tables offer one upgrade choice after a successful round's payout. Poker practice is a separate activity.
+- Choose one of up to three upgrades. You can then go straight back to the floor to choose the next table, or keep playing at the same table. Achieved upgrades carry between tables and the save restores pending picks on relaunch.
+- The run includes one free reroll. Confirmed tampering adds a strike and two strikes end the run. Starting at eight successful rounds, the reward screen offers the option to extract and preserve the earned credits.
+- The manager's computer offers contracts. The contract clock pauses while you pick an upgrade and your next table.

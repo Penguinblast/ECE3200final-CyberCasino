@@ -10,7 +10,7 @@ using static CasinoLanguage;
 
 internal sealed class PokerTerminal
 {
-    const int PurgeCost = 4;
+    int PurgeCost => session.Run.Value(UpgradeId.EmergencyPurge);
     static readonly BetOption[] GuestBetOptions = { new BetOption("poker", BetRisk.Standard) };
     readonly string[] seatIds = new string[3];
     float delayExposure;
@@ -44,6 +44,10 @@ internal sealed class PokerTerminal
     internal int EscortSeat = -1;
     int EffectivePartnerSeat => PartnerSeat>=0 && PartnerSeat<3 && (PartnerSeat==2 || !UsesReserve(guests.GetSnapshot().Guests[PartnerSeat])) ? PartnerSeat : -1;
     internal bool IsOpen => view.gameObject.activeSelf;
+    internal bool IsShowingPayout => IsOpen && payoutStarted && payoutElapsed < PayoutDuration;
+    internal bool HasInspection => IsOpen && hand != null && hand.Inspecting;
+
+    internal void CoverWithReward(bool covered) => view.SetCoveredByReward(covered);
 
     internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session,
         Dictionary<string, CasinoAnchor> nodes, Action back)
@@ -92,8 +96,9 @@ internal sealed class PokerTerminal
         hand = null;
     }
 
-    void Prepare()
+    internal void Prepare()
     {
+        if (session.Run.HasOffer) return;
         if (!guestTables.TryGetValue(table.anchorId, out guests) ||
             guests.GetSnapshot().Failure != null)
         {
@@ -122,7 +127,7 @@ internal sealed class PokerTerminal
 
     void RequestOperation(string id)
     {
-        if (hand == null || !string.IsNullOrEmpty(settlement)) return;
+        if (hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return;
         if (guests.GetSnapshot().PendingInspection != null)
         {
             if (id == "purge" && session.SpendCredits(PurgeCost)) ResolveInspection(false);
@@ -169,14 +174,12 @@ internal sealed class PokerTerminal
         else if (id == "cut") { command.Skill=Skill.Cut;command.Index=7; }
         else if (id == "continue") { AdvanceHand(); Render(); return; }
         else return;
-        string error;
-        operationMessage = hand.TryStartAction(command, out error) ? "Executing " + command.Skill : error;
-        Render();
+        StartCommand(command);
     }
 
-    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Executing "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
+    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&!session.Run.HasOffer&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Executing "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
     bool RequestGesture(string source,string target,bool shaken){
-        if(hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        if(hand==null||session.Run.HasOffer||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
         var snapshot=hand.GetSnapshot();
         if(target.StartsWith("hole:")&&snapshot.Phase==Phase.Hole){var parts=target.Split(':');int seat=int.Parse(parts[1]),slot=int.Parse(parts[2]);if(snapshot.Holes[seat].Length==slot)target="seat:"+seat;}
         var from=source.Split(':');var to=target.Split(':');var command=new Command();
@@ -204,7 +207,11 @@ internal sealed class PokerTerminal
         if (pending == null) return;
         var verdict = guests.ResolveInspection(pending.Id, confirmed);
         if (hand != null && hand.Inspecting) hand.ResolveInspection(confirmed);
-        if (confirmed) settlement = "FAILED: inspection confirmed tampering.";
+        if (confirmed)
+        {
+            settlement = "FAILED: inspection confirmed tampering.";
+            session.RecordRunStrike();
+        }
         if (verdict.Reaction != null) QueueReaction(verdict.Reaction);
     }
 
@@ -220,6 +227,8 @@ internal sealed class PokerTerminal
         dealerSeat=(serial+1)%3;
         hand = new DealerGame(unchecked(Environment.TickCount + serial), dealerSeat, stacks, null, true);
         hand.SetPartner(EffectivePartnerSeat);
+        if (session.Run.active)
+            hand.ConfigureHackerTools(session.Run.WorkMultiplier, session.Run.Value(UpgradeId.CooldownCircuit));
         hand.Event += OnDealerEvent;
         var strategies=new[]{new PersonalityBetStrategy(serial*17,.25f),new PersonalityBetStrategy(serial*19,.75f),new PersonalityBetStrategy(serial*23,.45f)};
         roundDriver=new PacedRoundDriver(hand,context=>{
@@ -244,7 +253,7 @@ internal sealed class PokerTerminal
         }
         if ((change.Kind == "CheatCompleted" || change.Kind == "Delay") && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed)
         {
-            delayExposure += change.Exposure;
+            delayExposure += change.Exposure * session.Run.ExposureMultiplier(change.Kind == "CheatCompleted");
             int risk = (int)delayExposure;
             if (risk > 0) {
                 delayExposure -= risk;
@@ -388,7 +397,8 @@ internal sealed class PokerTerminal
         string mission = session.MissionActive ? session.MissionProgress + "/" + session.MissionGoal
             + " / " + F("{0}s", Mathf.CeilToInt(session.MissionSeconds)) : T("No active contract");
         view.SetLinkStatus(T(table.displayName).ToUpperInvariant(),
-            F("CREDITS {0}", session.Credits) + "     /     " + wish + "     /     " + mission);
+            F("CREDITS {0}", session.Credits) + "     /     " + wish + "     /     " + mission +
+            (session.Run.active ? "     /     " + CasinoConsole.RunStatus(session.Run) : ""));
         view.Render(new PokerTableState
         {
             HandId = handId,
@@ -407,6 +417,7 @@ internal sealed class PokerTerminal
             ActionProgress = snapshot.ActionProgress,
             ActiveIndex = snapshot.ActiveIndex,
             DistractionsLeft = snapshot.DistractionsLeft,
+            DistractionRemaining = snapshot.DistractionRemaining,
             Operation = Operation(operationMessage) + " | " + T(snapshot.Operation) + " " + F("{0}s", snapshot.ActionRemaining.ToString("F1")),
             Seats = seats,
             CommunityCards = snapshot?.Board.Select(ToCard).ToArray() ?? Array.Empty<PokerCard>(),

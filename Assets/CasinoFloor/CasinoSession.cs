@@ -102,6 +102,16 @@ public sealed class CasinoSession
     };
 
     [Serializable]
+    private sealed class RouletteSeries
+    {
+        public int spins;
+        public long net;
+        public long earned;
+        public bool fulfilledWish;
+        public bool completedContract;
+    }
+
+    [Serializable]
     private sealed class Ledger
     {
         public int version = 1;
@@ -119,6 +129,9 @@ public sealed class CasinoSession
         public float cooldown;
         public string result = "";
         public string missionReport = "";
+        public CasinoRun run = new CasinoRun();
+        public RouletteSeries roulette = new RouletteSeries();
+        public List<string> settledRounds = new List<string>();
     }
 
     private Ledger state;
@@ -133,6 +146,71 @@ public sealed class CasinoSession
         if (string.IsNullOrEmpty(savePath)) throw new ArgumentException("A save file path is required.", nameof(savePath));
         path = Path.GetFullPath(savePath);
         state = LoadLedger(path) ?? LoadLedger(path + ".bak") ?? new Ledger();
+        if (state.roulette == null) state.roulette = new RouletteSeries();
+        if (state.run == null) state.run = new CasinoRun();
+        state.run.Repair();
+        if (state.settledRounds == null) state.settledRounds = new List<string>();
+        recordedTableRounds = new HashSet<string>(state.settledRounds, StringComparer.Ordinal);
+    }
+
+    internal CasinoRun Run => state.run;
+
+    internal void EnterTable(string tableId)
+    {
+        if (FindTable(tableId) >= 0 && BeginRunIfNeeded()) Save();
+    }
+
+    bool BeginRunIfNeeded()
+    {
+        if (Run.active) return false;
+        state.run = new CasinoRun { active = true, seed = Guid.NewGuid().GetHashCode() };
+        return true;
+    }
+
+    internal bool WithdrawRun()
+    {
+        if (!Run.CanWithdraw) return false;
+        Run.End(cashedOut: true);
+        Save();
+        return true;
+    }
+
+    internal bool ChooseUpgrade(UpgradeId id)
+    {
+        if (!Run.Choose(id)) return false;
+        if (id == UpgradeId.Cash) state.credits += CasinoRun.CashAward;
+        Save();
+        return true;
+    }
+
+    internal bool RerollUpgrades()
+    {
+        if (!Run.TryReroll()) return false;
+        Save();
+        return true;
+    }
+
+    internal void RecordRunStrike(bool forfeitRoulette = false)
+    {
+        if (!Run.active || Run.HasOffer) return;
+        if (forfeitRoulette) state.roulette = new RouletteSeries();
+        Run.strikes++;
+        if (Run.strikes >= CasinoRun.StrikeLimit) Run.End(cashedOut: false);
+        Save();
+    }
+
+    internal int RouletteSpinsCompleted => state.roulette.spins;
+    internal int RouletteExitFee => RouletteSpinsCompleted == 0 ? 0 : 3 * (RouletteGame.SpinsPerRound - RouletteSpinsCompleted);
+
+    internal bool LeaveRoulette(bool authorizeFee)
+    {
+        int fee = RouletteExitFee;
+        if (fee == 0) return true;
+        if (!authorizeFee || Credits < fee) return false;
+        state.credits -= fee;
+        state.roulette = new RouletteSeries();
+        Save();
+        return true;
     }
 
     public int Credits => state.credits;
@@ -287,30 +365,18 @@ public sealed class CasinoSession
     public bool PlayTable(string tableId, int mode)
     {
         int tableIndex = FindTable(tableId);
-        if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f) return false;
+        if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
+            tableId == RouletteGame.AnchorId || RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
-        state.houseProfit += delta;
         state.cooldown = RoundDelay;
         state.result = Tables[tableIndex].Name + " / " + OutcomeName(tableId, mode)
             + " / House " + delta.ToString("+0;-0;0") + " cr.";
-        bool fulfilledWish = WishActive && tableId == WishTable && mode > 0 && (!WantsSignature || mode == 2);
-        if (fulfilledWish)
-        {
-            bool trustedBefore = VisitorBelieves;
-            state.fulfilled[VisitorIndex]++;
-            state.result += " " + VisitorName + "'s wish fulfilled.";
-            if (!trustedBefore && VisitorBelieves) state.result += " " + VisitorName + " now believes.";
-            state.wishActive = false;
-            AdvanceVisitor();
-        }
-
-        if (MissionActive) RecordMissionRound(tableIndex, mode, delta, fulfilledWish);
-        Save();
+        CompleteRound(tableIndex, mode, delta, targetWon: mode > 0, signature: mode == 2);
         return true;
     }
 
-    readonly HashSet<string> recordedTableRounds = new HashSet<string>();
+    readonly HashSet<string> recordedTableRounds;
 
     public bool RecordPokerHand(string handId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature)
     {
@@ -320,19 +386,31 @@ public sealed class CasinoSession
 
     public bool RecordRouletteSpin(string roundId, int houseNet, bool guestWon, int number)
     {
+        if (number < 0 || number >= RouletteGame.PocketCount) return false;
         bool signature = number == 17;
         return RecordSettledRound(roundId, RouletteGame.AnchorId, houseNet, guestWon,
-            guestWon || (WantsSignature && signature), signature);
+            guestWon || (WantsSignature && signature), signature, rouletteSpin: true);
     }
 
-    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature)
+    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false)
     {
         int index = FindTable(tableId);
-        if (string.IsNullOrEmpty(roundId) || index < 0 || !recordedTableRounds.Add(roundId)) return false;
+        if (Run.HasOffer || (!rouletteSpin && RouletteSpinsCompleted > 0) ||
+            string.IsNullOrEmpty(roundId) || index < 0 || !recordedTableRounds.Add(roundId)) return false;
 
-        state.houseProfit += houseNet;
+        state.settledRounds.Add(roundId);
         int mode = guestWon ? (signature ? 2 : 1) : 0;
         state.result = Tables[index].Name + " / actual house net " + houseNet.ToString("+0;-0;0") + " chips.";
+        CompleteRound(index, mode, houseNet, targetWon, signature, rouletteSpin);
+        return true;
+    }
+
+    void CompleteRound(int tableIndex, int mode, int houseNet, bool targetWon, bool signature, bool rouletteSpin = false)
+    {
+        BeginRunIfNeeded();
+        int creditsBefore = Credits;
+        state.houseProfit += houseNet;
+        string tableId = Tables[tableIndex].Id;
         bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || signature);
         if (fulfilled)
         {
@@ -342,10 +420,41 @@ public sealed class CasinoSession
             if (!trusted && VisitorBelieves) state.result += " " + VisitorName + " now believes.";
             state.wishActive = false;
             AdvanceVisitor();
+            state.credits += Run.Value(UpgradeId.MirrorTip);
         }
-        if (MissionActive) RecordMissionRound(index, mode, houseNet, fulfilled);
+
+        bool hadMission = MissionActive;
+        if (hadMission) RecordMissionRound(tableIndex, mode, houseNet, fulfilled);
+        long earned = Credits - (long)creditsBefore;
+        long bonusBasis = houseNet;
+        bool completedContract = hadMission && !MissionActive;
+        if (rouletteSpin)
+        {
+            var series = state.roulette;
+            series.spins++;
+            series.net += houseNet;
+            series.earned += earned;
+            series.fulfilledWish |= fulfilled;
+            series.completedContract |= completedContract;
+            if (series.spins < RouletteGame.SpinsPerRound)
+            {
+                Save();
+                return;
+            }
+
+            bonusBasis = series.net;
+            earned = series.earned;
+            fulfilled = series.fulfilledWish;
+            completedContract = series.completedContract;
+            state.roulette = new RouletteSeries();
+        }
+
+        int roundBonus = Run.RoundBonus(bonusBasis);
+        state.credits += roundBonus;
+        Run.rewardCredits = (int)Math.Min(int.MaxValue, earned + roundBonus);
+        Run.rewardTable = tableId;
+        Run.RegisterSuccess(fulfilled, completedContract);
         Save();
-        return true;
     }
 
     public bool SpendCredits(int amount)
@@ -388,9 +497,10 @@ public sealed class CasinoSession
         if (success)
         {
             int oldLevel = Level;
-            state.credits += MissionReward;
+            int reward = MissionReward + MissionReward * Run.Value(UpgradeId.PerformanceBonus) / 100;
+            state.credits += reward;
             state.experience += MissionXP;
-            state.missionReport = title + " complete. +" + MissionReward + " cr / +" + MissionXP + " XP.";
+            state.missionReport = title + " complete. +" + reward + " cr / +" + MissionXP + " XP.";
             if (Level > oldLevel) state.missionReport += " Link upgraded to level " + Level + ".";
         }
         else
@@ -407,12 +517,13 @@ public sealed class CasinoSession
     }
 
     /// <summary>Advance only by elapsed active play time. No wall-clock penalty between sessions.</summary>
-    public void Tick(float dt)
+    public void Tick(float dt, bool choosingDestination = false)
     {
         if (dt <= 0 || float.IsInfinity(dt) || float.IsNaN(dt)) return;
-        if (!MissionActive && Cooldown <= 0f) return;
+        bool tickMission = MissionActive && !Run.HasOffer && !choosingDestination;
+        if (!tickMission && Cooldown <= 0f) return;
         state.cooldown = Mathf.Max(0f, Cooldown - dt);
-        if (MissionActive)
+        if (tickMission)
         {
             state.seconds = Mathf.Max(0f, state.seconds - dt);
             if (state.seconds <= 0f)

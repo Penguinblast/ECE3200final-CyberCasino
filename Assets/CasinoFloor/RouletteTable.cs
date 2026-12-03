@@ -7,11 +7,20 @@ using static CasinoLanguage;
 internal sealed class RouletteTable
 {
     static GuestCatalog catalog;
+    readonly RouletteWheelMotion motion = new RouletteWheelMotion();
+    readonly RouletteWheelDisplay dial = new RouletteWheelDisplay();
     RouletteGame game;
     CasinoSession session;
     string visitId;
     string loadError;
     Vector2 scroll;
+    float resultVisibleUntil;
+    bool spinPressed;
+    GUIStyle title, body, accent, button;
+
+    internal bool IsShowingResult => game != null && Time.unscaledTime < resultVisibleUntil;
+    internal bool HasInspection => game != null && game.Snapshot.PendingInspection != null;
+    internal bool IsSpinning => game != null && game.WheelMoving;
 
     internal static GuestCatalog Catalog
     {
@@ -26,12 +35,15 @@ internal sealed class RouletteTable
 
     internal void Open(CasinoSession ledger)
     {
+        Close();
         session = ledger;
         visitId = "roulette-" + Guid.NewGuid().ToString("N");
         scroll = Vector2.zero;
         try
         {
-            game = new RouletteGame(Catalog);
+            game = new RouletteGame(Catalog, previouslySettled: ledger.RouletteSpinsCompleted);
+            motion.ParkBall();
+            dial.UpdateRotor(motion.WheelAngle);
         }
         catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
         {
@@ -42,119 +54,230 @@ internal sealed class RouletteTable
 
     internal void Close()
     {
+        motion.ClearBall();
+        CancelSpinPress();
         game = null;
         session = null;
         loadError = null;
+        resultVisibleUntil = 0f;
     }
 
-    internal void Draw(Rect area, Action back)
+    internal void Dispose()
     {
-        Font previousFont = GUI.skin.font;
-        GUI.skin.font = UiFont;
-        GUILayout.BeginArea(area, GUI.skin.box);
-        Action command = null;
+        Close();
+        motion.Dispose();
+        dial.Dispose();
+    }
+
+    internal bool TryLeave(bool authorizeFee) => !IsSpinning && !HasInspection &&
+        (session == null || session.LeaveRoulette(authorizeFee));
+
+    internal void ContinueAfterReward()
+    {
+        if (game != null && game.SeriesComplete && !session.Run.HasOffer) OpenBetting();
+    }
+
+    internal void Tick(float dt)
+    {
+        if (!IsSpinning || HasInspection) return;
+        int? pocket = motion.Update(dt);
+        dial.UpdateRotor(motion.WheelAngle);
+        if (!pocket.HasValue) return;
+
+        int spinId = game.RoundNumber;
+        if (!game.SettleSpin(pocket.Value)) return;
+        long net = -game.LastSettlements.Sum(result => (long)result.ChipDelta);
+        int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, net));
+        session.RecordRouletteSpin(visitId + "-" + spinId, houseNet,
+            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), pocket.Value);
+        if (session.Run.HasOffer) resultVisibleUntil = Time.unscaledTime + 1.35f;
+    }
+
+    internal void Draw(Rect area, Action leave)
+    {
+        EnsureStyles();
+        GUI.Box(area, GUIContent.none);
+        GUI.BeginGroup(area);
         try
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(T("Live roulette"));
-            bool close = GUILayout.Button(T("Return to roulette controls"), GUILayout.Width(220));
-            GUILayout.EndHorizontal();
+            GUI.Label(new Rect(24, 12, 540, 38), T("Live roulette"), title);
+            if (game == null)
+            {
+                GUI.Label(new Rect(24, 65, 650, 30), T(loadError), body);
+                if (GUI.Button(new Rect(774, 15, 202, 35), T("Return to lobby"), button)) leave();
+                return;
+            }
 
-            scroll = GUILayout.BeginScrollView(scroll);
-            command = game != null ? DrawTable() : null;
-            if (game == null) GUILayout.Label(T(loadError));
-            GUILayout.EndScrollView();
+            if (DrawExit()) { leave(); return; }
+            float diameter = Mathf.Min(470f, area.height - 128f);
+            var wheel = new Rect((520f - diameter) * .5f, 58f, diameter, diameter);
+            int? target = dial.Draw(wheel, motion, game.LastNumber, motion.CanSteer && !HasInspection);
+            if (target.HasValue) Nudge(target.Value);
+            GUI.Label(new Rect(23, wheel.yMax + 5f, 480f, 43f), WheelMessage(), accent);
 
-            if (close) command = back;
+            DrawSpinButton(new Rect(532, area.height - 55, 443, 37));
+            Action command = null;
+            GUILayout.BeginArea(new Rect(532, 56, 443, area.height - 119), GUI.skin.box);
+            try
+            {
+                GUILayout.Label(F("Spin {0} / {1}", CurrentSpin(), RouletteGame.SpinsPerRound), title);
+                GUILayout.Label(F("Minimum wager: {0}", RouletteGame.MinimumBet) + "   " + T("33 pockets: 12 red, 12 black, 8 gray, 1 green"), body);
+                GUILayout.Label(T("Red / Black 5:3   |   Gray 3:1   |   Any single pocket 31:1"), body);
+                if (game.LastNumber.HasValue)
+                    GUILayout.Label(F("Landed on {0} · {1}", game.LastNumber, OptionName(RouletteGame.PocketColor(game.LastNumber.Value))), title);
+
+                scroll = GUILayout.BeginScrollView(scroll);
+                DrawGuests();
+                GUILayout.EndScrollView();
+                command = DrawControls();
+            }
+            finally { GUILayout.EndArea(); }
+            command?.Invoke();
         }
-        finally
-        {
-            GUILayout.EndArea();
-            GUI.skin.font = previousFont;
-        }
-        command?.Invoke();
+        finally { GUI.EndGroup(); }
     }
 
-    Action DrawTable()
+    bool DrawExit()
     {
-        var label = new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 16 };
-        string round = game.LastNumber.HasValue
-            ? F("Round {0}: {1} ({2})", game.RoundNumber - 1, game.LastNumber, NumberColor(game.LastNumber.Value))
-            : F("Round {0}", game.RoundNumber);
-        GUILayout.Label(F("{0}   |   Minimum {1}   |   Red 1:1 / Zero 35:1", round, RouletteGame.MinimumBet), label);
+        int fee = session.RouletteExitFee;
+        bool enabled = GUI.enabled;
+        GUI.enabled = enabled && !IsSpinning && !HasInspection && !session.Run.HasOffer && session.Credits >= fee;
+        bool clicked = GUI.Button(new Rect(754, 15, 222, 35), fee == 0 ? T("Return to lobby") : F("Pay {0} cr and leave", fee), button);
+        GUI.enabled = enabled;
+        return clicked;
+    }
 
+    int CurrentSpin() => game.BetweenSpins ? game.CompletedSpins : game.CompletedSpins + 1;
+
+    string WheelMessage()
+    {
+        if (HasInspection) return T("Inspection pending. The wheel is paused.");
+        if (game.Snapshot.Failure != null) return T("Tampering confirmed. This table session has ended.");
+        if (motion.CanSteer) return T("Intervention window: click a pocket to steer the ball.");
+        if (motion.Target.HasValue && IsSpinning) return F("Ball steered toward pocket {0}", motion.Target.Value);
+        if (IsSpinning) return F("Wheel spinning · {0:0.0} s", motion.SecondsRemaining);
+        if (game.BetweenSpins) return game.SeriesComplete ? T("Three spins settled") : T("Continue betting for the next spin, or pay to leave.");
+        if (game.CanSpin) return T("Wagers locked. Click Spin the wheel to release the ball.");
+        return T("Guests place wagers before the wheel spins.");
+    }
+
+    void DrawGuests()
+    {
         foreach (GuestState guest in game.Snapshot.Guests)
         {
             GUILayout.BeginVertical(GUI.skin.box);
-            GUILayout.Label(F("Seat {0}   {1} · {2} ({3})", guest.Seat, guest.Name, GuestIdentity(guest.Identity), GuestTraits(guest.Personality)), label);
-            if (Chinese) GUILayout.Label(guest.Introduction, label);
+            GUILayout.Label(F("Seat {0}   {1} · {2} ({3})", guest.Seat, guest.Name,
+                GuestIdentity(guest.Identity), GuestTraits(guest.Personality)), body);
+            if (Chinese) GUILayout.Label(guest.Introduction, body);
             string status = guest.HasLeft ? "Left table" : guest.Chips < RouletteGame.MinimumBet ? "Insufficient chips" : "Seated";
-            GUILayout.Label(F("{0}   |   Chips {1}   |   Willingness {2}   |   Alertness {3:0.#}   |   Wins {4}   |   Consecutive losses {5}",
-                T(status), guest.Chips, guest.BettingWillingness, guest.Alertness, guest.Wins, guest.ConsecutiveLosses), label);
-            if (guest.LuckySeat.HasValue)
-                GUILayout.Label(F("Lucky seat {0} · Lucky bet {1}", guest.LuckySeat, OptionName(guest.LuckyOptionId)), label);
+            GUILayout.Label(F("{0}   |   Chips {1}   |   Alertness {2:0.#}", T(status), guest.Chips, guest.Alertness), body);
             foreach (BetDecision bet in game.ConfirmedBets)
                 if (bet.Guest.Id == guest.Id)
-                    GUILayout.Label(F("Public bet: {0} {1}", OptionName(bet.OptionId), bet.Amount), label);
+                    GUILayout.Label(F("Public bet: {0} {1}", OptionName(bet.OptionId), bet.Amount), accent);
             foreach (RoundSettlement result in game.LastSettlements)
                 if (result.GuestId == guest.Id)
-                    GUILayout.Label(result.Outcome == GuestRoundOutcome.Win ? F("Won {0}", result.ChipDelta) : F("Lost {0}", -result.ChipDelta), label);
+                    GUILayout.Label(result.Outcome == GuestRoundOutcome.Win ? F("Won {0}", result.ChipDelta) :
+                        F("Lost {0}", -result.ChipDelta), body);
             GUILayout.EndVertical();
         }
-
         foreach (GuestReaction reaction in game.Reactions)
-            GUILayout.Label(Chinese ? reaction.Guest.Name + "：" + reaction.Line
-                : reaction.Guest.Name + ": " + GuestReactionLabel(reaction.Type), label);
-
-        if (game.Snapshot.Failure != null)
-        {
-            GUILayout.Label(T("Tampering confirmed. This table session has ended."), label);
-            return null;
-        }
-
-        if (game.Snapshot.PendingInspection != null)
-            return GUILayout.Button(T("Review last dealer action")) ? (Action)game.ResolveInspection : null;
-
-        return DrawControls();
+            GUILayout.Label(Chinese ? reaction.Guest.Name + "：" + reaction.Line :
+                reaction.Guest.Name + ": " + GuestReactionLabel(reaction.Type), body);
     }
 
     Action DrawControls()
     {
-        Action command = null;
-        GUILayout.BeginHorizontal();
-        if (game.CanConfirmBet && GUILayout.Button(T("Confirm next guest bet")))
-            command = game.ConfirmNextBet;
-        if (game.CanSpin && GUILayout.Button(T("Spin and settle")))
-            command = Spin;
-        GUILayout.EndHorizontal();
+        if (HasInspection)
+            return GUILayout.Button(T("Review last dealer action"), button, GUILayout.Height(38)) ? (Action)ResolveInspection : null;
+        if (session.Run.HasOffer || game.Snapshot.Failure != null || IsSpinning) return null;
+        if (game.BetweenSpins && !game.SeriesComplete)
+            return GUILayout.Button(T("Continue betting"), button, GUILayout.Height(40)) ? (Action)OpenBetting : null;
+        if (game.NeedsGuests)
+            return GUILayout.Button(T("Seat new guests"), button, GUILayout.Height(40)) ? (Action)game.RefillSeats : null;
+        if (game.CanConfirmBet)
+            return GUILayout.Button(T("Confirm next guest bet"), button, GUILayout.Height(40)) ? (Action)game.ConfirmNextBet : null;
+        return null;
+    }
 
-        if (!game.CanConfirmBet && !game.CanSpin)
+    void DrawSpinButton(Rect bounds)
+    {
+        var current = Event.current;
+        bool inside = bounds.Contains(current.mousePosition);
+        if (current.button == 0)
         {
-            GUILayout.Label(T("No guests can bet. Reenter the table for a new session."));
-            return null;
+            bool handled = HandleSpinPointer(current.type, inside);
+            if (current.rawType == EventType.MouseUp) CancelSpinPress();
+            if (handled) current.Use();
         }
 
-        GUILayout.Label(T("Dealer actions"));
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button(T("Check wheel early (both seats see)")))
-            command = () => game.ObserveAction(cheating: false, firstSeatOnly: false);
-        if (GUILayout.Button(T("Try touching the ball (seat 1 sees)")))
-            command = () => game.ObserveAction(cheating: true, firstSeatOnly: true);
-        GUILayout.EndHorizontal();
-        return command;
+        if (current.type != EventType.Repaint) return;
+        bool enabled = GUI.enabled;
+        GUI.enabled = enabled && SpinReady;
+        button.Draw(bounds, new GUIContent(T("Spin the wheel")), inside, spinPressed && inside, false, false);
+        GUI.enabled = enabled;
     }
 
-    void Spin()
+    bool SpinReady => game != null && game.CanSpin && !session.Run.HasOffer && !motion.Running;
+
+    internal bool HandleSpinPointer(EventType type, bool inside)
     {
-        if (!game.CanSpin) return;
-        int round = game.RoundNumber;
-        game.Spin();
-        session.RecordRouletteSpin(visitId + "-" + round, -game.LastSettlements.Sum(result => result.ChipDelta),
-            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), game.LastNumber.Value);
+        if (type == EventType.MouseDown)
+        {
+            spinPressed = inside && SpinReady;
+            return spinPressed;
+        }
+        if (type != EventType.MouseUp || !spinPressed) return false;
+        spinPressed = false;
+        if (inside && SpinReady && game.BeginSpin()) motion.Launch();
+        return true;
     }
 
-    static string OptionName(string optionId) => T(optionId == RouletteGame.Zero ? "Zero" : "Red");
-    static string NumberColor(int number) => T(number == 0 ? "Zero" : RouletteGame.IsRed(number) ? "Red" : "Black");
+    internal void CancelSpinPress() => spinPressed = false;
+
+    void OpenBetting()
+    {
+        CancelSpinPress();
+        if (game.OpenBetting()) motion.ParkBall();
+    }
+
+    void Nudge(int pocket)
+    {
+        if (!game.WheelMoving || !game.CanAct || !motion.SteerTo(pocket)) return;
+        game.ObserveAction(cheating: true, firstSeatOnly: false,
+            exposure: Mathf.RoundToInt(46 * session.Run.ExposureMultiplier(skill: true)));
+    }
+
+    void ResolveInspection()
+    {
+        if (!HasInspection) return;
+        game.ResolveInspection();
+        if (game.Snapshot.Failure == null) return;
+        motion.ClearBall();
+        session.RecordRunStrike(forfeitRoulette: true);
+    }
+
+    void EnsureStyles()
+    {
+        if (title != null) return;
+        body = new GUIStyle(GUI.skin.label) { font = UiFont, wordWrap = true, fontSize = 15, richText = false };
+        body.normal.textColor = new Color32(221, 225, 221, 255);
+        title = new GUIStyle(body) { fontSize = 23, fontStyle = FontStyle.Bold };
+        accent = new GUIStyle(body) { fontStyle = FontStyle.Bold };
+        accent.normal.textColor = new Color32(117, 231, 209, 255);
+        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 15 };
+    }
+
+    static string OptionName(string option)
+    {
+        if (RouletteGame.TryGetNumber(option, out int number)) return F("Pocket {0}", number);
+        switch (option)
+        {
+            case RouletteGame.Red: return T("Red");
+            case RouletteGame.Black: return T("Black");
+            case RouletteGame.Gray: return T("Gray");
+            default: return T("Green zero");
+        }
+    }
 
     static string GuestReactionLabel(GuestReactionType type)
     {
