@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static CasinoLanguage;
+
+// The floor controller owns input and navigation. This view issues game actions
+// only from IMGUI button events so a click cannot also activate the map behind it.
+public sealed class CasinoConsole
+{
+    static readonly Color Ink = new Color32(11, 20, 29, 255);
+    static readonly Color Slate = new Color32(20, 33, 44, 255);
+    static readonly Color Rule = new Color32(61, 82, 92, 255);
+    static readonly Color Paper = new Color32(236, 238, 220, 255);
+    static readonly Color Mist = new Color32(161, 184, 186, 255);
+    static readonly Color Jade = new Color32(92, 228, 194, 255);
+    static readonly Color Gold = new Color32(250, 195, 109, 255);
+    static readonly Color Rose = new Color32(245, 145, 145, 255);
+    const float Header = 58f;
+    const float Footer = 48f;
+    static readonly string[] ModeLabels = { "HOUSE EDGE", "GUEST WIN", "SIGNATURE" };
+    static readonly Color[] ModeColors = { Gold, Jade, Rose };
+    static readonly Vector2Int[] DiePips =
+    {
+        new Vector2Int(0, 0), new Vector2Int(2, 2), new Vector2Int(0, 2),
+        new Vector2Int(2, 0), new Vector2Int(0, 1), new Vector2Int(2, 1)
+    };
+    static readonly string[][] PokerRanks = { new[] { "2", "5", "7", "9", "J" }, new[] { "4", "4", "8", "J", "K" }, new[] { "10", "J", "Q", "K", "A" } };
+    static readonly string[][] BlackjackRanks = { new[] { "10", "7" }, new[] { "K", "Q" }, new[] { "A", "K" } };
+    static readonly string[][] BaccaratRanks = { new[] { "3", "2", "5", "3" }, new[] { "3", "4", "4", "2" }, new[] { "4", "5", "3", "4" } };
+    readonly Dictionary<string, int> lastModes = new Dictionary<string, int>();
+    readonly Dictionary<string, string> receipts = new Dictionary<string, string>();
+    public bool SettingsOpen {get;private set;}
+    public void ToggleSettings(){SettingsOpen=!SettingsOpen;}
+    GUIStyle lettering;
+    GUIStyle hitArea;
+
+    static float Scale { get { return Mathf.Min(Screen.width / 1280f, Screen.height / 720f); } }
+
+    public bool OwnsPointer(string panel)
+    {
+        if (SettingsOpen||!string.IsNullOrEmpty(panel)) return true;
+        float y = Screen.height - Input.mousePosition.y;
+        return y <= Header * Scale || y >= Screen.height - Footer * Scale;
+    }
+
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back)
+    {
+        float scale = Scale;
+        if (session == null || scale <= 0) return;
+        if (lettering == null)
+        {
+            lettering = new GUIStyle(GUI.skin.label) { font = UiFont, padding = new RectOffset(), richText = false };
+            hitArea = new GUIStyle(GUIStyle.none);
+        }
+        Matrix4x4 previous = GUI.matrix;
+        Color savedColor = GUI.color;
+        GUI.color = Color.white;
+        GUI.matrix = previous * Matrix4x4.Scale(new Vector3(scale, scale, 1));
+        try
+        {
+            float width = Screen.width / scale, height = Screen.height / scale;
+            bool modal = !string.IsNullOrEmpty(panel);
+            if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
+            DrawHeader(session, zone, width, !modal && zone != "lobby", back);
+            DrawFooter(session, width, height);
+            if (modal&&!SettingsOpen) DrawPanel(session, panel, table, zone, back, width, height);
+            if(SettingsOpen){Fill(new Rect(0,0,width,height),new Color(0,0,0,.85f));float x=width/2-220;Text(new Rect(x,160,440,45),"PAUSED",26,Paper,true);if(Button(new Rect(x,230,440,45),"Resume",Gold))ToggleSettings();if(Button(new Rect(x,290,440,45),SwitchLabel,Mist))Toggle();if(Button(new Rect(x,350,440,45),"Return to lobby",Mist)){SettingsOpen=false;back();}}
+
+        }
+        finally
+        {
+            GUI.color = savedColor;
+            GUI.matrix = previous;
+        }
+    }
+
+    void DrawHeader(CasinoSession session, string zone, float width, bool roomBack, Action back)
+    {
+        Fill(new Rect(0, 0, width, Header), Ink);
+        Fill(new Rect(0, Header - 1, width, 1), Rule);
+        // Three offset bars form the same stepped silhouette as the lobby marquee.
+        for (int i = 0; i < 3; i++)
+        {
+            Fill(new Rect(23 + i * 6, 32 - i * 7, 8, 7), Jade);
+            Fill(new Rect(48 - i * 6, 32 - i * 7, 8, 7), Jade);
+        }
+        Text(new Rect(70, 7, 145, 23), "ARASAKA", 20, Paper, true);
+        Text(new Rect(71, 32, 150, 16), "REMOTE ACCESS", 11, Jade, true);
+        Fill(new Rect(222, 13, 1, 32), Rule);
+        Text(new Rect(244, 9, 225, 40), ZoneName(zone), 19, Paper);
+        if (roomBack && Button(new Rect(478, 10, 148, 36), "Return to lobby", Jade)) back();
+        if(CasinoGear.Button(new Rect(width-52,7,42,42)))ToggleSettings();
+        Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
+        Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
+        Text(new Rect(width - 245, 11, 167, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
+    }
+
+    void DrawFooter(CasinoSession session, float width, float height)
+    {
+        float y = height - Footer;
+        Fill(new Rect(0, y, width, Footer), Ink);
+        Fill(new Rect(0, y, width, 1), Rule);
+        float half = width * 0.5f;
+        Text(new Rect(24, y + 5, 82, 37), "MIRROR", 12, Jade, true);
+        string wish = session.WishActive ? T(session.VisitorName) + "  /  " + T(session.WishTableName) + "  /  " + T(session.WishAction) : "No wish in progress";
+        Text(new Rect(110, y + 5, half - 124, 37), wish, 15, Paper);
+        Fill(new Rect(half, y + 10, 1, 28), Rule);
+        Text(new Rect(half + 20, y + 5, 95, 37), "CONTRACT", 12, Gold, true);
+        string contract = session.MissionActive ? T(session.MissionTitle) + "   " + session.MissionProgress + "/" + session.MissionGoal + "   " + Clock(session.MissionSeconds) : "No active contract";
+        Text(new Rect(half + 117, y + 5, half - 140, 37), contract, 15, Paper);
+        if (!string.IsNullOrEmpty(session.SaveWarning))
+            Text(new Rect(18, y - 34, width - 36, 30), session.SaveWarning, 15, Rose, true);
+    }
+
+    void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height)
+    {
+        const float w = 1000, h = 518;
+        GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
+        try
+        {
+            Color accent = panel == "manager" ? Gold : Jade;
+            Fill(new Rect(0, 0, w, h), Ink);
+            Border(new Rect(0, 0, w, h), Rule);
+            Fill(new Rect(0, 0, w, 3), accent);
+            string title = panel == "mirror" ? "Wishing mirror" : panel == "manager" ? "Manager's computer" : table ? table.displayName : "Table";
+            Text(new Rect(28, 13, 560, 21), T(ZoneName(zone)).ToUpperInvariant(), 12, accent, true);
+            Text(new Rect(26, 35, 650, 45), title, 32, Paper, true);
+            if (Button(new Rect(w - 160, 25, 130, 38), "Disconnect", Mist)) { back(); return; }
+            Fill(new Rect(1, 91, w - 2, 1), Rule);
+            Fill(new Rect(335, 92, 1, h - 92), Rule);
+            if (panel == "mirror") DrawMirror(session);
+            else if (panel == "manager") DrawManager(session);
+            else if (table) DrawTable(session, table.anchorId);
+        }
+        finally { GUI.EndGroup(); }
+    }
+
+    void DrawMirror(CasinoSession session)
+    {
+        Color tint = Jade;
+        DrawMirrorArt(new Rect(27, 117, 280, 144));
+        Text(new Rect(28, 275, 283, 24), "VISITOR", 12, Mist, true);
+        Text(new Rect(27, 301, 289, 42), session.VisitorName, 26, Paper, true);
+        Text(new Rect(28, 354, 280, 33), session.TraitName, 19, tint, true);
+        Text(new Rect(28, 394, 280, 95), session.TraitDescription, 17, Mist, false, TextAnchor.UpperLeft, true);
+
+        Text(new Rect(366, 111, 603, 24), session.WishActive ? "ACCEPTED WISH" : "WISH AT THE MIRROR", 12, tint, true);
+        Text(new Rect(365, 141, 600, 59), session.WishTitle, 25, Paper, true, TextAnchor.MiddleLeft, true);
+        Text(new Rect(366, 204, 594, 50), T(session.WishTableName) + "   /   " + T(session.WishAction), 19, Mist, false, TextAnchor.MiddleLeft, true);
+        Fill(new Rect(366, 267, 601, 1), Rule);
+        Metric(366, 280, 231, session.WishActive ? "OFFERING RECEIVED" : "COIN OFFERING", F("{0} cr", session.Offering), Gold);
+        Metric(643, 280, 314, "BELIEF", session.VisitorBelieves ? "Believer" : "Testing the mirror", tint);
+        string trust = F("{0} wishes granted   /   Belief at {1}", session.VisitorSuccesses, session.TrustNeeded);
+        Text(new Rect(366, 361, 600, 38), trust, 16, Mist);
+        if (!session.WishActive)
+        {
+            if (Button(new Rect(366, 433, 285, 52), "Accept offering", tint, true)) session.AcceptWish();
+            if (Button(new Rect(667, 433, 300, 52), "Call next visitor", Mist)) session.NextVisitor();
+        }
+        else
+        {
+            Fill(new Rect(366, 428, 600, 60), Slate);
+            Fill(new Rect(366, 428, 3, 60), tint);
+            Text(new Rect(382, 432, 567, 52), F("Return to the floor and deliver the requested result at {0}.", T(session.WishTableName)), 17, Paper, false, TextAnchor.MiddleLeft, true);
+        }
+    }
+
+    void DrawManager(CasinoSession session)
+    {
+        DrawComputerArt(new Rect(27, 117, 280, 144));
+        Text(new Rect(28, 274, 280, 24), "ISSUED BY", 12, Mist, true);
+        Text(new Rect(27, 300, 287, 37), "Ichiro Arasaka", 25, Paper, true);
+        Text(new Rect(28, 352, 278, 27), F("Access level {0}", session.Level), 18, Gold, true);
+        Text(new Rect(28, 384, 277, 42), F("Round lockout   {0} s", session.RoundDelay.ToString("0.0")), 16, Mist);
+        if (!string.IsNullOrEmpty(session.MissionReport))
+            Text(new Rect(28, 429, 285, 76), MissionReport(session.MissionReport), 15, Paper, false, TextAnchor.UpperLeft, true);
+
+        Text(new Rect(366, 110, 606, 22), session.MissionActive ? "CONTRACT IN PROGRESS" : "AVAILABLE CONTRACT", 12, Gold, true);
+        Text(new Rect(365, 141, 603, 41), session.MissionTitle, 26, Paper, true);
+        Text(new Rect(366, 191, 594, 67), session.MissionDescription, 18, Mist, false, TextAnchor.UpperLeft, true);
+        Metric(366, 269, 184, session.MissionActive ? "TIME LEFT" : "TIME LIMIT", Clock(session.MissionSeconds), session.MissionActive && session.MissionSeconds <= 15 ? Rose : Gold);
+        Metric(555, 269, 220, "REWARD", F("+{0} cr   +{1} XP", session.MissionReward, session.MissionXP), Jade);
+        Metric(791, 269, 177, "ON FAILURE", F("−{0} cr", session.MissionPenalty), Rose);
+        if (session.MissionActive)
+        {
+            Text(new Rect(366, 369, 272, 32), "Progress", 17, Paper, true);
+            Text(new Rect(654, 369, 313, 32), session.MissionProgress + " / " + session.MissionGoal, 18, Gold, true, TextAnchor.MiddleRight);
+            Fill(new Rect(366, 421, 601, 10), Rule);
+            Fill(new Rect(366, 421, 601 * Mathf.Clamp01((float)session.MissionProgress / Mathf.Max(1, session.MissionGoal)), 10), Gold);
+        }
+        else if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission();
+    }
+
+    void DrawTable(CasinoSession session, string id)
+    {
+        int value;
+        int lastMode = lastModes.TryGetValue(id, out value) ? value : -1;
+        DrawTableArt(new Rect(27, 117, 280, 144), id, lastMode);
+        Text(new Rect(28, 277, 278, 24), "LAST ROUND", 12, Mist, true);
+        string receipt;
+        if (receipts.TryGetValue(id, out receipt))
+        {
+            Text(new Rect(28, 307, 276, 62), session.OutcomeName(id, lastMode), 22, Paper, true, TextAnchor.UpperLeft, true);
+            Text(new Rect(28, 381, 276, 112), Receipt(receipt), 16, Mist, false, TextAnchor.UpperLeft, true);
+        }
+        else Text(new Rect(28, 303, 275, 76), "Awaiting first round.", 20, Paper, false, TextAnchor.UpperLeft, true);
+
+        Text(new Rect(366, 110, 601, 25), "SELECT ROUND OUTCOME", 12, Jade, true);
+        string matchingWish = session.WishActive && session.WishTable == id
+            ? F("{0} requests {1}", T(session.VisitorName), T(session.WishAction)) : "Choose who benefits from the next round.";
+        Text(new Rect(366, 141, 596, 48), matchingWish, 18, Paper, false, TextAnchor.MiddleLeft, true);
+
+
+        for (int mode = 0; mode < 3; mode++)
+        {
+            Rect row = new Rect(366, 200 + mode * 80, 600, 66);
+            bool ready = session.Cooldown <= 0;
+            bool hover = ready && row.Contains(Event.current.mousePosition);
+            Fill(row, hover ? Rule : Slate);
+            Fill(new Rect(row.x, row.y, 4, row.height), ready ? ModeColors[mode] : Rule);
+            Text(new Rect(row.x + 17, row.y + 6, 350, 20), ModeLabels[mode], 12, ready ? ModeColors[mode] : Mist, true);
+            Text(new Rect(row.x + 17, row.y + 27, 391, 33), session.OutcomeName(id, mode), 20, Paper, true);
+            Text(new Rect(row.xMax - 170, row.y + 14, 151, 38), F("House  {0}", Signed(session.HouseDelta(id, mode))), 16, Mist, false, TextAnchor.MiddleRight);
+            if (ready && GUI.Button(row, GUIContent.none, hitArea) && session.PlayTable(id, mode))
+            {
+                lastModes[id] = mode;
+                receipts[id] = session.LastResult;
+            }
+        }
+        if (session.Cooldown > 0)
+        {
+            float recovered = 1f - Mathf.Clamp01(session.Cooldown / Mathf.Max(0.01f, session.RoundDelay));
+            Fill(new Rect(366, 457, 600, 4), Rule);
+            Fill(new Rect(366, 457, 600 * recovered, 4), Jade);
+            Text(new Rect(366, 466, 600, 23), F("Reconnecting in {0} s", session.Cooldown.ToString("0.0")), 14, Mist);
+        }
+    }
+
+    void Metric(float x, float y, float w, string label, string value, Color tint)
+    {
+        Text(new Rect(x, y, w, 24), label, 12, Mist, true);
+        Text(new Rect(x, y + 26, w, 43), value, 21, tint, true);
+    }
+
+    void DrawMirrorArt(Rect r)
+    {
+        Fill(r, Slate);
+        float x = r.center.x - 42, y = r.y + 13;
+        Fill(new Rect(x, y, 84, 102), Rule);
+        Fill(new Rect(x + 4, y + 4, 76, 94), Jade);
+        Fill(new Rect(x + 7, y + 7, 70, 88), new Color32(29, 70, 75, 255));
+        for (int i = 0; i < 5; i++) Fill(new Rect(x + 14 + 6 * i, y + 52 - 6 * i, 12, 4), new Color32(92, 158, 157, 255));
+        Fill(new Rect(x - 12, y + 105, 108, 5), Mist);
+        Fill(new Rect(x - 4, y + 111, 90, 5), Rule);
+        for (int i = 0; i < 3; i++) Fill(new Rect(x + 58 + i * 7, y + 101 - i * 2, 10, 3), Gold);
+    }
+
+    void DrawComputerArt(Rect r)
+    {
+        Fill(r, Slate);
+        float x = r.center.x - 57, y = r.y + 20;
+        Fill(new Rect(x, y, 114, 77), Rule);
+        Fill(new Rect(x + 6, y + 6, 102, 61), Ink);
+        for (int i = 0; i < 5; i++)
+            Fill(new Rect(x + 16, y + 15 + i * 9, 60 - (i * 19 % 48), 3), i == 0 ? Gold : Mist);
+        Fill(new Rect(x + 48, y + 77, 18, 12), Mist);
+        Fill(new Rect(x + 25, y + 89, 64, 3), Mist);
+        Fill(new Rect(x - 15, y + 101, 144, 5), Rule);
+    }
+
+    void DrawTableArt(Rect r, string id, int mode)
+    {
+        Color felt;
+        switch (id)
+        {
+            case "table.baccarat": felt = new Color32(70, 37, 52, 255); break;
+            case "table.blackjack": felt = new Color32(27, 66, 69, 255); break;
+            case "table.sicbo": felt = new Color32(38, 53, 76, 255); break;
+            case "table.vip": felt = new Color32(61, 42, 71, 255); break;
+            case "table.roulette": felt = new Color32(50, 44, 54, 255); break;
+            default: felt = new Color32(32, 67, 51, 255); break;
+        }
+        Fill(r, felt);
+        Border(new Rect(r.x + 5, r.y + 5, r.width - 10, r.height - 10), Color.Lerp(felt, Gold, 0.42f));
+        if (id == "table.sicbo")
+        {
+            for (int i = 0; i < 3; i++) Dice(new Rect(r.x + 38 + i * 72, r.y + 49 + (i == 1 ? -8 : 0), 57, 57), mode == 2 ? 6 : 2 + i);
+            return;
+        }
+        if (id == "table.roulette")
+        {
+            Vector2 c = r.center;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * Mathf.PI / 8;
+                Fill(new Rect(c.x + Mathf.Cos(a) * 45 - 9, c.y + Mathf.Sin(a) * 45 - 9, 18, 18), i == 0 ? Jade : i % 2 == 0 ? Rose : Rule);
+            }
+            if (mode == 2)
+                Text(new Rect(c.x - 26, c.y - 23, 52, 46), "17", 28, Paper, true, TextAnchor.MiddleCenter);
+            else
+            {
+                Fill(new Rect(c.x - 3, c.y - 23, 6, 46), Gold);
+                Fill(new Rect(c.x - 23, c.y - 3, 46, 6), Gold);
+            }
+            return;
+        }
+        var ranks = id == "table.blackjack" ? BlackjackRanks : id == "table.baccarat" ? BaccaratRanks : PokerRanks;
+        int count = ranks[0].Length;
+        float step = count == 5 ? 45 : 50;
+        bool baccarat = id == "table.baccarat";
+        float x = r.center.x - (step * (count - 1) + 43 + (baccarat ? 15 : 0)) / 2;
+        for (int i = 0; i < count; i++)
+        {
+            Rect card = new Rect(x + i * step + (baccarat && i >= 2 ? 15 : 0), r.y + 40 + (i % 2) * 4, 43, 63);
+            Fill(card, Paper);
+            if (mode < 0)
+            {
+                Fill(new Rect(card.x + 3, card.y + 3, 37, 57), Rule);
+                Border(new Rect(card.x + 7, card.y + 7, 29, 49), id == "table.vip" ? Gold : Jade);
+                Fill(new Rect(card.x + 18, card.y + 26, 7, 11), Mist);
+            }
+            else
+            {
+                bool royal = ranks == PokerRanks && mode == 2;
+                bool diamond = royal ? id == "table.vip" : i % 2 == 0;
+                Color suit = diamond ? (Color)new Color32(156, 49, 72, 255) : Ink;
+                Text(new Rect(card.x + 5, card.y + 2, 33, 25), ranks[mode][i], 17, suit, true);
+                Text(new Rect(card.x + 3, card.y + 22, 37, 36), diamond ? "♦" : "♠", 22, suit, true, TextAnchor.MiddleCenter);
+            }
+        }
+        if (baccarat)
+        {
+            Text(new Rect(x, r.y + 110, 94, 19), "PLAYER", 11, Paper, true, TextAnchor.MiddleCenter);
+            Text(new Rect(x + 115, r.y + 110, 94, 19), "BANKER", 11, Paper, true, TextAnchor.MiddleCenter);
+        }
+    }
+
+    void Dice(Rect r, int number)
+    {
+        Fill(r, Paper);
+
+        for (int i = 0; i < (number % 2 == 0 ? number : number - 1); i++)
+            Fill(new Rect(r.x + 9 + 15 * DiePips[i].x, r.y + 9 + 15 * DiePips[i].y, 8, 8), Ink);
+        if (number % 2 == 1) Fill(new Rect(r.center.x - 4, r.center.y - 4, 8, 8), Ink);
+    }
+
+    bool Button(Rect rect, string label, Color accent, bool primary = false)
+    {
+        bool hover = rect.Contains(Event.current.mousePosition);
+        Fill(rect, primary ? (hover ? Paper : accent) : (hover ? Rule : Slate));
+        if (!primary) Border(rect, hover ? accent : Rule);
+        Text(rect, label, primary ? 18 : 16, primary ? Ink : Paper, true, TextAnchor.MiddleCenter);
+        return GUI.Button(rect, GUIContent.none, hitArea);
+    }
+
+    void Text(Rect rect, string value, int size, Color color, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft, bool wrap = false)
+    {
+        lettering.fontSize = size;
+        lettering.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+        lettering.normal.textColor = color;
+        lettering.alignment = align;
+        lettering.wordWrap = wrap;
+        lettering.clipping = TextClipping.Clip;
+        GUI.Label(rect, T(value), lettering);
+    }
+
+    static void Border(Rect r, Color color)
+    {
+        Fill(new Rect(r.x, r.y, r.width, 1), color);
+        Fill(new Rect(r.x, r.yMax - 1, r.width, 1), color);
+        Fill(new Rect(r.x, r.y, 1, r.height), color);
+        Fill(new Rect(r.xMax - 1, r.y, 1, r.height), color);
+    }
+
+    static void Fill(Rect r, Color color)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Color previous = GUI.color;
+        GUI.color = color;
+        GUI.DrawTexture(r, Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    static string Clock(float seconds)
+    {
+        int value = Mathf.Max(0, Mathf.CeilToInt(seconds));
+        return (value / 60).ToString("00") + ":" + (value % 60).ToString("00");
+    }
+
+    static string Signed(int value) { return value.ToString("+0;-0;0"); }
+
+    static string ZoneName(string zone)
+    {
+        switch (zone)
+        {
+            case "restroom": return "Restroom";
+            case "office": return "Executive office";
+            default: return "Casino floor";
+        }
+    }
+}

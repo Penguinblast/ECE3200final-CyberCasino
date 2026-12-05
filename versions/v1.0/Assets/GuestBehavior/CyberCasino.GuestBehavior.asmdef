@@ -1,0 +1,6 @@
+{
+    "name": "CyberCasino.GuestBehavior",
+    "rootNamespace": "CyberCasino.GuestBehavior",
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

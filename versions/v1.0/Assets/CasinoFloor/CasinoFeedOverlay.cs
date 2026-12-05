@@ -1,0 +1,113 @@
+using UnityEngine;
+using static CasinoLanguage;
+
+// Draw in screen pixels so that brackets stay crisp at both camera magnifications.
+internal sealed class CasinoFeedOverlay
+{
+    static readonly Color Mint = new Color32(124, 246, 211, 255);
+    static readonly Color Amber = new Color32(255, 196, 113, 255);
+    GUIStyle label;
+
+    static float Scale => Mathf.Max(0.5f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f));
+    static Color Accent(CasinoAnchor node) =>
+        node && (node.anchorId == "room.office" || node.anchorId == "device.computer") ? Amber : Mint;
+
+    internal static void Fill(Rect area, Color color)
+    {
+        if (area.width <= 0 || area.height <= 0) return;
+        var original = GUI.color;
+        GUI.color = color;
+        GUI.DrawTexture(area, Texture2D.whiteTexture);
+        GUI.color = original;
+    }
+
+    static Rect ScreenRect(Camera camera, Rect world)
+    {
+        Vector3 min = camera.WorldToScreenPoint(world.min);
+        Vector3 max = camera.WorldToScreenPoint(world.max);
+        return Rect.MinMaxRect(min.x, Screen.height - max.y, max.x, Screen.height - min.y);
+    }
+
+    internal void DrawRoomShade(Camera camera, CasinoAnchor room, float light)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Rect area = ScreenRect(camera, room.HitRect);
+        Fill(area, new Color(0.015f, 0.028f, 0.045f, Mathf.Lerp(0.72f, 0.02f, light)));
+    }
+
+    internal void DrawOutside(Camera camera, Rect room, float opacity)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        Rect r = ScreenRect(camera, room);
+        var shade = new Color(0.012f, 0.023f, 0.033f, opacity * 0.90f);
+        Fill(new Rect(0, 0, Screen.width, r.yMin), shade);
+        Fill(new Rect(0, r.yMax, Screen.width, Screen.height - r.yMax), shade);
+        Fill(new Rect(0, r.yMin, r.xMin, r.height), shade);
+        Fill(new Rect(r.xMax, r.yMin, Screen.width - r.xMax, r.height), shade);
+    }
+
+    void Brackets(Rect r, Color color)
+    {
+        float thickness = Mathf.Max(2f, Mathf.Round(2 * Scale));
+        float arm = Mathf.Min(15f * Scale, Mathf.Min(r.width, r.height) * 0.32f);
+        for (int i = 0; i < 4; i++)
+        {
+            bool right = (i & 1) != 0, bottom = (i & 2) != 0;
+            float x = right ? r.xMax : r.xMin, y = bottom ? r.yMax : r.yMin;
+            Fill(new Rect(right ? x - arm : x, bottom ? y - thickness : y, arm, thickness), color);
+            Fill(new Rect(right ? x - thickness : x, bottom ? y - arm : y, thickness, arm), color);
+        }
+    }
+
+    internal void DrawBeacon(Camera camera, CasinoAnchor device)
+    {
+        Rect r = ScreenRect(camera, device.HitRect);
+        Color color = Accent(device);
+        color.a = 0.38f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f);
+        Brackets(r, color);
+    }
+
+    internal void DrawSelection(Camera camera, CasinoAnchor node)
+    {
+        Rect r = ScreenRect(camera, node.HitRect);
+        Color color = Accent(node);
+        Fill(r, new Color(color.r, color.g, color.b, 0.075f));
+        Brackets(r, color);
+        Caption(r, T(node.displayName).ToUpperInvariant(), color);
+    }
+
+    void Caption(Rect target, string title, Color color)
+    {
+        float s = Scale;
+        if (label == null) label = new GUIStyle(GUI.skin.label) { font = UiFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+        label.fontSize = Mathf.Max(9, Mathf.RoundToInt(13 * s));
+        label.normal.textColor = color;
+        float w = label.CalcSize(new GUIContent(title)).x + 20f * s, h = 24f * s;
+        float y = target.yMin - h - 5f * s;
+        if (y < 60f * s) y = target.yMax + 5 * s;
+        var box = new Rect(Mathf.Clamp(target.center.x - w / 2f, 0f, Screen.width - w), y, w, h);
+        Fill(box, new Color32(9, 22, 30, 247));
+        Fill(new Rect(box.x, box.y, 2f * s, h), color);
+        GUI.Label(box, title, label);
+    }
+
+    internal void DrawConnection(Camera camera, CasinoAnchor node, float t)
+    {
+        t = Mathf.Clamp01(t);
+        var color = Accent(node);
+        Rect viewport = camera.pixelRect;
+        viewport.y = Screen.height - viewport.yMax;
+        float wave = Mathf.Sin(Mathf.PI * t);
+        Fill(viewport, new Color(0.015f, 0.055f, 0.066f, wave * 0.50f));
+        float y = viewport.yMin + t * viewport.height;
+        Fill(new Rect(viewport.x, y, viewport.width, Mathf.Max(2f, Scale * 3f)),
+             new Color(color.r, color.g, color.b, wave * 0.65f));
+        Rect target = node ? ScreenRect(camera, node.HitRect) :
+            new Rect(viewport.center.x - 72 * Scale, viewport.center.y - 32 * Scale, 144 * Scale, 64 * Scale);
+        Brackets(target, color);
+        float barY = target.center.y;
+        Fill(new Rect(target.xMin, barY, target.width, 4f * Scale), new Color32(8, 26, 32, 224));
+        Fill(new Rect(target.xMin, barY, target.width * t, 4f * Scale), color);
+        Caption(target, node ? F("CONNECTING  {0}%", Mathf.FloorToInt(t * 100)) : T("FLOOR FEED"), color);
+    }
+}
