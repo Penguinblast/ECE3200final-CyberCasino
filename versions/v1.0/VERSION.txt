@@ -1,6 +1,0 @@
-Version: 1.0
-Snapshot date: 2026-12-06
-Unity: 2022.3.49f1
-Source commit: 72fb1b9d06ecf05059ba7d65b7ca9a6bd197d782
-Includes current working-tree changes.
-Open this folder as the Unity project; Library and other generated caches are excluded.

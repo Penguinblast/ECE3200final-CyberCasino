@@ -1,0 +1,8 @@
+Unity editor version: 2022.3.49f1c1
+Unity revision: 565813905683
+Folder: Unity-2022.3.49f1c1
+Snapshot date: 2026-12-06
+Source commit: 72fb1b9d06ecf05059ba7d65b7ca9a6bd197d782
+Includes the working-tree changes from the uploaded snapshot.
+This folder is named for the Unity editor version, not the game/application version.
+Open this folder as a Unity project; generated caches are excluded.
