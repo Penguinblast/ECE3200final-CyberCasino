@@ -168,6 +168,7 @@ internal sealed partial class DiceTerminal
         else
             DrawTable();
         if (replacing && !menu && !shop) DrawReplacement();
+        DrawActionGuide();
         if(game.ReceptionEnded && Time.unscaledTime>=payoutUntil && !ledger.Run.HasOffer && !menu && !shop)DrawReceptionEnd();
         if (menu)
             DrawMenu();
