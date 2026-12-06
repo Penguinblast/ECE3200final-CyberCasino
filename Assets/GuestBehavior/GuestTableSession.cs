@@ -105,6 +105,13 @@ namespace CyberCasino.GuestBehavior
             return null;
         }
 
+        public bool Encourage(string guestId,int amount=12){
+            if(failure!=null||pendingInspection!=null||amount<=0)return false;
+            int i=FindGuestIndex(guestId,nameof(guestId));var guest=guests[i];if(guest.HasLeft)return false;
+            guests[i]=new GuestState(guest.Profile,guest.Chips,Math.Min(100,guest.BettingWillingness+amount),guest.Alertness,guest.ConsecutiveLosses,guest.Wins,guest.HasLeft,guest.ConsecutiveWins);
+            return true;
+        }
+
         public IReadOnlyList<GuestReaction> SettleRound(string roundId, IReadOnlyList<RoundSettlement> settlements)
         {
             RequireId(roundId, nameof(roundId));

@@ -28,7 +28,7 @@ public sealed class RouletteGame
     GuestTableSession session;
     readonly List<BetDecision> confirmedBets = new List<BetDecision>();
     readonly List<PublicBet> publicBets = new List<PublicBet>();
-    int nextSeat, actionNumber;
+    int nextSeat, actionNumber,encouragements;
     bool inspectingTamper;
 
     public GuestTableSnapshot Snapshot { get; private set; }
@@ -73,6 +73,8 @@ public sealed class RouletteGame
         AdvanceToActiveSeat();
     }
 
+    public bool EncourageGuest(int seat){if(!AcceptingBets||seat<nextSeat||seat>=Snapshot.Guests.Count||encouragements>=2)return false;bool accepted=session.Encourage(Snapshot.Guests[seat].Id);if(accepted){encouragements++;Snapshot=session.GetSnapshot();}return accepted;}
+
     public bool BeginSpin()
     {
         if (!CanSpin) return false;
@@ -113,7 +115,7 @@ public sealed class RouletteGame
         LastNumber = null;
         LastSettlements = Array.Empty<RoundSettlement>();
         Reactions = Array.Empty<GuestReaction>();
-        nextSeat = 0;
+        nextSeat = 0;encouragements=0;
         AdvanceToActiveSeat();
         if (NeedsGuests) SeatGuests();
         return true;
@@ -211,7 +213,7 @@ public sealed class RouletteGame
     {
         session = new GuestTableSession(AnchorId, catalog, SeatCount, Options, random.Next());
         Snapshot = session.GetSnapshot();
-        nextSeat = 0;
+        nextSeat = 0;encouragements=0;
         AdvanceToActiveSeat();
     }
 

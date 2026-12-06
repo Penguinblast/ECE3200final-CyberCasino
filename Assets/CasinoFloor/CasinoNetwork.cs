@@ -57,6 +57,7 @@ public sealed class CasinoNetwork : MonoBehaviour
                 new[] { GuestSprite("npc.guest1"), GuestSprite("npc.guest2"), GuestSprite("npc.guard1") });
             if(pokerViewPrefab)dice.SetSounds(pokerViewPrefab.WagerSound,pokerViewPrefab.PayoutSound);
         }
+        roulette.SetSceneAssets(pokerViewPrefab?pokerViewPrefab.FeltSprite:null,new[]{GuestSprite("npc.guest1"),GuestSprite("npc.guest2")},pokerViewPrefab?pokerViewPrefab.WagerSound:null,pokerViewPrefab?pokerViewPrefab.PayoutSound:null);
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);
         SetLens(Lobby, 1f);
@@ -67,7 +68,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Update()
     {
         if(poker!=null&&poker.IsPaused){if(Input.GetKeyDown(KeyCode.Escape))poker.ToggleSettings();return;}
-        if (focused && (dice == null || !dice.IsPaused))
+        if (focused && (dice == null || !dice.IsPaused) && !roulette.IsPaused)
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
@@ -99,6 +100,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (Panel == DiceTerminal.PanelId) dice.ToggleMenu();
+            else if(Panel=="roulette")roulette.ToggleMenu();
             else Back();
             return;
         }

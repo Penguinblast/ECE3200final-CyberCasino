@@ -217,17 +217,18 @@ internal sealed class RouletteWheelDisplay
         return texture;
     }
 
+    static void Free(Object value){if(Application.isPlaying)Object.Destroy(value);else Object.DestroyImmediate(value);}
     internal void Dispose()
     {
-        if (wheel) Object.Destroy(wheel);
-        if (housing) Object.Destroy(housing);
-        if (sphere) Object.Destroy(sphere);
-        if (disk) Object.Destroy(disk);
-        if (rotorMaterial) Object.Destroy(rotorMaterial);
+        if (wheel) Free(wheel);
+        if (housing) Free(housing);
+        if (sphere) Free(sphere);
+        if (disk) Free(disk);
+        if (rotorMaterial) Free(rotorMaterial);
         if (rotorFrame)
         {
             rotorFrame.Release();
-            Object.Destroy(rotorFrame);
+            Free(rotorFrame);
         }
     }
 }
