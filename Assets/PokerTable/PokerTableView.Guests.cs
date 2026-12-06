@@ -2,11 +2,11 @@ using UnityEngine;
 namespace CyberCasino.Poker {
 public sealed partial class PokerTableView {
     private static void AnimateSeat(SeatDisplay seat) {
-        seat.Portrait.rectTransform.anchoredPosition=new Vector2(68,seat.Winner&&seat.Celebrating?Mathf.Sin(Time.unscaledTime*8f)*4:seat.Loser?-5:0);
-        seat.Emotion.text=seat.Winner&&seat.Celebrating?CasinoLanguage.T("Ha ha!"):seat.Loser?"...":"";
-        seat.Portrait.color=seat.Folded?new Color(.4f,.4f,.4f,1):seat.Loser?new Color(.65f,.65f,.72f,1):Color.white;
+        seat.Portrait.rectTransform.anchoredPosition=new Vector2(68,CasinoGuestFeedback.PortraitY(seat.Winner,seat.Loser,seat.Celebrating));
+        seat.Emotion.text=CasinoGuestFeedback.Emotion(seat.Winner,seat.Loser,seat.Celebrating);
+        seat.Portrait.color=CasinoGuestFeedback.Tint(seat.Folded,seat.Loser);
         foreach(var card in seat.HoleCards)card.Face.color=seat.Folded?new Color(.4f,.45f,.43f,1):Paper;
-        float blend=1f-Mathf.Exp(-9f*Time.unscaledDeltaTime);
+        float blend=CasinoGuestFeedback.Blend(Time.unscaledDeltaTime);
         seat.DisplayedStack=Mathf.Lerp(seat.DisplayedStack,seat.TargetStack,blend);
         if(Mathf.Abs(seat.DisplayedStack-seat.TargetStack)<.5f)seat.DisplayedStack=seat.TargetStack;
         seat.DisplayedAlert=Mathf.Lerp(seat.DisplayedAlert,seat.TargetAlert,blend);

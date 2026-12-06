@@ -40,6 +40,8 @@ namespace CyberCasino.Poker
         private PokerTableReaction latestReaction;
         private string latestReactionSeat;
 
+        internal AudioClip WagerSound => dealSound;
+        internal AudioClip PayoutSound => buttonClickSound;
         internal float ButtonClickDuration => buttonClickSound ? buttonClickSound.length : 0;
 
         public void Render(PokerTableState state)

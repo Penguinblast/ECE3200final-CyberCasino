@@ -55,6 +55,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             diceTable.displayName = "Three-Dice Table";
             dice = new DiceTerminal(Session, Back, pokerViewPrefab ? pokerViewPrefab.FeltSprite : null,
                 new[] { GuestSprite("npc.guest1"), GuestSprite("npc.guest2"), GuestSprite("npc.guard1") });
+            if(pokerViewPrefab)dice.SetSounds(pokerViewPrefab.WagerSound,pokerViewPrefab.PayoutSound);
         }
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);

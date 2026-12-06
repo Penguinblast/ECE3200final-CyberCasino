@@ -18,6 +18,6 @@ public sealed partial class PokerTableView {
   }
   transferProgress=state.PayoutProgress;AnimateTransfers();
  }
- void AnimateTransfers(){foreach(var item in transfers){if(!item.Root)continue;float t=Mathf.Clamp01((transferProgress-item.Delay)/Mathf.Max(.01f,1-item.Delay));item.Root.anchoredPosition=Vector2.Lerp(item.From,item.To,t)+new Vector2(0,Mathf.Sin(t*Mathf.PI)*35);item.Root.gameObject.SetActive(t<1);}}
+ void AnimateTransfers(){foreach(var item in transfers){if(!item.Root)continue;float t=Mathf.Clamp01((transferProgress-item.Delay)/Mathf.Max(.01f,1-item.Delay));item.Root.anchoredPosition=CasinoGuestFeedback.Flight(item.From,item.To,t);item.Root.gameObject.SetActive(t<1);}}
 }
 }

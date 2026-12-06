@@ -12,7 +12,8 @@ namespace DealerPrototype
         public int[] dice = {1, 1, 1}, equipment = {0, 0, 0}, cash = {200, 200, 200}, stakes = {0, 0, 0};
         public bool[] big = {false, true, false};
         public int house = 10000, round, net, allyWins, visitors = 2;
-        public bool rolled, settled = true, failed, allySignal;
+        public bool rolled, settled = true, failed, allySignal, cupCovered;
+        public int[] sleeve = {0,0,0};
         public float seconds = 20, alert;
         public int shakes, digitalChanges;
         public int[] programmed = {0,0,0};
@@ -77,7 +78,7 @@ namespace DealerPrototype
             bool wasFailed = failed;
             round++;
             roundId = Guid.NewGuid().ToString("N");
-            settled = rolled = failed = allySignal = false;
+            settled = rolled = failed = allySignal = cupCovered = false;
             betting = true;
             betDelay = 2.5f; encouragement = 0; replacementUsed = false;
             seconds = 20;
@@ -123,6 +124,7 @@ namespace DealerPrototype
         {
             if (betting || settled || rolled || seconds < 1)
                 return false;
+            cupCovered = true;
             SampleDice();
             shakes++;
             seconds -= 1;
@@ -190,6 +192,14 @@ namespace DealerPrototype
             equipment[slot] = type; programmed[slot] = 0;
             alert += (miss <= .14f ? 1 : 14) * SkillExposureMultiplier;
             SampleDice(); return true;
+        }
+
+        public bool SwapSleeve(int reserve, int target, float marker) {
+            if (betting || reserve<0 || reserve>=3 || sleeve==null || sleeve.Length!=3) return false;
+            int previous=equipment[target<0||target>2?0:target];
+            if(!ReplaceDie(target,sleeve[reserve],marker))return false;
+            if(!failed)sleeve[reserve]=previous;
+            return true;
         }
 
         public void Tick(float dt)
