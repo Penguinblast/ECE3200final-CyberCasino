@@ -10,18 +10,16 @@ internal sealed partial class DiceTerminal
     string controlFeedback="";float controlFeedbackUntil;
     bool ControllerVisible => open&&!menu&&!shop&&!replacing&&!(game.ReceptionEnded&&Time.unscaledTime>=payoutUntil)&&!(ledger.Run.HasOffer&&Time.unscaledTime>=payoutUntil);
     internal int? ControllerPoint(int index){
-        if(index<0||index>2)return null;
-        bool known=ledger.DiceTestKit||!game.cupCovered||game.rolled||game.equipment[index]>=3;
-        return known?(int?)game.dice[index]:null;
+        return game.KnownPoint(index);
     }
     internal string ControllerStatus {
         get {
             if(game.rolled||game.settled)return L("开盅已锁定 · 只能查看","Revealed — values locked");
             if(game.betting)return L("等待顾客下注 · 暂不可调点","Wait for bets — controls locked");
             int type=game.equipment[slot];
-            if(type==3)return L("↑ ↓ 调点 · 每次警觉 +","↑ ↓ adjust · suspicion +")+(DiceTableGame.MechanicalAdjustExposure*game.SkillExposureMultiplier).ToString("0.#")+L(" / 2秒"," / 2s");
+            if(type==3)return (ControllerPoint(slot).HasValue?L("↑ ↓ 调点 · 警觉 +","↑ ↓ adjust · suspicion +"):L("↑ ↓ 盲调 · 警觉 +","↑ ↓ blind adjust · suspicion +"))+(DiceTableGame.MechanicalAdjustExposure*game.SkillExposureMultiplier).ToString("0.#")+L(" / 2秒"," / 2s");
             if(type==4)return L("↑ ↓ 调点 · 每次警觉 +","↑ ↓ program · suspicion +")+(DiceTableGame.DigitalAdjustExposure*game.SkillExposureMultiplier).ToString("0.#")+L(" / 2秒"," / 2s");
-            if(type==2)return L("偏向 6 · 可看点数，不能直接调点","Favors 6 — read-only");
+            if(type==2)return ControllerPoint(slot).HasValue?L("偏向 6，不保证 · 不能调点","Favors 6, not guaranteed — read-only"):L("偏向 6，不保证 · 当前点数未知","Favors 6, not guaranteed — unknown");
             if(type==1)return L("只有 3 / 4 / 5 · 不能直接调点","Faces 3 / 4 / 5 — read-only");
             return L("普通骰 · 不能直接调点","Normal die — read-only");
         }
@@ -30,7 +28,7 @@ internal sealed partial class DiceTerminal
         if(!ControllerVisible)return;
         Fill(ControllerArea,new Color(.025f,.055f,.065f,.96f));
         Fill(new Rect(938,501,306,2),new Color(.65f,.54f,.3f));
-        Text(new Rect(950,506,285,23),ledger.DiceTestKit?L("桌下控制器 · 测试监视","Controller · Test monitor"):L("桌下控制器","Under-table controller"),15);
+        Text(new Rect(950,506,285,23),L("桌下控制器 · 已知信息","Controller · Known information"),15);
         for(int i=0;i<3;i++){
             var r=ControllerDieRect(i);
             Fill(r,i==slot?new Color(.28f,.25f,.15f):new Color(.09f,.14f,.16f));
@@ -65,11 +63,12 @@ internal sealed partial class DiceTerminal
         int before=game.dice[slot];
         bool changed=game.equipment[slot]==3?game.Nudge(slot,step):game.equipment[slot]==4&&game.SetDigital(slot,Mathf.Clamp(before+step,1,6));
         if(changed){
-            controlFeedback=L("已调至 ","Set to ")+game.dice[slot]+L(" 点 · 警觉 +"," · Suspicion +")+(game.alert-beforeAlert).ToString("0.#")+" / -"+(beforeTime-game.seconds).ToString("0.#")+L("秒","s");
+            var known=ControllerPoint(slot);
+            controlFeedback=(known.HasValue?L("已调至 ","Set to ")+known.Value+L(" 点"," face"):L("微调已执行，点数未知","Adjusted — value unknown"))+L(" · 警觉 +"," · Suspicion +")+(game.alert-beforeAlert).ToString("0.#")+" / -"+(beforeTime-game.seconds).ToString("0.#")+L("秒","s");
             Save();
         }else if(game.betting)controlFeedback=L("顾客押完后才能调整","Controls unlock after all bets");
         else if(game.equipment[slot]<3)controlFeedback=ControllerStatus;
-        else if(before+step<1||before+step>6)controlFeedback=L("已到点数边界，本次不扣时间或警觉","At face limit — no time or suspicion cost");
+        else if(ControllerPoint(slot).HasValue&&(ControllerPoint(slot).Value+step<1||ControllerPoint(slot).Value+step>6))controlFeedback=L("已到点数边界，本次不扣时间或警觉","At face limit — no time or suspicion cost");
         else controlFeedback=L("本轮剩余时间不足，无法调整","Not enough time left to adjust");
         controlFeedbackUntil=Time.unscaledTime+1.6f;
         return true;

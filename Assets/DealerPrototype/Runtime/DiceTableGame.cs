@@ -18,6 +18,7 @@ namespace DealerPrototype
         public float seconds = 20, alert;
         public int shakes, digitalChanges;
         public int[] programmed = {0,0,0};
+        public int[] mechanicalMin={1,1,1}, mechanicalMax={6,6,6};
         public int[] initialCash = {240,800,360}, wins={0,0,0}, losses={0,0,0}, willingness={85,80,80}, persuasion={0,0,0};
         public bool[] left={false,false,false};
         public int[] reserveStock={0,0,0,0,0};
@@ -94,6 +95,7 @@ namespace DealerPrototype
             nudges = 0;
             shakes = digitalChanges = 0;
             Array.Clear(programmed,0,programmed.Length);
+            mechanicalMin=new[]{1,1,1};mechanicalMax=new[]{6,6,6};
             net = 0;
             alert = Math.Max(0, (wasFailed ? 40 : alert) - 8);
             Array.Clear(stakes, 0, stakes.Length);
@@ -134,6 +136,7 @@ namespace DealerPrototype
             if (betting || settled || rolled || seconds < 1)
                 return false;
             cupCovered = true;
+            for(int i=0;i<3;i++)if(equipment[i]==3&&programmed[i]==0){mechanicalMin[i]=1;mechanicalMax[i]=6;}
             SampleDice();
             shakes++;
             seconds -= 1;
@@ -178,8 +181,15 @@ namespace DealerPrototype
         {
             if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || direction == 0 || seconds < MechanicalAdjustTime)
                 return false;
-            int next = Math.Max(1, Math.Min(6, dice[slot] + Math.Sign(direction)));
-            if(next==dice[slot])return false;
+            int sign=Math.Sign(direction);
+            int low=!cupCovered?dice[slot]:mechanicalMin[slot];
+            int high=!cupCovered?dice[slot]:mechanicalMax[slot];
+            bool unknown=low!=high;
+            int next = Math.Max(1, Math.Min(6, dice[slot] + sign));
+            if(next==dice[slot]&&!unknown)return false;
+            // A blind attempt has the same cost even at a hidden boundary; it cannot act as a sensor.
+            mechanicalMin[slot]=Math.Max(1,Math.Min(6,low+sign));
+            mechanicalMax[slot]=Math.Max(1,Math.Min(6,high+sign));
             dice[slot] = next;
             programmed[slot] = next;
             nudges++;
@@ -201,7 +211,7 @@ namespace DealerPrototype
             replacementUsed = true;
             float miss = Math.Abs(marker - .5f);
             if (miss > .32f) { alert = 40; failed = true; visitEnd="caught"; message = "INSPECTION"; for(int i=0;i<stakes.Length;i++){cash[i]+=stakes[i];house-=stakes[i];stakes[i]=0;} net=0; settled=true; betting=false; return true; }
-            equipment[slot] = type; programmed[slot] = 0;
+            equipment[slot] = type; programmed[slot] = 0; mechanicalMin[slot]=1;mechanicalMax[slot]=6;
             alert += (miss <= .14f ? 1 : 14) * SkillExposureMultiplier;
             SampleDice(); return true;
         }
@@ -262,6 +272,13 @@ namespace DealerPrototype
                     Roll();
                 Settle();
             }
+        }
+
+        public int? KnownPoint(int slot){
+            if(slot<0||slot>2)return null;
+            if(!cupCovered||rolled||equipment[slot]==4)return dice[slot];
+            if(equipment[slot]==3&&programmed[slot]>0&&mechanicalMin[slot]==mechanicalMax[slot])return mechanicalMin[slot];
+            return null;
         }
 
         public int PreviewNet

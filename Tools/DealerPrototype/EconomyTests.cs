@@ -11,6 +11,13 @@ class EconomyTests {
   var g=new DiceTableGame(5);g.GrantTestKit();for(int type=1;type<=4;type++)C(g.equipment.Count(x=>x==type)+g.sleeve.Count(x=>x==type)+g.reserveStock[type]==1,"Exactly one of each special die");C(!g.SelectReserve(1,1),"Cannot duplicate a sleeved die");C(g.SelectReserve(2,4)&&g.reserveStock[3]==1,"Inventory exchange returns old die");g.GrantTestKit();C(g.sleeve[2]==4,"Kit does not repeatedly refill");
   for(int seed=0;seed<100;seed++) {var d=new DiceTableGame(seed);int funds=d.Funds;C(d.BeginBetting(),"Start");while(d.betting)d.Tick(3);C(d.stakes[1]>d.stakes[0],"Wealthy stake greater than ally");d.Shake();d.Roll();d.Settle();C(d.Funds==funds,"Conservation");}
   var ended=new DiceTableGame(9);ended.BeginBetting();ended.ReplaceDie(0,2,.99f);C(ended.ReceptionEnded&&!ended.BeginBetting(),"Exposure ends reception");ended.NewReception();C(ended.BeginBetting(),"A new reception can start");
+  var knowledge=new DiceTableGame(14);knowledge.equipment=new[]{0,2,4};knowledge.GrantTestKit();knowledge.equipment=new[]{0,2,4};knowledge.BeginBetting();while(knowledge.betting)knowledge.Tick(3);knowledge.cupCovered=true;
+  C(!knowledge.KnownPoint(0).HasValue&&!knowledge.KnownPoint(1).HasValue&&knowledge.KnownPoint(2).HasValue,"Test kit does not grant hidden knowledge");
+  var blind=new DiceTableGame(15);blind.Equip(0,3);blind.BeginBetting();while(blind.betting)blind.Tick(3);blind.cupCovered=true;blind.dice[0]=6;float blindRisk=blind.alert;
+  C(!blind.KnownPoint(0).HasValue&&blind.Nudge(0,1)&&!blind.KnownPoint(0).HasValue&&blind.alert==blindRisk+4,"Hidden boundary cannot leak through free failure or feedback");
+  for(int i=0;i<4;i++)C(blind.Nudge(0,1),"Blind saturated attempts remain uniformly charged");C(blind.KnownPoint(0)==6,"Five upward movements logically establish six");
+  var preset=new DiceTableGame(16);preset.Equip(0,3);preset.BeginBetting();while(preset.betting)preset.Tick(3);preset.dice[0]=3;C(preset.Nudge(0,1),"Known visible adjustment");preset.Shake();C(preset.KnownPoint(0)==4,"Known mechanical preset remains known through a shake");
+  knowledge.Roll();C(knowledge.KnownPoint(0).HasValue&&knowledge.KnownPoint(1).HasValue,"Reveal makes visible dice known");
   int normalSix=0,weightedSix=0;
   for(int seed=0;seed<600;seed++){
    var normal=new DiceTableGame(seed);normal.BeginBetting();if(normal.dice[0]==6)normalSix++;
