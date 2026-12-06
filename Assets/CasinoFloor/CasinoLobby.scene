@@ -1301,6 +1301,47 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1000301}
 
+--- !u!1 &1000490
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000491}
+  - component: {fileID: 1000492}
+  - component: {fileID: 1000493}
+  m_Layer: 0
+  m_Name: Duck Race
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000491
+Transform:
+  m_GameObject: {fileID: 1000490}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 11.45833, y: -8.7, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000492
+SpriteRenderer:
+  m_GameObject: {fileID: 1000490}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 7715f6755cbd1db4199c38b891b3dfe6, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000493
+MonoBehaviour:
+  m_GameObject: {fileID: 1000490}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.duckrace
+  displayName: Duck Race
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 4, y: 1.91667}
+
 --- !u!1 &1000320
 GameObject:
   serializedVersion: 6

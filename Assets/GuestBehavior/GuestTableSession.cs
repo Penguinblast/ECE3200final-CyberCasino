@@ -9,6 +9,7 @@ namespace CyberCasino.GuestBehavior
 
         private readonly HashSet<string> settledRounds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> observedActions = new HashSet<string>(StringComparer.Ordinal);
+        private readonly int inspectionThreshold;
         private GuestState[] guests;
         private InspectionRequest pendingInspection;
         private TableFailure failure;
@@ -18,12 +19,21 @@ namespace CyberCasino.GuestBehavior
 
         public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
             IReadOnlyList<BetOption> options, int? seed = null)
+            : this(tableId, catalog, seatCount, options, seed, GuestProfile.InspectionThreshold)
+        {
+        }
+
+        public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+            IReadOnlyList<BetOption> options, int? seed, int inspectionThreshold)
         {
             RequireId(tableId, nameof(tableId));
             if (catalog == null)
                 throw new ArgumentNullException(nameof(catalog));
+            if (inspectionThreshold <= 0 || inspectionThreshold > GuestProfile.MaxAlertness)
+                throw new ArgumentOutOfRangeException(nameof(inspectionThreshold));
 
             TableId = tableId;
+            this.inspectionThreshold = inspectionThreshold;
             SessionId = Guid.NewGuid();
             guests = catalog.Draw(SessionId, seatCount, BetContext.CopyOptions(options),
                 new Random(seed ?? SessionId.GetHashCode()));
@@ -174,7 +184,7 @@ namespace CyberCasino.GuestBehavior
                     reactions.Add(new GuestReaction(GuestReactionType.Suspicious, guest, GuestProfile.SuspiciousLine));
                 }
 
-                if (pendingInspection == null && initiator == null && alertness >= GuestProfile.InspectionThreshold)
+                if (pendingInspection == null && initiator == null && alertness >= inspectionThreshold)
                     initiator = guest;
             }
 

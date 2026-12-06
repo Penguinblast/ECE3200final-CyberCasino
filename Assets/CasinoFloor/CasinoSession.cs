@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using DealerPrototype;
 using UnityEngine;
 
@@ -8,6 +9,8 @@ using UnityEngine;
 public sealed class CasinoSession
 {
     public const int ExperiencePerLevel = 3;
+    // The collector's rotation is part of the meaning of existing save data.
+    const int WishTableCount = 6;
 
     private sealed class Table
     {
@@ -30,7 +33,8 @@ public sealed class CasinoSession
         new Table("roulette", "Roulette", "Straight-up 17", 14),
         new Table("baccarat", "Baccarat", "Natural nine", 13),
         new Table("sicbo", "Three-Dice Table", "Triple six", 15),
-        new Table("vip", "VIP Poker", "Royal flush", 20)
+        new Table("vip", "VIP Poker", "Royal flush", 20),
+        new Table("duckrace", "Duck Race", "", 0)
     };
 
     private enum Disposition { Cautious, Compulsive, Generous, Superstitious, Collector, HighRoller }
@@ -236,7 +240,7 @@ public sealed class CasinoSession
     public bool WishActive => state.wishActive;
 
     private int WishTableIndex => Current.Personality == Disposition.Collector
-        ? (Current.Favourite + VisitorSuccesses % Tables.Length) % Tables.Length : Current.Favourite;
+        ? (Current.Favourite + VisitorSuccesses % WishTableCount) % WishTableCount : Current.Favourite;
 
     private bool WantsSignature
     {
@@ -374,7 +378,8 @@ public sealed class CasinoSession
     {
         int tableIndex = FindTable(tableId);
         if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
-            tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || RouletteSpinsCompleted > 0) return false;
+            tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || tableId == DuckRaceGame.AnchorId ||
+            RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
         state.cooldown = RoundDelay;
@@ -451,6 +456,15 @@ public sealed class CasinoSession
         bool signature = number == 17;
         return RecordSettledRound(roundId, RouletteGame.AnchorId, houseNet, guestWon,
             guestWon || (WantsSignature && signature), signature, rouletteSpin: true);
+    }
+
+    internal bool RecordDuckRace(string roundId, DuckRaceGame race)
+    {
+        if (race.Phase != DuckRacePhase.Settled) return false;
+        int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, race.HouseNetChips));
+        bool guestWon = race.Bets.Any(bet => bet.DuckNumber == race.WinningDuckNumber);
+        return RecordSettledRound(roundId, DuckRaceGame.AnchorId, houseNet, guestWon,
+            targetWon: false, signature: false);
     }
 
     bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false)

@@ -35,7 +35,12 @@ public sealed class CasinoConsole
 
     internal bool IsShowingTableResult => Time.unscaledTime < tableResultVisibleUntil;
 
-    static float Scale { get { return Mathf.Min(Screen.width / 1280f, Screen.height / 720f); } }
+    static float Scale => ViewportScale(Screen.width, Screen.height);
+
+    internal static float ViewportScale(int width, int height) => Mathf.Min(width / 1280f, height / 720f);
+
+    internal static Rect LiveTableArea(float width, float height) =>
+        new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f);
 
     internal static string RunStatus(CasinoRun run) =>
         F("Operation {0}/{1}  |  Strikes {2}/{3}", run.successes, CasinoRun.WithdrawalGoal, run.strikes, CasinoRun.StrikeLimit);
@@ -48,7 +53,7 @@ public sealed class CasinoConsole
     }
 
     public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPractice,
-        Action<Rect> drawRoulette)
+        Action<Rect> drawRoulette, Action<Rect> drawDuckRace)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -64,8 +69,9 @@ public sealed class CasinoConsole
             if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
             DrawHeader(session, zone, width, modal, back, openPractice);
             DrawFooter(session, width, height);
-            if (panel == "roulette")
-                drawRoulette(new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f));
+            var tableArea = LiveTableArea(width, height);
+            if (panel == "roulette") drawRoulette(tableArea);
+            else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
         }
         finally
