@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CyberCasino.GuestBehavior;
 
 namespace DealerPrototype
 {
@@ -9,7 +10,7 @@ namespace DealerPrototype
     {
         internal static readonly IReadOnlyList<int> Price = Array.AsReadOnly(new[] { 0, 6, 10, 15, 12 });
 
-        public int[] dice = {1, 1, 1}, equipment = {0, 0, 0}, cash = {200, 200, 200}, stakes = {0, 0, 0};
+        public int[] dice = {1, 1, 1}, equipment = {0, 0, 0}, cash = {240, 800, 360}, stakes = {0, 0, 0};
         public bool[] big = {false, true, false};
         public int house = 10000, round, net, allyWins, visitors = 2;
         public bool rolled, settled = true, failed, allySignal, cupCovered;
@@ -17,6 +18,14 @@ namespace DealerPrototype
         public float seconds = 20, alert;
         public int shakes, digitalChanges;
         public int[] programmed = {0,0,0};
+        public int[] initialCash = {240,800,360}, wins={0,0,0}, losses={0,0,0}, willingness={85,80,80}, persuasion={0,0,0};
+        public bool[] left={false,false,false};
+        public int[] reserveStock={0,0,0,0,0};
+        public bool testKitGranted;
+        public int visitProfit, profitGoal=200;
+        public string visitEnd="";
+        public bool ReceptionEnded { get { return !string.IsNullOrEmpty(visitEnd); } }
+        public static readonly WagerTraits[] Traits={WagerTraits.Gambler|WagerTraits.Trusting,WagerTraits.Bold|WagerTraits.Greedy,WagerTraits.Cautious|WagerTraits.Miser};
         public bool betting;
         public float betDelay;
         public int encouragement;
@@ -26,17 +35,16 @@ namespace DealerPrototype
 
         public bool PlaceBet(int guest, bool onBig)
         {
-            if (!betting || guest < 0 || guest >= visitors || cash[guest] <= 0 || stakes[guest] > 0)
+            if (!betting || guest < 0 || guest >= visitors || cash[guest] <= 0 || stakes[guest] > 0 || left[guest])
                 return false;
-            int baseStake = guest == 0 ? 10 : guest == 1 ? 20 : 15;
-            int willingness = baseStake + random.Next(0, 4) * 5 + encouragement * 5 + (allyWins > 0 ? 10 : 0);
-            stakes[guest] = Math.Min(cash[guest], willingness);
+            stakes[guest] = GuestWagerEconomy.Recommend(initialCash[guest],cash[guest],cash[guest]-initialCash[guest],losses[guest],wins[guest],willingness[guest],Traits[guest],5,persuasion[guest]);
+            if(stakes[guest]<=0)return false;
             big[guest] = onBig;
             cash[guest] -= stakes[guest];
             house += stakes[guest];
             bool done = true;
             for (int i = 0; i < visitors; i++)
-                if (cash[i] > 0 && stakes[i] == 0)
+                if (!left[i] && cash[i] > 0 && stakes[i] == 0)
                     done = false;
             if (done)
                 betting = false;
@@ -67,11 +75,11 @@ namespace DealerPrototype
 
         public bool BeginBetting()
         {
-            if (!settled || house < 240)
+            if (!settled || ReceptionEnded || house < 240)
                 return false;
             bool funded = false;
             for (int i = 0; i < visitors; i++)
-                if (cash[i] > 0)
+                if (!left[i] && cash[i] > 0)
                     funded = true;
             if (!funded)
                 return false;
@@ -80,6 +88,7 @@ namespace DealerPrototype
             roundId = Guid.NewGuid().ToString("N");
             settled = rolled = failed = allySignal = cupCovered = false;
             betting = true;
+            Array.Clear(persuasion,0,3);
             betDelay = 2.5f; encouragement = 0; replacementUsed = false;
             seconds = 20;
             nudges = 0;
@@ -179,7 +188,7 @@ namespace DealerPrototype
         public bool Encourage(int guest)
         {
             if (!betting || guest < 0 || guest >= visitors || stakes[guest] != 0 || encouragement >= 2) return false;
-            encouragement++; alert += 2 * SkillExposureMultiplier; return true;
+            persuasion[guest]++; encouragement++; alert += 2 * SkillExposureMultiplier; return true;
         }
 
         // Replacement is an attempted sleight, not a free loadout change.
@@ -188,7 +197,7 @@ namespace DealerPrototype
             if (settled || rolled || shakes > 0 || replacementUsed || slot < 0 || slot > 2 || type < 0 || type > 4 || float.IsNaN(marker) || marker < 0 || marker > 1) return false;
             replacementUsed = true;
             float miss = Math.Abs(marker - .5f);
-            if (miss > .32f) { alert = 40; failed = true; message = "INSPECTION"; for(int i=0;i<stakes.Length;i++){cash[i]+=stakes[i];house-=stakes[i];stakes[i]=0;} net=0; settled=true; betting=false; return true; }
+            if (miss > .32f) { alert = 40; failed = true; visitEnd="caught"; message = "INSPECTION"; for(int i=0;i<stakes.Length;i++){cash[i]+=stakes[i];house-=stakes[i];stakes[i]=0;} net=0; settled=true; betting=false; return true; }
             equipment[slot] = type; programmed[slot] = 0;
             alert += (miss <= .14f ? 1 : 14) * SkillExposureMultiplier;
             SampleDice(); return true;
@@ -202,6 +211,33 @@ namespace DealerPrototype
             return true;
         }
 
+        public void GrantTestKit(){
+            if(testKitGranted)return;
+            equipment=new[]{0,0,0};sleeve=new[]{1,2,3};reserveStock=new[]{0,0,0,0,1};testKitGranted=true;
+        }
+        public bool SelectReserve(int slot,int type){
+            if(slot<0||slot>2||type<0||type>4||!settled&&(!betting&&shakes>0||rolled))return false;
+            int old=sleeve[slot];if(old==type)return true;
+            if(type>0&&reserveStock[type]<=0)return false;
+            if(old>0)reserveStock[old]++;
+            if(type>0)reserveStock[type]--;
+            sleeve[slot]=type;return true;
+        }
+        public void NewReception(){
+            if(!ReceptionEnded)return;
+            cash=(int[])initialCash.Clone();wins=new int[3];losses=new int[3];left=new bool[3];willingness=new[]{85,80,80};visitProfit=0;visitEnd="";settled=true;rolled=false;alert=0;
+        }
+        void AssessGuests(){
+            visitProfit+=net;
+            for(int i=0;i<visitors;i++)if(stakes[i]>0){
+                if(GuestWon(i)){wins[i]++;losses[i]=0;willingness[i]=GuestWagerEconomy.AfterWin(willingness[i],Traits[i]);}
+                else{losses[i]++;wins[i]=0;willingness[i]=Math.Max(i==0?25:20,willingness[i]-(i==0?8:20));}
+                left[i]=GuestWagerEconomy.ShouldLeave(initialCash[i],cash[i],losses[i],wins[i],Traits[i]);
+                if(left[i])visitEnd="departure";
+            }
+            if(visitProfit>=profitGoal)visitEnd="profit";
+        }
+
         public void Tick(float dt)
         {
             if (dt < 0 || float.IsNaN(dt) || float.IsInfinity(dt))
@@ -211,7 +247,7 @@ namespace DealerPrototype
             {
                 betDelay -= dt;
                 if (betDelay <= 0) {
-                    for (int i = 0; i < visitors; i++) if (cash[i] > 0 && stakes[i] == 0) { PlaceBet(i, random.NextDouble() < .5); break; }
+                    for (int i = 0; i < visitors; i++) if (!left[i] && cash[i] > 0 && stakes[i] == 0) { PlaceBet(i, random.NextDouble() < .5); break; }
                     betDelay = 1.4f;
                 }
                 return;
@@ -271,9 +307,11 @@ namespace DealerPrototype
             }
             else
                 allyWins = 0;
+            AssessGuests();
             failed = failed || alert >= 80;
             if (failed)
             {
+                visitEnd="caught";
                 alert = 40;
                 message = "INSPECTION";
             }

@@ -102,7 +102,7 @@ internal sealed class PokerTerminal
     {
         if (session.Run.HasOffer) return;
         if (!guestTables.TryGetValue(table.anchorId, out guests) ||
-            guests.GetSnapshot().Failure != null)
+            guests.GetSnapshot().Failure != null || guests.GetSnapshot().Guests.Any(g=>g.HasLeft))
         {
             guests = new GuestTableSession(table.anchorId, RouletteTable.Catalog, 2, GuestBetOptions);
             guestTables[table.anchorId] = guests;
@@ -244,14 +244,30 @@ internal sealed class PokerTerminal
         if (session.Run.active)
             hand.ConfigureHackerTools(session.Run.WorkMultiplier, session.Run.Value(UpgradeId.CooldownCircuit));
         hand.Event += OnDealerEvent;
-        var strategies=new[]{new PersonalityBetStrategy(serial*17,.25f),new PersonalityBetStrategy(serial*19,.75f),new PersonalityBetStrategy(serial*23,.45f)};
+        var strategies=new PersonalityBetStrategy[3];
+        for(int i=0;i<3;i++){
+            float aggression=.45f;
+            if(i<2){var traits=people[i].WagerTraits;aggression=(traits&WagerTraits.Bold)!=0?.8f:(traits&WagerTraits.Gambler)!=0?.65f:(traits&WagerTraits.Cautious)!=0?.22f:.4f;
+                if((traits&WagerTraits.Miser)!=0&&people[i].ConsecutiveWins<5)aggression*=.65f;
+                aggression*=.5f+people[i].BettingWillingness/160f;}
+            strategies[i]=new PersonalityBetStrategy(serial*(17+i*2),aggression);
+        }
         roundDriver=new PacedRoundDriver(hand,context=>{
             var partner=hand.GetSnapshot();
             if(context.Seat==EffectivePartnerSeat&&partner.PartnerIntent!="None"){
                 var kind=(partner.PartnerIntent=="Fold"||(partner.PartnerIntent=="Hold"&&context.ToCall>0))?BetKind.Fold:partner.PartnerIntent=="Raise"&&context.CanRaise&&context.Stack+hand.Bets.Street[context.Seat]>=context.MinimumRaiseTo?BetKind.RaiseTo:BetKind.CheckCall;
                 return new DealerPrototype.BetDecision(kind,kind==BetKind.RaiseTo?context.MinimumRaiseTo:0);
             }
-            return strategies[context.Seat].Decide(context);
+            var decision=strategies[context.Seat].Decide(context);
+            if(context.Seat<2&&!reserveInHand[context.Seat]){
+                var guest=guests.GetSnapshot().Guests[context.Seat];
+                int budget=GuestWagerEconomy.Recommend(guest.StartingChips,context.Stack+hand.Bets.Committed[context.Seat],guest.NetProfit,guest.ConsecutiveLosses,guest.ConsecutiveWins,guest.BettingWillingness,guest.WagerTraits,10);
+                int strength=context.CurrentHand==null?0:context.CurrentHand.Category;
+                int remaining=Math.Max(0,(int)(budget*(1+strength*.3f))-hand.Bets.Committed[context.Seat]);
+                if(decision.Kind==BetKind.RaiseTo){int target=context.StreetContribution+remaining;if(target<context.MinimumRaiseTo)decision=new DealerPrototype.BetDecision(BetKind.CheckCall);else decision=new DealerPrototype.BetDecision(BetKind.RaiseTo,Math.Min(context.Stack+context.StreetContribution,target));}
+                if(decision.Kind==BetKind.CheckCall&&context.ToCall>remaining&&strength<3)decision=new DealerPrototype.BetDecision(BetKind.Fold);
+            }
+            return decision;
         });
         roundDriver.BetActed+=notice=>{lastActions[notice.Seat]=notice.Label;actionHistory.Add(SeatName(notice.Seat)+": "+notice.Label);if(actionHistory.Count>5)actionHistory.RemoveAt(0);needsRender=true;};
     }
@@ -340,7 +356,7 @@ internal sealed class PokerTerminal
             if(snapshot.Board.Length>=3){var evaluated=DealerPrototype.Poker.Evaluate(snapshot.Holes[winner].Concat(snapshot.Board));if(evaluated.Category==8&&evaluated.Kickers[0]==14)mode=2;}
         }
 
-        if (session.RecordPokerHand(handId,table.anchorId,hand.Bets.Stacks[2]-startingStacks[2],winner>=0&&winner<2,winner==targetSeat,mode==2))
+        if (session.RecordPokerHand(handId,table.anchorId,hand.Bets.Stacks[2]-startingStacks[2],winner>=0&&winner<2,winner==targetSeat,mode==2,guests.GetSnapshot().Guests.Any(g=>g.HasLeft)))
             resultText = session.LastResult;
         else
             resultText = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";

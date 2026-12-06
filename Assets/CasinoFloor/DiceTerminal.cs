@@ -46,6 +46,7 @@ internal sealed partial class DiceTerminal
         game = ledger.LoadDice();
     }
 
+    internal void ContinueAfterReward(){if(game.ReceptionEnded){game.NewReception();BeginBetting();}}
     void Save() => ledger.CheckpointDice(game);
     internal void Open()
     {
@@ -59,7 +60,8 @@ internal sealed partial class DiceTerminal
         resultVisibleUntil = 0;
         ResetGuestFeedback();
         visual.Update(game,1f,false,Vector2.zero);
-        if (game.round == 0)
+        if(game.ReceptionEnded){game.NewReception();BeginBetting();}
+        else if (game.round == 0)
             BeginBetting();
     }
 
@@ -166,6 +168,7 @@ internal sealed partial class DiceTerminal
         else
             DrawTable();
         if (replacing && !menu && !shop) DrawReplacement();
+        if(game.ReceptionEnded && Time.unscaledTime>=payoutUntil && !ledger.Run.HasOffer && !menu && !shop)DrawReceptionEnd();
         if (menu)
             DrawMenu();
         if(menu || shop) Text(new Rect(40, 680, 1200, 30), notice, 15);
@@ -229,19 +232,20 @@ internal sealed partial class DiceTerminal
 
     void Chips(float x, float y, int amount)
     {
-        int count = Mathf.Clamp(Mathf.CeilToInt(amount / 50f), 0, 30);
-        for (int i = 0; i < count; i++)
-        {
-            Fill(new Rect(x + (i / 10) * 23, y - (i % 10) * 5, 20, 5), i % 2 == 0 ? new Color(.75f, .3f, .18f) : new Color(.9f, .7f, .3f));
+        int unit=amount>2000?100:5;
+        int count=amount<=0?0:Mathf.CeilToInt(amount/(float)unit);
+        int columns=Mathf.Max(1,Mathf.CeilToInt(count/12f));
+        float width=Mathf.Clamp(70f/columns,4f,18f);
+        for(int i=0;i<count;i++){
+            int column=i/12,row=i%12;
+            Fill(new Rect(x+column*width,y-row*3,width-1,4),i%2==0?new Color(.75f,.3f,.18f):new Color(.9f,.7f,.3f));
         }
-
-        if (new Rect(x - 8, y - 55, 85, 70).Contains(Event.current.mousePosition))
-            Text(new Rect(x - 15, y - 65, 120, 25), amount.ToString(), 16);
+        if(new Rect(x-8,y-45,85,60).Contains(Event.current.mousePosition))Text(new Rect(x-15,y-68,140,25),amount.ToString(),16);
     }
 
     void DrawShop()
     {
-        Text(new Rect(80, 95, 1050, 45), "黑市｜个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
+        Text(new Rect(80, 95, 1050, 45), (ledger.DiceTestKit?L("测试骰子套装｜", "Test dice kit | "):"黑市｜")+"个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
         if (Event.current.type == EventType.KeyDown)
         {
             if (Event.current.keyCode == KeyCode.LeftArrow)
@@ -253,16 +257,15 @@ internal sealed partial class DiceTerminal
         for (int t = 0; t < DiceTableGame.Price.Count; t++)
         {
             int y = 180 + t * 75;
-            Text(new Rect(85, y, 530, 45), Names[t] + "  " + DiceTableGame.Price[t] + " 筹码");
+            Text(new Rect(85, y, 530, 45), Names[t] + "  " + (ledger.DiceTestKit ? (t==0?L("普通骰不限量", "Standard dice unlimited"):L("可用库存 ", "Available stock ")+game.reserveStock[t]) : DiceTableGame.Price[t]+" 筹码"));
             if (Button(new Rect(710, y, 330, 42), ledger.OwnsDice(t) ? L("放入袖口位置 ", "Reserve slot ") + (slot + 1) : "购买"))
             {
                 if (ledger.OwnsDice(t))
                 {
-                    game.sleeve[slot] = t;
+                    notice=game.SelectReserve(slot,t)?L("已放入袖口", "Added to sleeve"):L("这一颗已在桌上或其他袖口，先换回库存", "This die is already on the table or in another sleeve slot");
                     Save();
                 }
-                else
-                    notice = ledger.BuyDice(t) ? "已购买，点击装备" : "资金不足";
+                else {bool bought=ledger.BuyDice(t);if(bought){game.reserveStock[t]++;Save();}notice=bought?"已购买，点击装备":"资金不足";}
             }
         }
 

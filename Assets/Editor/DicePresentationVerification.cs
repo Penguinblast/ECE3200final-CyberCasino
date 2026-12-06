@@ -20,7 +20,7 @@ public static class DicePresentationVerification {
    type.GetField("replacementTime",flags).SetValue(terminal,.5f/.85f);input(EventType.MouseDown,Vector2.zero,0,KeyCode.None);Check(game.equipment[1]==1&&game.sleeve[0]==0,"Swap exchanges reserve and table die");
    game.Shake();game.Roll();type.GetMethod("Tick",flags).Invoke(terminal,new object[]{1.1f});Check(game.settled,"Reveal automatically settles");Check((bool)type.GetProperty("IsShowingResult",flags).GetValue(terminal),"Payout remains on table");Check(((System.Collections.ICollection)type.GetField("flights",flags).GetValue(terminal)).Count>0,"Betting and payout have chip flights");int round=game.round;input(EventType.KeyDown,Vector2.zero,0,KeyCode.DownArrow);Check(game.round==round,"Next round waits for payout");
    type.GetField("payoutUntil",flags).SetValue(terminal,Time.unscaledTime-1);input(EventType.KeyDown,Vector2.zero,0,KeyCode.DownArrow);Check(game.round==round+1&&!game.cupCovered,"Next round resets dice presentation");
-   Check(game.Funds==10600,"Presentation preserves money");
+   Check(game.Funds==11400,"Presentation preserves money");
   } finally { type.GetMethod("Close",flags).Invoke(terminal,null); }
   Debug.Log("DICE_PRESENTATION_PASS: visible dice, reserve click/drag, true exchange, autonomous bets, automatic payout, chip flights and next round");
  }

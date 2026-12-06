@@ -74,7 +74,7 @@ internal sealed class RouletteTable
 
     internal void ContinueAfterReward()
     {
-        if (game != null && game.SeriesComplete && !session.Run.HasOffer) OpenBetting();
+        if (game != null && game.BetweenSpins && !session.Run.HasOffer) game.NewReception();
     }
 
     internal void Tick(float dt)
@@ -85,11 +85,12 @@ internal sealed class RouletteTable
         if (!pocket.HasValue) return;
 
         int spinId = game.RoundNumber;
+        int previousLeft=game.Snapshot.Guests.Count(g=>g.HasLeft);
         if (!game.SettleSpin(pocket.Value)) return;
         long net = -game.LastSettlements.Sum(result => (long)result.ChipDelta);
         int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, net));
         session.RecordRouletteSpin(visitId + "-" + spinId, houseNet,
-            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), pocket.Value);
+            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), pocket.Value,game.Snapshot.Guests.Count(g=>g.HasLeft)>previousLeft);
         if (session.Run.HasOffer) resultVisibleUntil = Time.unscaledTime + 1.35f;
     }
 

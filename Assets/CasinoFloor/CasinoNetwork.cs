@@ -287,6 +287,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!claimedUpgrade.HasValue || !activeTable) return;
         claimedUpgrade = null;
         if (Panel == "roulette") roulette.ContinueAfterReward();
+        else if(Panel==DiceTerminal.PanelId)dice.ContinueAfterReward();
         else if (poker != null && poker.IsOpen) poker.Prepare();
     }
 

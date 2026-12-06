@@ -88,6 +88,7 @@ namespace CyberCasino.Poker
             RenderResults(state);
             streetText.text = T(string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street);
             potChips.SetActive(state.Pot > 0);
+            CasinoChipStack.Render(potChips,state.Pot);
             potText.text = state.Pot.ToString("N0");
             potText.gameObject.SetActive(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)potText.transform.parent,Input.mousePosition,null));
             for(int c=0;c<cards.Length;c++)cards[c].Root.transform.localRotation=Quaternion.Euler(48,0,-5+c*2);
@@ -233,6 +234,7 @@ namespace CyberCasino.Poker
             display.Escort.SetActive(seat?.IsEscortTarget ?? false);
             if(display.TableBet==null)display.TableBet=BuildChips(display.Root,92,175,.7f);
             display.TableBet.SetActive(seat!=null&&seat.Bet>0);
+            CasinoChipStack.Render(display.TableBet,seat==null?0:seat.Bet);
             display.Bet.rectTransform.anchoredPosition=new Vector2(55,-204);
             display.Bet.gameObject.SetActive(RectTransformUtility.RectangleContainsScreenPoint(display.Root,Input.mousePosition,null));
             display.Bet.text = seat != null && seat.Bet>0 ? T("BET")+" " + seat.Bet.ToString("N0") : "";

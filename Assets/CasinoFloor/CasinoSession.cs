@@ -112,6 +112,8 @@ public sealed class CasinoSession
         public bool completedContract;
     }
 
+    [Serializable] private sealed class TableReception { public string table; public long net, earned; public bool wish, contract; }
+    internal const int ReceptionProfitGoal=200;
     [Serializable]
     private sealed class Ledger
     {
@@ -134,6 +136,7 @@ public sealed class CasinoSession
         public RouletteSeries roulette = new RouletteSeries();
         public string diceState = "";
         public int diceOwned = 1;
+        public List<TableReception> receptions=new List<TableReception>();
         public List<string> settledRounds = new List<string>();
     }
 
@@ -149,6 +152,7 @@ public sealed class CasinoSession
         if (string.IsNullOrEmpty(savePath)) throw new ArgumentException("A save file path is required.", nameof(savePath));
         path = Path.GetFullPath(savePath);
         state = LoadLedger(path) ?? LoadLedger(path + ".bak") ?? new Ledger();
+        if(state.receptions==null)state.receptions=new List<TableReception>();
         if (state.roulette == null) state.roulette = new RouletteSeries();
         if (state.run == null) state.run = new CasinoRun();
         state.run.Repair();
@@ -197,6 +201,7 @@ public sealed class CasinoSession
     {
         if (!Run.active || Run.HasOffer) return;
         if (forfeitRoulette) state.roulette = new RouletteSeries();
+        state.receptions.Clear();
         ApplyRunStrike();
         Save();
     }
@@ -390,11 +395,14 @@ public sealed class CasinoSession
     {
         var game = new DiceTableGame();
         if (!string.IsNullOrEmpty(state.diceState)) JsonUtility.FromJsonOverwrite(state.diceState, game);
+        if(!string.IsNullOrEmpty(state.diceState)&&!state.diceState.Contains("initialCash"))game.initialCash=(int[])game.cash.Clone();
+        if(DiceTestKit && (game.settled||game.round==0||game.betting))game.GrantTestKit();
         return game;
     }
 
+    internal bool DiceTestKit { get; private set; } = true;
     internal bool OwnsDice(int type) => type >= 0 && type < DiceTableGame.Price.Count &&
-        (type == 0 || (state.diceOwned & (1 << type)) != 0);
+        (DiceTestKit || type == 0 || (state.diceOwned & (1 << type)) != 0);
 
     internal bool BuyDice(int type)
     {
@@ -424,6 +432,7 @@ public sealed class CasinoSession
         if (game.failed)
         {
             state.houseProfit += game.net;
+            state.receptions.RemoveAll(r=>r.table==DiceTerminal.AnchorId);
             if (Run.active) ApplyRunStrike();
             Save();
         }
@@ -433,27 +442,27 @@ public sealed class CasinoSession
             bool guestWon = game.AnyGuestWon;
             int mode = signature ? 2 : guestWon ? 1 : 0;
             CompleteRound(FindTable(DiceTerminal.AnchorId), mode, game.net,
-                guestWon || (WantsSignature && signature), signature, baseCredits: Math.Max(1, game.net / 10),
-                houseWon: !guestWon);
+                guestWon || (WantsSignature && signature), signature, baseCredits: 0,
+                houseWon: !guestWon, endReception: game.ReceptionEnded);
         }
         return true;
     }
 
-    public bool RecordPokerHand(string handId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature)
+    public bool RecordPokerHand(string handId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool guestLeft = false)
     {
         if (tableId != "table.poker" && tableId != "table.vip") return false;
-        return RecordSettledRound(handId, tableId, houseNet, guestWon, targetWon, signature);
+        return RecordSettledRound(handId, tableId, houseNet, guestWon, targetWon, signature, endReception:guestLeft);
     }
 
-    public bool RecordRouletteSpin(string roundId, int houseNet, bool guestWon, int number)
+    public bool RecordRouletteSpin(string roundId, int houseNet, bool guestWon, int number, bool guestLeft=false)
     {
         if (number < 0 || number >= RouletteGame.PocketCount) return false;
         bool signature = number == 17;
         return RecordSettledRound(roundId, RouletteGame.AnchorId, houseNet, guestWon,
-            guestWon || (WantsSignature && signature), signature, rouletteSpin: true);
+            guestWon || (WantsSignature && signature), signature, rouletteSpin: true, endReception:guestLeft);
     }
 
-    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false)
+    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false, bool endReception=false)
     {
         int index = FindTable(tableId);
         if (Run.HasOffer || (!rouletteSpin && RouletteSpinsCompleted > 0) ||
@@ -462,12 +471,12 @@ public sealed class CasinoSession
         state.settledRounds.Add(roundId);
         int mode = guestWon ? (signature ? 2 : 1) : 0;
         state.result = Tables[index].Name + " / actual house net " + houseNet.ToString("+0;-0;0") + " chips.";
-        CompleteRound(index, mode, houseNet, targetWon, signature, rouletteSpin);
+        CompleteRound(index, mode, houseNet, targetWon, signature, rouletteSpin, endReception:endReception);
         return true;
     }
 
     void CompleteRound(int tableIndex, int mode, int houseNet, bool targetWon, bool signature,
-        bool rouletteSpin = false, int baseCredits = 0, bool? houseWon = null)
+        bool rouletteSpin = false, int baseCredits = 0, bool? houseWon = null, bool endReception=false)
     {
         BeginRunIfNeeded();
         int creditsBefore = Credits;
@@ -489,29 +498,19 @@ public sealed class CasinoSession
         bool hadMission = MissionActive;
         if (hadMission) RecordMissionRound(tableIndex, houseWon ?? mode == 0, mode == 2, houseNet, fulfilled);
         long earned = Credits - (long)creditsBefore;
-        long bonusBasis = houseNet;
         bool completedContract = hadMission && !MissionActive;
-        if (rouletteSpin)
-        {
-            var series = state.roulette;
-            series.spins++;
-            series.net += houseNet;
-            series.earned += earned;
-            series.fulfilledWish |= fulfilled;
-            series.completedContract |= completedContract;
-            if (series.spins < RouletteGame.SpinsPerRound)
-            {
-                Save();
-                return;
-            }
+        TableReception reception=state.receptions.Find(r=>r.table==tableId);
+        if(reception==null){reception=new TableReception{table=tableId};state.receptions.Add(reception);}
+        reception.net+=houseNet;reception.earned+=earned;reception.wish|=fulfilled;reception.contract|=completedContract;
+        if(rouletteSpin){state.roulette.spins=(state.roulette.spins+1)%RouletteGame.SpinsPerRound;}
+        if(!endReception&&reception.net<ReceptionProfitGoal){Save();return;}
+        long bonusBasis=reception.net;earned=reception.earned;fulfilled=reception.wish;completedContract=reception.contract;
+        state.receptions.Remove(reception);
+        if(rouletteSpin)state.roulette=new RouletteSeries();
 
-            bonusBasis = series.net;
-            earned = series.earned;
-            fulfilled = series.fulfilledWish;
-            completedContract = series.completedContract;
-            state.roulette = new RouletteSeries();
-        }
-
+        if(bonusBasis<=0&&!fulfilled&&!completedContract){Save();return;}
+        int salary=(int)Math.Min(int.MaxValue,Math.Max(0,bonusBasis)/10);
+        state.credits+=salary;earned+=salary;
         int roundBonus = Run.RoundBonus(bonusBasis);
         state.credits += roundBonus;
         Run.rewardCredits = (int)Math.Min(int.MaxValue, earned + roundBonus);

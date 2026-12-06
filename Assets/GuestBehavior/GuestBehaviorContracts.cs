@@ -122,16 +122,18 @@ namespace CyberCasino.GuestBehavior
         public int? LuckySeat => Profile.LuckySeat;
         public string LuckyOptionId => Profile.LuckyOptionId;
         public int StartingChips => Profile.StartingChips;
+        public WagerTraits WagerTraits => Profile.PolicyTraits;
         public int Chips { get; }
         public int NetProfit => Chips - StartingChips;
         public int BettingWillingness { get; }
         public decimal Alertness { get; }
         public int ConsecutiveLosses { get; }
         public int Wins { get; }
+        public int ConsecutiveWins { get; }
         public bool HasLeft { get; }
 
         internal GuestState(GuestProfile profile, int chips, int bettingWillingness,
-            decimal alertness, int consecutiveLosses, int wins, bool hasLeft)
+            decimal alertness, int consecutiveLosses, int wins, bool hasLeft, int consecutiveWins=0)
         {
             Profile = profile;
             Chips = chips;
@@ -139,12 +141,13 @@ namespace CyberCasino.GuestBehavior
             Alertness = alertness;
             ConsecutiveLosses = consecutiveLosses;
             Wins = wins;
+            ConsecutiveWins = consecutiveWins;
             HasLeft = hasLeft;
         }
 
         internal GuestState WithAlertness(decimal alertness)
         {
-            return new GuestState(Profile, Chips, BettingWillingness, alertness, ConsecutiveLosses, Wins, HasLeft);
+            return new GuestState(Profile, Chips, BettingWillingness, alertness, ConsecutiveLosses, Wins, HasLeft, ConsecutiveWins);
         }
     }
 

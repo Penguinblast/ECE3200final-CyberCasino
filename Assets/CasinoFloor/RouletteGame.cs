@@ -119,6 +119,8 @@ public sealed class RouletteGame
         return true;
     }
 
+    public void NewReception(){if(WheelMoving)return;CompletedSpins=0;BetweenSpins=false;LastNumber=null;confirmedBets.Clear();publicBets.Clear();SeatGuests();}
+
     public void RefillSeats()
     {
         if (NeedsGuests) SeatGuests();
