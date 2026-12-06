@@ -17,6 +17,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     [Range(-1, 2)] public int pokerPartnerSeat = 0;
     [Range(-1, 2)] public int pokerEscortSeat = -1;
     PokerTerminal poker;
+    DiceTerminal dice;
     CasinoRewardView rewards;
     Camera feed;
     CasinoAnchor hover, destination, activeTable;
@@ -28,7 +29,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     bool focused = true;
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
-        (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult && !console.IsShowingTableResult);
+        (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult &&
+        (dice == null || !dice.IsShowingResult) && !console.IsShowingTableResult);
 
     public string Zone { get; private set; } = Lobby;
     public string Panel { get; private set; } = "";
@@ -48,6 +50,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         visitor = new MirrorVisitor(transform, nodes);
         if (pokerViewPrefab)
             poker = new PokerTerminal(pokerViewPrefab, transform, Session, nodes, Back);
+        if (nodes.TryGetValue(DiceTerminal.AnchorId, out var diceTable))
+        {
+            diceTable.displayName = "Three-Dice Table";
+            dice = new DiceTerminal(Session, Back, pokerViewPrefab ? pokerViewPrefab.FeltSprite : null,
+                new[] { GuestSprite("npc.guest1"), GuestSprite("npc.guest2"), GuestSprite("npc.guard1") });
+        }
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);
         SetLens(Lobby, 1f);
@@ -57,9 +65,11 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
-        if (focused) Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
+        if (focused && (dice == null || !dice.IsPaused))
+            Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
+        if (focused) dice?.Tick(Time.unscaledDeltaTime);
         if (poker != null) {
             poker.PartnerSeat = pokerPartnerSeat;
             poker.EscortSeat = pokerEscortSeat;
@@ -85,7 +95,8 @@ public sealed class CasinoNetwork : MonoBehaviour
         SetLens(Zone, 1f); // Also refit immediately on window resize.
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            Back();
+            if (Panel == DiceTerminal.PanelId) dice.ToggleMenu();
+            else Back();
             return;
         }
         Vector2 pointer = Input.mousePosition;
@@ -96,6 +107,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         rightLight = LightLevel(rightLight, "room.office");
         if (hover && Input.GetMouseButtonDown(0)) Connect(hover);
     }
+
+    Sprite GuestSprite(string id) => nodes.TryGetValue(id, out var node) &&
+        node.TryGetComponent<SpriteRenderer>(out var renderer) ? renderer.sprite : null;
 
     float LightLevel(float previous, string id)
     {
@@ -151,6 +165,11 @@ public sealed class CasinoNetwork : MonoBehaviour
                 roulette.Open(Session);
                 Panel = "roulette";
             }
+            else if (id == DiceTerminal.AnchorId)
+            {
+                dice.Open();
+                Panel = DiceTerminal.PanelId;
+            }
             else if (!activeTable.RequestGame())
             {
                 Panel = "table";
@@ -183,6 +202,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void DisconnectPanel()
     {
         if (Panel == "roulette") roulette.Close();
+        if (Panel == DiceTerminal.PanelId) dice.Close();
         poker?.Close();
         Panel = "";
         activeTable = null;
@@ -206,6 +226,11 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnGUI()
     {
         if (Session == null || RewardVisible || (poker != null && poker.IsOpen)) return;
+        if (Panel == DiceTerminal.PanelId)
+        {
+            dice.Draw();
+            return;
+        }
         var left = nodes["room.restroom"];
         var right = nodes["room.office"];
         string room = Zone == Lobby ? nextZone : Zone;
@@ -288,9 +313,14 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!hasFocus)
         {
             roulette.CancelSpinPress();
+            dice?.CancelDrag();
             Session?.Save();
         }
     }
     void OnApplicationQuit() { Session?.Save(); }
-    void OnDestroy() { roulette.Dispose(); }
+    void OnDestroy()
+    {
+        dice?.Close();
+        roulette.Dispose();
+    }
 }

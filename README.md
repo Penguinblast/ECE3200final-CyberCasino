@@ -28,7 +28,9 @@ Mirror trust, credits, contract progress, and the remaining contract time are sa
 
 Contracts cover net casino profit, four distinct tables, rare results at two tables, two fulfilled wishes, roulette-only profit, and three consecutive house wins.
 
-The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack, Baccarat, and Sic Bo use compact outcome controls. Roulette opens its live wheel.
+The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack and Baccarat use compact outcome controls. Roulette opens its live wheel.
+
+The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. Successful rounds offer the shared run upgrade. After settlement, press **Esc** to open the black market and equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
 
 ### Later design note
 

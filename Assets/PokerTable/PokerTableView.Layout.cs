@@ -20,6 +20,8 @@ namespace CyberCasino.Poker
         private static readonly Color DarkSuit = Rgb(0x152A2C);
         private static readonly Color RedSuit = Rgb(0xA7293A);
         [SerializeField] private Sprite tableFelt;
+
+        internal Sprite FeltSprite => tableFelt;
         [SerializeField] private Sprite cardBack;
         private RectTransform layout;
         private readonly List<(Text Label, string Key)> localizedLabels = new List<(Text, string)>();

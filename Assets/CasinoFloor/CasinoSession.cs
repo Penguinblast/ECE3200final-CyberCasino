@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using DealerPrototype;
 using UnityEngine;
 
 /// <summary>The shared ledger for the mirror, table terminals and executive desk.</summary>
@@ -28,7 +29,7 @@ public sealed class CasinoSession
         new Table("blackjack", "Blackjack", "Natural blackjack", 12),
         new Table("roulette", "Roulette", "Straight-up 17", 14),
         new Table("baccarat", "Baccarat", "Natural nine", 13),
-        new Table("sicbo", "Sic Bo", "Triple six", 15),
+        new Table("sicbo", "Three-Dice Table", "Triple six", 15),
         new Table("vip", "VIP Poker", "Royal flush", 20)
     };
 
@@ -131,6 +132,8 @@ public sealed class CasinoSession
         public string missionReport = "";
         public CasinoRun run = new CasinoRun();
         public RouletteSeries roulette = new RouletteSeries();
+        public string diceState = "";
+        public int diceOwned = 1;
         public List<string> settledRounds = new List<string>();
     }
 
@@ -194,9 +197,14 @@ public sealed class CasinoSession
     {
         if (!Run.active || Run.HasOffer) return;
         if (forfeitRoulette) state.roulette = new RouletteSeries();
+        ApplyRunStrike();
+        Save();
+    }
+
+    void ApplyRunStrike()
+    {
         Run.strikes++;
         if (Run.strikes >= CasinoRun.StrikeLimit) Run.End(cashedOut: false);
-        Save();
     }
 
     internal int RouletteSpinsCompleted => state.roulette.spins;
@@ -366,7 +374,7 @@ public sealed class CasinoSession
     {
         int tableIndex = FindTable(tableId);
         if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
-            tableId == RouletteGame.AnchorId || RouletteSpinsCompleted > 0) return false;
+            tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
         state.cooldown = RoundDelay;
@@ -377,6 +385,59 @@ public sealed class CasinoSession
     }
 
     readonly HashSet<string> recordedTableRounds;
+
+    internal DiceTableGame LoadDice()
+    {
+        var game = new DiceTableGame();
+        if (!string.IsNullOrEmpty(state.diceState)) JsonUtility.FromJsonOverwrite(state.diceState, game);
+        return game;
+    }
+
+    internal bool OwnsDice(int type) => type >= 0 && type < DiceTableGame.Price.Count &&
+        (type == 0 || (state.diceOwned & (1 << type)) != 0);
+
+    internal bool BuyDice(int type)
+    {
+        if (type <= 0 || type >= DiceTableGame.Price.Count || OwnsDice(type)) return false;
+        int price = DiceTableGame.Price[type];
+        if (Credits < price) return false;
+        state.credits -= price;
+        state.diceOwned |= 1 << type;
+        Save();
+        return true;
+    }
+
+    internal void CheckpointDice(DiceTableGame game)
+    {
+        state.diceState = JsonUtility.ToJson(game);
+        Save();
+    }
+
+    internal bool RecordDiceRound(DiceTableGame game)
+    {
+        if (!game.settled || Run.HasOffer || RouletteSpinsCompleted > 0 ||
+            string.IsNullOrEmpty(game.roundId) || !recordedTableRounds.Add(game.roundId)) return false;
+
+        state.settledRounds.Add(game.roundId);
+        state.diceState = JsonUtility.ToJson(game);
+        state.result = "Three-Dice Table / actual house net " + game.net.ToString("+0;-0;0") + " chips.";
+        if (game.failed)
+        {
+            state.houseProfit += game.net;
+            if (Run.active) ApplyRunStrike();
+            Save();
+        }
+        else
+        {
+            bool signature = game.Triple && game.Total == 18;
+            bool guestWon = game.AnyGuestWon;
+            int mode = signature ? 2 : guestWon ? 1 : 0;
+            CompleteRound(FindTable(DiceTerminal.AnchorId), mode, game.net,
+                guestWon || (WantsSignature && signature), signature, baseCredits: Math.Max(1, game.net / 10),
+                houseWon: !guestWon);
+        }
+        return true;
+    }
 
     public bool RecordPokerHand(string handId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature)
     {
@@ -405,11 +466,13 @@ public sealed class CasinoSession
         return true;
     }
 
-    void CompleteRound(int tableIndex, int mode, int houseNet, bool targetWon, bool signature, bool rouletteSpin = false)
+    void CompleteRound(int tableIndex, int mode, int houseNet, bool targetWon, bool signature,
+        bool rouletteSpin = false, int baseCredits = 0, bool? houseWon = null)
     {
         BeginRunIfNeeded();
         int creditsBefore = Credits;
         state.houseProfit += houseNet;
+        state.credits += baseCredits;
         string tableId = Tables[tableIndex].Id;
         bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || signature);
         if (fulfilled)
@@ -424,7 +487,7 @@ public sealed class CasinoSession
         }
 
         bool hadMission = MissionActive;
-        if (hadMission) RecordMissionRound(tableIndex, mode, houseNet, fulfilled);
+        if (hadMission) RecordMissionRound(tableIndex, houseWon ?? mode == 0, mode == 2, houseNet, fulfilled);
         long earned = Credits - (long)creditsBefore;
         long bonusBasis = houseNet;
         bool completedContract = hadMission && !MissionActive;
@@ -465,7 +528,7 @@ public sealed class CasinoSession
         return true;
     }
 
-    private void RecordMissionRound(int tableIndex, int mode, int delta, bool fulfilledWish)
+    private void RecordMissionRound(int tableIndex, bool houseWon, bool signature, int delta, bool fulfilledWish)
     {
         switch (CurrentMission.Kind)
         {
@@ -476,10 +539,10 @@ public sealed class CasinoSession
             case Objective.MirrorWishes:
                 if (fulfilledWish) state.progress++;
                 break;
-            case Objective.HouseStreak: state.progress = mode == 0 ? state.progress + 1 : 0; break;
+            case Objective.HouseStreak: state.progress = houseWon ? state.progress + 1 : 0; break;
             case Objective.Coverage:
             case Objective.LuckyGuests:
-                if (CurrentMission.Kind == Objective.LuckyGuests && mode != 2) break;
+                if (CurrentMission.Kind == Objective.LuckyGuests && !signature) break;
                 int bit = 1 << tableIndex;
                 if ((state.markedTables & bit) == 0)
                 {

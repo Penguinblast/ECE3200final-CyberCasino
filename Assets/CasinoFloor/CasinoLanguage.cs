@@ -409,6 +409,7 @@ internal static class CasinoLanguage
         ["Roulette"] = "轮盘",
         ["Baccarat"] = "百家乐",
         ["Sic Bo"] = "骰宝",
+        ["Three-Dice Table"] = "三骰收钱桌",
         ["VIP Poker"] = "VIP 扑克",
         ["Royal flush"] = "皇家同花顺",
         ["Natural blackjack"] = "起手二十一点",
