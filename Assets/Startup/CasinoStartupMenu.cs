@@ -7,9 +7,9 @@ using UnityEngine.UI;
 
 internal sealed class CasinoStartupMenu : MonoBehaviour
 {
-    internal const string MenuScene = "Assets/Startup/CasinoStartup.scene";
-    const string LobbyScene = "Assets/CasinoFloor/CasinoLobby.scene";
-    const string PracticeScene = "Assets/PokerTable/PokerTablePreview.scene";
+    internal const string MenuScene = "Assets/Startup/CasinoStartup.unity";
+    const string LobbyScene = "Assets/CasinoFloor/CasinoLobby.unity";
+    const string PracticeScene = "Assets/PokerTable/PokerTablePreview.unity";
 
     [SerializeField] Texture2D exterior;
     [SerializeField] Texture2D titleWordmark;

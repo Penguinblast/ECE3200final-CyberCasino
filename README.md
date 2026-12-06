@@ -1,3 +1,11 @@
+# Unity 2022.3.49f1c1 整合版
+
+基于 main 3a499c1，保留启动菜单、赌客性格、轮盘、三骰桌、共享账本和局后三选一强化，补入本地德州即时出千、整手计时、Q 袖口和 A→D / D→A 翻牌。场景已转换为原生 Unity .unity，URP 使用 14.0.11。
+
+用 Unity 2022.3.49f1c1 打开本文件夹，Play 默认从 Assets/Startup/CasinoStartup.unity 开始。Tools/DealerPrototype/run-live-tests.ps1 运行德州核心回归；批处理 -executeMethod IntegrationVerification.Run 检查启动/大厅/练习场、核查恢复、完整下注结算、筹码与共享账本、轮盘及三骰桌。
+
+以下保留 main 原说明，涉及团结版本和 .scene 的启动方式已由上文替代。
+
 # ECE3200final-CyberCasino
 
 Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/Startup/CasinoStartup.scene` and press **Play**. Builds open on this main menu, which features the bilingual CyberCasino2027 title and animated rain. Choose **Enter Casino** to open the lobby.

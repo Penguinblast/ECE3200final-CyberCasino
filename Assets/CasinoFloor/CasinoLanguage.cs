@@ -25,6 +25,16 @@ internal static class CasinoLanguage
     internal static bool HasTranslation(string value) => !string.IsNullOrEmpty(value) && ChineseText.ContainsKey(value);
     internal static string T(string value) =>
         Chinese && !string.IsNullOrEmpty(value) && ChineseText.TryGetValue(value, out var translation) ? translation : value;
+    internal static string Dynamic(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        if (!Chinese) return value.Replace("谨慎富翁","Cautious tycoon").Replace("好赌新手","Gambling novice").Replace("谨慎、讲究分寸","Cautious, measured").Replace("好赌、容易上头","Compulsive, easily tilted");
+        if (ChineseText.TryGetValue(value, out var exact)) return exact;
+        foreach (string key in new[]{"SMALL BLIND", "BIG BLIND", "House dealer", "Reserve player", "actual house net", "chips", "House rebuys", "Reserve", "Mara", "Dex", "House", "received", "net", "balance", "buys in", "out of deck", "CautiousTycoon", "RecklessRookie", "Tycoon", "Rookie", "Cautious", "Reckless", "RAISE TO", "ALL-IN", "CHECK", "FOLD", "CALL", "BET", "CHIPS", "Right-click a known deck card: mark it"})
+            value = Regex.Replace(value, @"(?<![A-Za-z])" + Regex.Escape(key) + @"(?![A-Za-z])", T(key));
+        return value;
+    }
+
     internal static string F(string key, params object[] values) => string.Format(T(key), values);
 
     // Save files keep their original English receipt format so existing saves display in either language.
@@ -184,6 +194,82 @@ internal static class CasinoLanguage
 
     static readonly Dictionary<string, string> ChineseText = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["CURRENT STAGE"] = "当前阶段",
+        ["STAGE TIME"] = "本阶段剩余",
+        ["DEAL HOLE CARDS"] = "发手牌",
+        ["DEAL FLOP"] = "发翻牌",
+        ["DEAL TURN"] = "发转牌",
+        ["DEAL RIVER"] = "发河牌",
+        ["PRE-FLOP ADJUSTMENT"] = "翻牌前调整",
+        ["FLOP ADJUSTMENT"] = "翻牌圈调整",
+        ["TURN ADJUSTMENT"] = "转牌圈调整",
+        ["RIVER ADJUSTMENT"] = "河牌圈调整",
+        ["BETTING"] = "依次下注",
+        ["HAND FAILED"] = "本局失败",
+        ["SHOWDOWN"] = "摊牌结算",
+        ["Inspection pauses the clock"] = "核查期间暂停计时",
+        ["Timeout starts hole-card dealing"] = "时间到后进入发手牌阶段",
+        ["Choose next hand or leave"] = "可开始下一局或离桌",
+        ["Ready or timeout starts betting"] = "点准备就绪或时间到后开始下注",
+        ["Betting: dealer clock paused"] = "赌客依次行动，荷官计时暂停",
+        ["Timeout completes hole cards only"] = "时间到仅补齐本轮手牌",
+        ["Timeout deals this street only"] = "时间到仅补齐本轮公共牌",
+        ["Ready: start betting"] = "准备就绪：开始下注",
+        ["ALLY & MARKS"] = "内应与标记",
+        ["Ally: {0} | cover {1}s"] = "内应：{0}｜掩护剩余 {1} 秒",
+        ["No ally at this table"] = "本桌没有内应",
+        ["CALL"] = "跟注",
+        ["RAISE TO"] = "加注至",
+        ["Ha ha!"] = "哈哈！",
+        ["D"] = "庄位",
+        ["SB"] = "小盲",
+        ["BB"] = "大盲",
+        ["Action unavailable in this phase"] = "本阶段无法使用此操作",
+        ["SMALL BLIND"] = "小盲注",
+        ["BIG BLIND"] = "大盲注",
+        ["Deal to highlighted next seat."] = "请发牌给高亮提示的下一位赌客。",
+        ["Sleight confirmed: "] = "手法完成：",
+        ["out of deck"] = "已离开牌堆",
+        ["received"] = "获得",
+        ["net"] = "净收益",
+        ["balance"] = "余额",
+        ["buys in"] = "买入",
+        ["House rebuys"] = "赌场补充筹码",
+        ["CautiousTycoon"] = "谨慎富翁",
+        ["RecklessRookie"] = "好赌新手",
+        ["Tycoon"] = "富翁",
+        ["Rookie"] = "新手",
+        ["Reckless"] = "好赌",
+        ["actual house net"] = "赌场实际净收益",
+        ["chips"] = "筹码",
+        ["Settings"] = "设置",
+        ["PAUSED"] = "已暂停",
+        ["Resume"] = "继续游戏",
+        ["Techniques"] = "手法",
+        ["Hand rankings"] = "牌型介绍",
+        ["DECK"] = "牌顶七张",
+        ["BOTTOM 7"] = "牌底七张",
+        ["TECHNIQUES_HELP"] = "发牌：从牌盒拖一张牌给高亮赌客；公共牌阶段拖到下一个空牌位。发完自动进入下注。\n查看：点击一张未知牌立即翻开；按住 A + D 查看前七张，松开收起。\n袖口：拖牌左右晃动两次藏入袖口；按住 Q 伸手，继续用鼠标点击或拖动袖口牌发牌、换牌。松开 Q 隐藏。\n换牌：拖牌到已发出的手牌进行交换，须在发手牌期间、赌客下注之前完成。\n控牌：拖动第二张、底牌发牌；交换前五张的位置，或拖选定牌到公共牌位。\n更多手法：牌盒的「更多手法」中可洗牌、保留前五张、切牌、沉底、顶底交换和分散注意。\n内应：报牌、掩护或发送跟注／加注／弃牌暗号；核查期间不能操作。\n计时：思考和拖动消耗真实时间；技能立即扣本阶段时间。发完或超时自动推进，下注时不计时。设置暂停全部牌局与任务计时。",
+        ["HAND_RANKS_HELP"] = "牌型从大到小（七张牌中选五张组成最佳牌型）：\n同花顺：五张同花色连续牌，A K Q J 10 为皇家同花顺。\n四条：四张同点数牌，比较四条点数，再比较单张。\n葫芦：三条加一对，先比较三条点数。\n同花：五张同花色牌，逐张比较点数。\n顺子：五张连续牌；A 可组成 A 2 3 4 5，视作最小顺子。\n三条：三张同点数牌，再比较两张单牌。\n两对：先比较较大对子，再比较小对子、单牌。\n一对：比较对子，再从大到小比较三张单牌。\n高牌：没有以上组合，逐张比较五张牌。\n点数 A 最大、2 最小；花色不分大小。最佳五张完全相同则平分底池。弃牌者不能争夺底池。",
+        ["Resume after inspection"] = "核查结束，继续本局",
+        ["INSPECTION_PROTOTYPE_HELP"] = "赌客提出核查，当前牌局与计时已暂停。详细查牌玩法尚未接入；本试玩版可直接结束核查，或放弃本局。继续后保留原牌局和剩余时间。",
+        ["A + D: glance / release to close"] = "按住 A＋D 查看七张牌；松开收起",
+        ["A + D: reveal top 7 immediately\nHold Q: extend left wrist / card\nShake a dragged card: sleeve it\nClick a card: instant peek\nDrag to guest / card: deal / swap\nAll skills deduct time instantly"] = "A＋D：立即查看前七张牌\n按住 Q：伸出左手腕和袖中牌\n拖牌左右晃动：收入袖口\n点击牌：立即窥牌\n拖给赌客／牌：发牌／换牌\n所有技能立即扣除时间",
+        ["Not enough time"] = "剩余时间不足，技能未发动",
+        ["Sleeve empty: shake a dragged card first."] = "袖口为空：先拖住一张牌左右晃动藏牌。",
+        ["PresentStash"] = "袖口出牌",
+        ["PeekStash"] = "查看袖中牌",
+        ["ControlledDeal"] = "定向发牌",
+        ["ControlledCommunity"] = "公共牌控牌",
+        ["PreserveShuffle"] = "保序洗牌",
+        ["MarkCard"] = "标记牌",
+        ["PartnerReport"] = "内应报牌",
+        ["PartnerCover"] = "内应掩护",
+        ["PartnerSignal"] = "发送暗号",
+        ["StashTop"] = "收入袖口",
+        ["SwapStashHole"] = "袖中换牌",
+        ["Ready"] = "就绪",
+        ["Completed {0}"] = "已完成：{0}",
         ["Gray"] = "灰色",
         ["Green zero"] = "绿色零号",
         ["Pocket {0}"] = "第 {0} 格",

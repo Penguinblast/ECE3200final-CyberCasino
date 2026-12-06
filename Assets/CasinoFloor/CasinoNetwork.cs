@@ -65,6 +65,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
+        if(poker!=null&&poker.IsPaused){if(Input.GetKeyDown(KeyCode.Escape))poker.ToggleSettings();return;}
         if (focused && (dice == null || !dice.IsPaused))
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
@@ -93,6 +94,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
 
         SetLens(Zone, 1f); // Also refit immediately on window resize.
+        if (Input.GetKeyDown(KeyCode.Escape)&&poker!=null&&poker.IsOpen){poker.ToggleSettings();return;}
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (Panel == DiceTerminal.PanelId) dice.ToggleMenu();
@@ -302,7 +304,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     internal void OpenPokerPractice()
     {
-        const string practiceScene = "Assets/PokerTable/PokerTablePreview.scene";
+        const string practiceScene = "Assets/PokerTable/PokerTablePreview.unity";
         if (Session.Run.HasOffer || claimedUpgrade.HasValue || IsConnecting || Zone != Lobby || Panel.Length != 0) return;
         Session.Save();
         SceneManager.LoadScene(practiceScene);

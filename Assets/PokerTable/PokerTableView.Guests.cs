@@ -1,10 +1,9 @@
 using UnityEngine;
-using static CasinoLanguage;
 namespace CyberCasino.Poker {
 public sealed partial class PokerTableView {
     private static void AnimateSeat(SeatDisplay seat) {
         seat.Portrait.rectTransform.anchoredPosition=new Vector2(68,seat.Winner&&seat.Celebrating?Mathf.Sin(Time.unscaledTime*8f)*4:seat.Loser?-5:0);
-        seat.Emotion.text=seat.Winner&&seat.Celebrating?"Ha ha!":seat.Loser?"...":"";
+        seat.Emotion.text=seat.Winner&&seat.Celebrating?CasinoLanguage.T("Ha ha!"):seat.Loser?"...":"";
         seat.Portrait.color=seat.Folded?new Color(.4f,.4f,.4f,1):seat.Loser?new Color(.65f,.65f,.72f,1):Color.white;
         foreach(var card in seat.HoleCards)card.Face.color=seat.Folded?new Color(.4f,.45f,.43f,1):Paper;
         float blend=1f-Mathf.Exp(-9f*Time.unscaledDeltaTime);
@@ -26,7 +25,7 @@ public sealed partial class PokerTableView {
             new Vector2(132,nearMoney?-138:-144),blend);
         seat.Stack.text=Mathf.RoundToInt(seat.DisplayedStack).ToString("N0");
         bool changing=Time.unscaledTime<seat.ChangeUntil&&seat.LastDelta!=0;
-        seat.Delta.text=changing?seat.LastDelta.ToString("+0;-0;0"):T("CHIPS");
+        seat.Delta.text=changing?seat.LastDelta.ToString("+0;-0;0"):CasinoLanguage.T("CHIPS");
         seat.Delta.color=changing?(seat.LastDelta>0?Gold:Alert):Muted;
     }
 }

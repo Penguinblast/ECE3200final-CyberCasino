@@ -43,6 +43,8 @@ internal sealed class PokerTerminal
     internal int PartnerSeat = -1;
     internal int EscortSeat = -1;
     int EffectivePartnerSeat => PartnerSeat>=0 && PartnerSeat<3 && (PartnerSeat==2 || !UsesReserve(guests.GetSnapshot().Guests[PartnerSeat])) ? PartnerSeat : -1;
+    internal bool IsPaused=>IsOpen&&view.IsPaused;
+    internal void ToggleSettings(){view.ToggleSettings();}
     internal bool IsOpen => view.gameObject.activeSelf;
     internal bool IsShowingPayout => IsOpen && payoutStarted && payoutElapsed < PayoutDuration;
     internal bool HasInspection => IsOpen && hand != null && hand.Inspecting;
@@ -63,7 +65,7 @@ internal sealed class PokerTerminal
         view = UnityEngine.Object.Instantiate(prefab, host);
         view.SkillRequested += RequestOperation;
         view.LanguageChanged += Render;
-        view.GestureRequested = RequestGesture;
+        view.GestureRequested = RequestGesture;view.ShortcutRequested=RequestShortcut;
         view.SetLobbyAction(back);
         view.SetNextHand(Prepare);
         view.gameObject.SetActive(false);
@@ -130,6 +132,7 @@ internal sealed class PokerTerminal
         if (hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return;
         if (guests.GetSnapshot().PendingInspection != null)
         {
+            if(id=="inspectContinue"){ResolveInspection(false);Render();return;}
             if (id == "purge" && session.SpendCredits(PurgeCost)) ResolveInspection(false);
             else if (id == "abort") ResolveInspection(true);
             Render(); return;
@@ -177,25 +180,35 @@ internal sealed class PokerTerminal
         StartCommand(command);
     }
 
-    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&!session.Run.HasOffer&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Executing "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
+    bool RequestShortcut(string id){
+        if(IsPaused||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        if(id=="wrist"&&hand.GetSnapshot().Stash==null)return true;
+        if(id!="wrist"&&(id=="bottom7"?hand.GetSnapshot().Bottom:hand.GetSnapshot().Top).All(slot=>slot.CardId.HasValue))return true;
+        return StartCommand(new Command{Skill=id=="wrist"?Skill.PresentStash:id=="bottom7"?Skill.PeekBottomSeven:Skill.PeekSeven});
+    }
+    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&!session.Run.HasOffer&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Completed "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
     bool RequestGesture(string source,string target,bool shaken){
-        if(hand==null||session.Run.HasOffer||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        if(IsPaused||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        if((source=="stash"||target=="stash")&&!view.WristVisible&&!(shaken&&target=="stash"&&source.StartsWith("top:")))return false;
         var snapshot=hand.GetSnapshot();
+        if(snapshot.Preparing&&(target.StartsWith("seat:")||target.StartsWith("hole:"))){if(!StartCommand(new Command{Skill=Skill.StartHand}))return false;snapshot=hand.GetSnapshot();}
         if(target.StartsWith("hole:")&&snapshot.Phase==Phase.Hole){var parts=target.Split(':');int seat=int.Parse(parts[1]),slot=int.Parse(parts[2]);if(snapshot.Holes[seat].Length==slot)target="seat:"+seat;}
+        if(source.StartsWith("top:")&&int.Parse(source.Substring(4))>=2&&!target.StartsWith("top:"))return false;
+        if(source.StartsWith("bottom:")&&int.Parse(source.Substring(7))>=2)return false;
         var from=source.Split(':');var to=target.Split(':');var command=new Command();
         if(from[0]=="top"&&to[0]=="top"){
-            int a=int.Parse(from[1]),b=int.Parse(to[1]);if(a>=5||b>=5||a==b)return false;command.Skill=Skill.SortTop;command.Order=new[]{0,1,2,3,4};command.Order[a]=b;command.Order[b]=a;
+            int a=int.Parse(from[1]),b=int.Parse(to[1]);if(a>=7||b>=7||a==b)return false;command.Skill=Skill.SortTop;command.Order=new[]{0,1,2,3,4,5,6};command.Order[a]=b;command.Order[b]=a;
         }
         else if(from[0]=="top"&&to[0]=="stash"){command.Skill=Skill.StashTop;command.Index=int.Parse(from[1]);}
         else if(from[0]=="stash"&&to[0]=="top"){command.Skill=Skill.StashTop;command.Index=int.Parse(to[1]);}
         else if((from[0]=="stash"&&to[0]=="hole")||(from[0]=="hole"&&to[0]=="stash")){var h=from[0]=="hole"?from:to;command.Skill=Skill.SwapStashHole;command.Seat=int.Parse(h[1]);command.Index=int.Parse(h[2]);}
         else if((from[0]=="top"&&to[0]=="hole")||(from[0]=="hole"&&to[0]=="top")){var h=from[0]=="hole"?from:to;var d=from[0]=="top"?from:to;command.Skill=Skill.SwapHole;command.Seat=int.Parse(h[1]);command.Index=int.Parse(h[2]);command.SourceIndex=int.Parse(d[1]);}
         else if(from[0]=="stash"&&to[0]=="board"&&(snapshot.Phase==Phase.Flop||snapshot.Phase==Phase.Turn||snapshot.Phase==Phase.River)){if(int.Parse(to[1])!=snapshot.Board.Length)return false;command.Skill=Skill.DealStash;}
-        else if(from[0]=="top"&&to[0]=="board"){command.Skill=Skill.SwapBoard;command.Index=int.Parse(to[1]);command.SourceIndex=int.Parse(from[1]);if(snapshot.Phase==Phase.Flop||snapshot.Phase==Phase.Turn||snapshot.Phase==Phase.River){if(command.Index!=snapshot.Board.Length)return false;command.Index=command.SourceIndex;command.Skill=command.SourceIndex==1?Skill.Deal:Skill.ControlledCommunity;}}
+        else if((from[0]=="top"||from[0]=="bottom")&&to[0]=="board"){command.Skill=Skill.SwapBoard;command.Index=int.Parse(to[1]);command.SourceIndex=from[0]=="bottom"?hand.DeckCount-1-int.Parse(from[1]):int.Parse(from[1]);if(snapshot.Phase==Phase.Flop||snapshot.Phase==Phase.Turn||snapshot.Phase==Phase.River){if(command.Index!=snapshot.Board.Length)return false;command.Index=command.SourceIndex;command.Skill=command.SourceIndex==1?Skill.Deal:Skill.ControlledCommunity;}}
         else if((from[0]=="top"||from[0]=="bottom"||from[0]=="stash")&&to[0]=="seat"){
             int seat=int.Parse(to[1]);if(snapshot.Phase!=Phase.Hole||seat!=snapshot.NextSeat){operationMessage="Deal to highlighted next seat.";Render();return false;}
             if(from[0]=="stash"){command.Skill=Skill.DealStash;return StartCommand(command);}
-            command.Index=int.Parse(from[1]);command.Skill=from[0]=="bottom"?Skill.BottomDeal:command.Index==0?Skill.Deal:Skill.ControlledDeal;if(from[0]=="bottom"&&command.Index!=0)return false;
+            command.Index=int.Parse(from[1]);command.Skill=command.Index==0&&from[0]=="top"?Skill.Deal:Skill.ControlledDeal;if(from[0]=="bottom")command.Index=hand.DeckCount-1-command.Index;
         }
         else return false;
         bool result=StartCommand(command);if(result&&shaken)operationMessage="Sleight confirmed: "+command.Skill;return result;
@@ -226,6 +239,7 @@ internal sealed class PokerTerminal
         startingStacks=(int[])stacks.Clone();
         dealerSeat=(serial+1)%3;
         hand = new DealerGame(unchecked(Environment.TickCount + serial), dealerSeat, stacks, null, true);
+        hand.UseAdjustmentWindow=false;hand.WholeHandClock=true;hand.SetWholeHandTime(120);
         hand.SetPartner(EffectivePartnerSeat);
         if (session.Run.active)
             hand.ConfigureHackerTools(session.Run.WorkMultiplier, session.Run.Value(UpgradeId.CooldownCircuit));
@@ -268,7 +282,7 @@ internal sealed class PokerTerminal
 
     internal void Tick(float dt)
     {
-        if (!IsOpen) return;
+        if (!IsOpen||IsPaused) return;
         if (hand != null && string.IsNullOrEmpty(settlement))
         {
             hand.SetPartner(EffectivePartnerSeat);
@@ -290,6 +304,7 @@ internal sealed class PokerTerminal
             hand.TryStartAction(new Command { Skill = Skill.Deal }, out _);
             return;
         }
+        if(hand.GetSnapshot().WindowOpen){hand.CloseOperationWindow();needsRender=true;return;}
         if (hand.Bets.Complete)
         {
             hand.TryStartAction(new Command { Skill = Skill.Advance }, out _);
@@ -401,6 +416,7 @@ internal sealed class PokerTerminal
             (session.Run.active ? "     /     " + CasinoConsole.RunStatus(session.Run) : ""));
         view.Render(new PokerTableState
         {
+            StageName=snapshot.StageName,StageHint=snapshot.StageHint,TimerRunning=!inspection&&!payoutStarted,LastSkill=snapshot.LastSkill,LastTimeCost=snapshot.LastTimeCost,
             HandId = handId,
             Resolving=payoutStarted,PayoutProgress=PayoutProgress,PayoutAwards=payoutStarted?(int[])hand.Awards.Clone():new int[3],
             ActionLog=string.Join("\n",actionHistory.Select(BetAction).ToArray()),
