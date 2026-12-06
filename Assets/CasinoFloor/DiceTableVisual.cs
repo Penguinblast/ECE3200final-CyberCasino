@@ -221,8 +221,8 @@ internal sealed class DiceTableVisual
 
     internal void Update(DiceTableGame game, float dt, bool dragging, Vector2 offset)
     {
-        if (dragging)
-            motion += dt;
+        dragging = dragging && !game.rolled && !game.settled && !game.betting;
+        if (dragging) motion += dt;
         cup.GetComponentInChildren<MeshRenderer>().sharedMaterial.color = game.cupStyle == 0 ? new Color(.19f, .065f, .035f) : new Color(.55f, .32f, .1f);
         soundWait -= dt;
         if (Application.isPlaying && dragging && soundWait <= 0)
@@ -241,10 +241,17 @@ internal sealed class DiceTableVisual
                 shownTypes[i] = game.equipment[i];
             }
 
-            dice[i].localPosition = dragging ? new Vector3(Mathf.Sin(motion * 19 + i * 2) * .8f, .65f + Mathf.Abs(Mathf.Cos(motion * 23 + i)) * .6f, Mathf.Cos(motion * 17 + i * 2) * .8f) : new Vector3((i - 1) * (game.rolled ? 1.65f : .6f), .55f, 0);
-            if (!game.rolled)
-                dice[i].localPosition += new Vector3(offset.x * .012f, 0, offset.y * -.008f);
-            dice[i].localRotation = dragging ? Quaternion.Euler(motion * 750 + i * 80, motion * 530, motion * 910) : Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i]) + 1));
+            dice[i].localScale = Vector3.one * (game.rolled ? 1f : .65f);
+            if (!game.rolled) {
+                // Cube circumsphere radius < .9; keep centers safely inside the inner wall.
+                Vector3 local = new Vector3((i-1)*.55f, 1f, 0);
+                if (dragging) local += new Vector3(Mathf.Sin(motion*19+i*2)*.06f, Mathf.Sin(motion*23+i)*.06f, Mathf.Cos(motion*17+i*2)*.12f);
+                dice[i].position = cup.TransformPoint(local);
+                dice[i].rotation = cup.rotation * (dragging ? Quaternion.Euler(motion*750+i*80,motion*530,motion*910) : Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i])+1)));
+            } else {
+                dice[i].localPosition = new Vector3((i-1)*1.65f,.55f,0);
+                dice[i].localRotation = Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i])+1));
+            }
         }
     }
 

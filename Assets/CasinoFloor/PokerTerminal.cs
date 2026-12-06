@@ -182,7 +182,7 @@ internal sealed class PokerTerminal
 
     bool RequestShortcut(string id){
         if(IsPaused||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
-        if(id=="wrist"&&hand.GetSnapshot().Stash==null)return true;
+        if(id=="wrist")return true; // Showing the hand is a posture, never a skill or input mode.
         if(id!="wrist"&&(id=="bottom7"?hand.GetSnapshot().Bottom:hand.GetSnapshot().Top).All(slot=>slot.CardId.HasValue))return true;
         return StartCommand(new Command{Skill=id=="wrist"?Skill.PresentStash:id=="bottom7"?Skill.PeekBottomSeven:Skill.PeekSeven});
     }

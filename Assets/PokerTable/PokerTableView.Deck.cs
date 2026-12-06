@@ -109,7 +109,7 @@ public sealed partial class PokerTableView {
         string[] allyNames={"Report","Cover","Hold","Call","Raise","Fold"};
         for(int i=0;i<6;i++){string id=allyIds[i];allyButtons[i]=MakeButton(tray,allyNames[i],8+(i%3)*108,109+(i/3)*29,102,25,()=>SkillRequested?.Invoke(id));}
         for(int seat=0;seat<3;seat++){
-            var hit=Block(seats[seat].Root,"Deal target",0,0,240,130,new Color(0,0,0,0));hit.raycastTarget=true;BindPointer(hit.gameObject,"seat:"+seat,false);
+            var hit=Block(seats[seat].Root,"Deal target",0,0,240,130,new Color(0,0,0,0));hit.raycastTarget=false;BindPointer(hit.gameObject,"seat:"+seat,false);
             var ally=hit.gameObject.AddComponent<AllyGesture>();int guestIndex=seat;ally.Trigger=()=>{if(!IsPaused&&liveState!=null&&liveState.Seats[guestIndex].IsPartner)SkillRequested?.Invoke("cover");};
             for(int c=0;c<2;c++)BindCard(seats[seat].HoleCards[c],"hole:"+seat+":"+c);
         }

@@ -15,7 +15,11 @@ namespace DealerPrototype
         public bool rolled, settled = true, failed, allySignal;
         public float seconds = 20, alert;
         public int shakes, digitalChanges;
+        public int[] programmed = {0,0,0};
         public bool betting;
+        public float betDelay;
+        public int encouragement;
+        public bool replacementUsed;
         public int cupStyle;
         [NonSerialized] internal float SkillExposureMultiplier = 1f;
 
@@ -23,7 +27,9 @@ namespace DealerPrototype
         {
             if (!betting || guest < 0 || guest >= visitors || cash[guest] <= 0 || stakes[guest] > 0)
                 return false;
-            stakes[guest] = Math.Min(cash[guest], guest == 0 ? 10 : 30);
+            int baseStake = guest == 0 ? 10 : guest == 1 ? 20 : 15;
+            int willingness = baseStake + random.Next(0, 4) * 5 + encouragement * 5 + (allyWins > 0 ? 10 : 0);
+            stakes[guest] = Math.Min(cash[guest], willingness);
             big[guest] = onBig;
             cash[guest] -= stakes[guest];
             house += stakes[guest];
@@ -68,15 +74,18 @@ namespace DealerPrototype
                     funded = true;
             if (!funded)
                 return false;
+            bool wasFailed = failed;
             round++;
             roundId = Guid.NewGuid().ToString("N");
             settled = rolled = failed = allySignal = false;
             betting = true;
+            betDelay = 2.5f; encouragement = 0; replacementUsed = false;
             seconds = 20;
             nudges = 0;
             shakes = digitalChanges = 0;
+            Array.Clear(programmed,0,programmed.Length);
             net = 0;
-            alert = Math.Max(0, alert - 8);
+            alert = Math.Max(0, (wasFailed ? 40 : alert) - 8);
             Array.Clear(stakes, 0, stakes.Length);
             SampleDice();
             message = "";
@@ -88,8 +97,8 @@ namespace DealerPrototype
             if (betting || settled || rolled || allySignal || stakes[0] == 0)
                 return false;
             allySignal = true;
-            big[0] = Total >= 11;
-            alert += 4 * SkillExposureMultiplier;
+            // An ally can distract observers, never rewrite a locked wager.
+            alert = Math.Max(0, alert - 6);
             seconds = Math.Max(0, seconds - 1);
             return true;
         }
@@ -127,7 +136,7 @@ namespace DealerPrototype
             {
                 int type = equipment[i];
                 int face = Faces[type][random.Next(6)];
-                dice[i] = type == 2 && random.NextDouble() < .5 ? 6 : face;
+                dice[i] = (type == 3 || type == 4) && programmed[i] > 0 ? programmed[i] : type == 2 && random.NextDouble() < .5 ? 6 : face;
             }
         }
 
@@ -136,6 +145,7 @@ namespace DealerPrototype
             if (betting || settled || rolled || slot < 0 || slot > 2 || equipment[slot] != 4 || value < 1 || value > 6 || seconds < 3 || digitalChanges >= 1)
                 return false;
             dice[slot] = value;
+            programmed[slot] = value;
             seconds -= 3;
             alert += 10 * SkillExposureMultiplier;
             digitalChanges++;
@@ -153,22 +163,49 @@ namespace DealerPrototype
 
         public bool Nudge(int slot, int direction)
         {
-            if (!rolled || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || nudges >= 1 || seconds < 2)
+            if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || nudges >= 1 || seconds < 2)
                 return false;
             int next = Math.Max(1, Math.Min(6, dice[slot] + Math.Sign(direction)));
             dice[slot] = next;
+            programmed[slot] = next;
             nudges++;
             seconds -= 2;
             alert += 14 * SkillExposureMultiplier;
             return true;
         }
 
+        public bool Encourage(int guest)
+        {
+            if (!betting || guest < 0 || guest >= visitors || stakes[guest] != 0 || encouragement >= 2) return false;
+            encouragement++; alert += 2 * SkillExposureMultiplier; return true;
+        }
+
+        // Replacement is an attempted sleight, not a free loadout change.
+        public bool ReplaceDie(int slot, int type, float marker)
+        {
+            if (settled || rolled || shakes > 0 || replacementUsed || slot < 0 || slot > 2 || type < 0 || type > 4 || float.IsNaN(marker) || marker < 0 || marker > 1) return false;
+            replacementUsed = true;
+            float miss = Math.Abs(marker - .5f);
+            if (miss > .32f) { alert = 40; failed = true; message = "INSPECTION"; for(int i=0;i<stakes.Length;i++){cash[i]+=stakes[i];house-=stakes[i];stakes[i]=0;} net=0; settled=true; betting=false; return true; }
+            equipment[slot] = type; programmed[slot] = 0;
+            alert += (miss <= .14f ? 1 : 14) * SkillExposureMultiplier;
+            SampleDice(); return true;
+        }
+
         public void Tick(float dt)
         {
             if (dt < 0 || float.IsNaN(dt) || float.IsInfinity(dt))
                 throw new ArgumentException();
-            if (settled || betting)
+            if (settled) return;
+            if (betting)
+            {
+                betDelay -= dt;
+                if (betDelay <= 0) {
+                    for (int i = 0; i < visitors; i++) if (cash[i] > 0 && stakes[i] == 0) { PlaceBet(i, random.NextDouble() < .5); break; }
+                    betDelay = 1.4f;
+                }
                 return;
+            }
             seconds = Math.Max(0, seconds - dt);
             if (seconds == 0)
             {
@@ -224,7 +261,7 @@ namespace DealerPrototype
             }
             else
                 allyWins = 0;
-            failed = alert >= 80;
+            failed = failed || alert >= 80;
             if (failed)
             {
                 alert = 40;

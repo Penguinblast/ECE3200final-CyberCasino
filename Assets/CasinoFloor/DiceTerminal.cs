@@ -21,6 +21,9 @@ internal sealed class DiceTerminal
     Vector2 dragOrigin, cupOffset;
     readonly DiceCupGesture gesture = new DiceCupGesture();
     bool shakeTriggered;
+    bool replacing; int replacementType; float replacementTime;
+    float ReplacementMarker => Mathf.PingPong(replacementTime * .85f, 1f);
+    string L(string zh,string en) => CasinoLanguage.Chinese ? zh : en;
     string notice = "";
     internal bool IsPaused => open && (menu || shop);
     internal bool IsShowingResult => open && Time.unscaledTime < resultVisibleUntil;
@@ -50,7 +53,7 @@ internal sealed class DiceTerminal
             return;
         visual = new DiceTableVisual();
         open = true;
-        shop = menu = help = false;
+        shop = menu = help = replacing = false;
         notice = "";
         resultVisibleUntil = 0;
         if (game.round == 0)
@@ -80,12 +83,12 @@ internal sealed class DiceTerminal
             return;
         if (Time.unscaledTime - lastMoveTime > .08f)
             moving = false;
+        if (CanInteract && replacing) replacementTime += dt;
         if (CanInteract && !game.settled)
         {
             game.SkillExposureMultiplier = ledger.Run.ExposureMultiplier(skill: true);
             game.Tick(dt);
-            if (game.settled)
-                Commit();
+            if (game.settled) { replacing = false; Commit(); }
         }
 
         visual.Update(game, dt, dragging && moving, cupOffset);
@@ -150,13 +153,14 @@ internal sealed class DiceTerminal
     void DrawContent()
     {
         Fill(new Rect(0, 81, 1280, 271), new Color(.078f, .14f, .16f));
-        Text(new Rect(40, 22, 600, 40), (game.betting ? "请先押大／押小" : game.settled ? "本轮结束" : game.seconds.ToString("F1") + " 秒") + "   警觉 " + game.alert.ToString("F0"), 22);
+        Text(new Rect(40, 22, 600, 40), (game.betting ? L("顾客正在下注", "Guests are betting") : game.settled ? "本轮结束" : game.seconds.ToString("F1") + " 秒") + "   警觉 " + game.alert.ToString("F0"), 22);
         if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
             ToggleMenu();
         if (shop)
             DrawShop();
         else
             DrawTable();
+        if (replacing && !menu && !shop) DrawReplacement();
         if (menu)
             DrawMenu();
         Text(new Rect(40, 680, 1200, 30), notice, 15);
@@ -198,7 +202,7 @@ internal sealed class DiceTerminal
         if (Button(new Rect(405, 550, 470, 45), CasinoLanguage.SwitchLabel))
             CasinoLanguage.Toggle();
         if (help)
-            Text(new Rect(365, 600, 550, 125), "拖骰盅来回摇，松手开盅。鼠标指向骰子，用左右选骰位，上下调整机械／数码骰。开盅后上推骰盅区域结算，再下拉开始下一局。双击内应配合。Esc 暂停。", 17);
+            Text(new Rect(365, 600, 550, 125), "拖骰盅来回摇，松手开盅。Q 打开袖口换骰，方向键选择，点击停针。双击顾客劝注。开盅前用方向键调整机械／数码骰。开盅后上推骰盅区域结算，再下拉开始下一局。双击内应配合。Esc 暂停。", 17);
     }
 
     static void Fill(Rect rect, Color color)
@@ -280,32 +284,16 @@ internal sealed class DiceTerminal
                 Fill(new Rect(x + 65, 195 - 85 * Mathf.Clamp01(game.alert / 100), 7, 85 * Mathf.Clamp01(game.alert / 100)), new Color(.8f, .3f, .18f));
                 Chips(x + 85, 245, game.cash[i]);
                 Chips(x - 15, 315, game.stakes[i]);
-                Text(new Rect(x - 55, 275, 120, 28), game.big[i] ? "大" : "小", 19);
-            }
-
-            if (game.betting && present && game.stakes[i] == 0 && game.cash[i] > 0)
-            {
-                var small = new Rect(x - 65, 270, 60, 44);
-                var big = new Rect(x + 5, 270, 60, 44);
-                Fill(small, new Color(.12f, .28f, .24f));
-                Fill(big, new Color(.3f, .18f, .13f));
-                Text(small, "小", 22);
-                Text(big, "大", 22);
-                if (CanInteract && Event.current.type == EventType.MouseDown && Event.current.button == 0 && (small.Contains(Event.current.mousePosition) || big.Contains(Event.current.mousePosition)))
-                {
-                    game.PlaceBet(i, big.Contains(Event.current.mousePosition));
-                    Save();
-                    Event.current.Use();
-                }
+                Text(new Rect(x - 55, 275, 120, 28), game.stakes[i] > 0 ? (game.big[i] ? "大" : "小") : game.betting ? L("考虑中", "Thinking") : "", 19);
             }
 
             if (portrait.Contains(Event.current.mousePosition))
             {
                 Text(new Rect(x - 100, 65, 210, 28), i == 0 ? "内应" : i == 1 ? "赌客" : "新赌客", 18);
                 var ev = Event.current;
-                if (i == 0 && ev.type == EventType.MouseDown && ev.button == 0 && ev.clickCount == 2 && CanInteract)
+                if (ev.type == EventType.MouseDown && ev.button == 0 && ev.clickCount == 2 && CanInteract && !replacing)
                 {
-                    if (game.Signal())
+                    if (game.betting ? game.Encourage(i) : i == 0 && game.Signal())
                         Save();
                     ev.Use();
                 }
@@ -327,6 +315,24 @@ internal sealed class DiceTerminal
 
     bool HandleTableInput(EventType type, Vector2 pointer, int button, KeyCode key)
     {
+        if (type == EventType.KeyDown && key == KeyCode.Q && !game.settled && !game.rolled && game.shakes == 0 && !game.replacementUsed) {
+            replacing = !replacing; replacementTime = 0; replacementType = game.equipment[slot]; CancelDrag(); return true;
+        }
+        if (replacing) {
+            if (type == EventType.KeyDown && (key == KeyCode.LeftArrow || key == KeyCode.RightArrow)) { slot = (slot + (key == KeyCode.LeftArrow ? 2 : 1)) % 3; return true; }
+            if (type == EventType.KeyDown && (key == KeyCode.UpArrow || key == KeyCode.DownArrow)) {
+                int step = key == KeyCode.UpArrow ? 1 : 4;
+                for(int i=0;i<5;i++){replacementType=(replacementType+step)%5;if(ledger.OwnsDice(replacementType))break;} return true;
+            }
+            if ((type == EventType.MouseDown && button == 0) || (type == EventType.KeyDown && key == KeyCode.Space)) {
+                if (ledger.OwnsDice(replacementType) && game.ReplaceDie(slot,replacementType,ReplacementMarker)) {
+                    notice = game.failed ? L("换骰暴露，本轮核查，下注已退回", "Swap exposed: inspection, bets refunded") : L("换骰完成", "Die replaced");
+                    if(game.settled) { Commit(); notice=L("换骰暴露，本轮核查，下注已退回", "Swap exposed: inspection, bets refunded"); } else Save();
+                }
+                replacing=false; return true;
+            }
+            return type == EventType.MouseDrag || type == EventType.MouseUp;
+        }
         if (type == EventType.MouseDown && button == 0 && !game.betting && visual.CupRect(MiniatureArea).Contains(pointer))
         {
             dragging = true;
@@ -339,9 +345,9 @@ internal sealed class DiceTerminal
 
         if (type == EventType.MouseDrag && dragging)
         {
-            moving = (pointer - dragOrigin).sqrMagnitude > 16;
+            moving = !game.rolled && !game.settled && (pointer - dragOrigin).sqrMagnitude > 16;
             lastMoveTime = Time.unscaledTime;
-            cupOffset = Vector2.ClampMagnitude(pointer - dragOrigin, 120);
+            cupOffset = game.rolled || game.settled ? Vector2.zero : Vector2.ClampMagnitude(pointer - dragOrigin, 120);
             bool shaken = gesture.Move(pointer.x);
             if (!game.rolled && !game.settled && !shakeTriggered && shaken)
             {
@@ -396,7 +402,7 @@ internal sealed class DiceTerminal
                 int step = key == KeyCode.UpArrow ? 1 : -1;
                 if (game.settled && step < 0)
                     BeginBetting();
-                else if (game.rolled && game.equipment[slot] == 3)
+                else if (!game.rolled && game.equipment[slot] == 3)
                 {
                     if (game.Nudge(slot, step))
                         Save();
@@ -433,10 +439,22 @@ internal sealed class DiceTerminal
         return false;
     }
 
+    void DrawReplacement()
+    {
+        Fill(new Rect(310,390,660,190),new Color(.02f,.04f,.05f,.98f));
+        Text(new Rect(330,402,620,40),L("袖口换骰 · 位置 ","Sleeve swap · Slot ")+(slot+1)+"  "+Names[replacementType],20);
+        var bar=new Rect(350,470,580,24);
+        Fill(bar,new Color(.7f,.12f,.1f));
+        Fill(new Rect(bar.x+bar.width*.18f,bar.y,bar.width*.64f,24),new Color(.9f,.5f,.1f));
+        Fill(new Rect(bar.x+bar.width*.36f,bar.y,bar.width*.28f,24),new Color(.15f,.7f,.32f));
+        Fill(new Rect(bar.x+ReplacementMarker*bar.width-3,bar.y-7,6,38),Color.white);
+        Text(new Rect(330,520,620,50),L("← → 选位置   ↑ ↓ 选已购骰子   点击 / 空格停针\n绿：轻微风险  橙：警觉上升  红：立即暴露", "← → slot   ↑ ↓ owned die   Click / Space to stop\nGreen: low risk   Orange: alert   Red: exposed"),16);
+    }
+
     void DrawRoundStatus()
     {
         if (game.betting)
-            Text(new Rect(450, 600, 450, 35), "点击各位赌客前的大／小区域下注", 18);
+            Text(new Rect(310, 600, 800, 35), L("顾客自主下注 · 双击顾客劝注 · Q 换骰", "Guests choose bets · Double-click to encourage · Q swap dice"), 18);
         if (!game.settled)
             Text(new Rect(470 + slot * 100, 560, 210, 30), Names[game.equipment[slot]], 16);
         if (game.rolled)

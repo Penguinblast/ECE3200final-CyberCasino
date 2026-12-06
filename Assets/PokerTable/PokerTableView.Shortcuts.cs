@@ -6,7 +6,7 @@ public sealed partial class PokerTableView {
     public Func<string,bool> ShortcutRequested;
     int selectedDeck=-1;bool lastA,lastD;float keyStart=-10;int firstKey;
     bool previousA,previousD;
-    string keyboardHand;bool previousQ,previousChord,wristAccepted,peekAccepted;
+    string keyboardHand;
     public bool WristVisible { get; private set; }
     RectTransform leftArm;CanvasGroup armGroup;CardDisplay wristCard;
     GameObject fan;readonly CardDisplay[] fanCards=new CardDisplay[7];
@@ -16,7 +16,7 @@ public sealed partial class PokerTableView {
         Block(leftArm,"Sleeve cloth",0,17,204,69,Rgb(0x253A4B));
         Block(leftArm,"Cuff",184,17,20,69,Gold);
         var palm=Block(leftArm,"Left hand",204,24,88,55,Rgb(0xD9AD8E));
-        palm.raycastTarget=true;BindPointer(palm.gameObject,"stash",false);
+        palm.raycastTarget=false;BindPointer(palm.gameObject,"stash",false); // Drop target only: never intercept card clicks.
         Block(leftArm,"Thumb",211,66,35,19,Rgb(0xD9AD8E));
         for(int i=0;i<4;i++)Block(leftArm,"Finger "+i,272,25+i*14,25-i*2,11,Rgb(0xE7BE9E));
         wristCard=BuildCard(leftArm,"Card from sleeve",219,-7,52,73,true);
@@ -34,17 +34,14 @@ public sealed partial class PokerTableView {
         if(leftArm==null)BuildShortcutVisuals();
         settingsButton.transform.SetAsLastSibling();
         if(IsPaused)settingsOverlay.transform.SetAsLastSibling();
-        bool chord=a&&d;
-        if(keyboardHand!=liveState.HandId){keyboardHand=liveState.HandId;previousQ=false;previousChord=false;wristAccepted=peekAccepted=false;}
-        if(q&&!previousQ)wristAccepted=liveState.CanOperate&&ShortcutRequested!=null&&ShortcutRequested("wrist");
+        if(keyboardHand!=liveState.HandId){selectedDeck=-1;previousA=previousD=false;firstKey=0;keyboardHand=liveState.HandId;}
         bool pressA=a&&!previousA,pressD=d&&!previousD;
-        if(pressA&&firstKey==2&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate)ShortcutRequested?.Invoke("bottom7");firstKey=0;}
+        if(pressA&&pressD){if(liveState.CanOperate)ShortcutRequested?.Invoke("peek7");firstKey=0;}
+        else if(pressA&&firstKey==2&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate)ShortcutRequested?.Invoke("bottom7");firstKey=0;}
         else if(pressD&&firstKey==1&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate)ShortcutRequested?.Invoke("peek7");firstKey=0;}
         else if(pressA||pressD){firstKey=pressA?1:2;keyStart=Time.unscaledTime;}
         previousA=a;previousD=d;
-        previousQ=q;previousChord=chord;
-        if(!q)wristAccepted=false;if(!chord)peekAccepted=false;
-        bool showWrist=q&&wristAccepted&&liveState.CanOperate&&!liveState.Resolving;
+        bool showWrist=q&&!IsPaused&&liveState.CanOperate;
         WristVisible=showWrist;
         float blend=1-Mathf.Exp(-18*Time.unscaledDeltaTime);
         leftArm.anchoredPosition=Vector2.Lerp(leftArm.anchoredPosition,new Vector2(showWrist?-5:-310,-427),blend);
