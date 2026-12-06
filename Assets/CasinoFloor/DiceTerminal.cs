@@ -168,6 +168,7 @@ internal sealed partial class DiceTerminal
         else
             DrawTable();
         if (replacing && !menu && !shop) DrawReplacement();
+        DrawDiceController();
         DrawActionGuide();
         if(game.ReceptionEnded && Time.unscaledTime>=payoutUntil && !ledger.Run.HasOffer && !menu && !shop)DrawReceptionEnd();
         if (menu)
@@ -273,7 +274,6 @@ internal sealed partial class DiceTerminal
         Text(new Rect(85, 580, 1100, 60), "左右键选择装备位置。Esc 返回赌桌。", 18);
     }
 
-    Vector2 hoverPointer;
     void DrawTable()
     {
         if (felt)
@@ -299,6 +299,7 @@ internal sealed partial class DiceTerminal
         if(Time.unscaledTime<payoutUntil)return false;
         if (HandleSleeveInput(type,pointer,button,key)) return true;
         if (replacing) return false;
+        if(HandleControllerInput(type,pointer,button,key))return true;
         if (type == EventType.MouseDown && button == 0 && !game.betting && visual.CupRect(MiniatureArea).Contains(pointer))
         {
             if (Time.unscaledTime < payoutUntil) return false;
@@ -352,41 +353,8 @@ internal sealed partial class DiceTerminal
 
         if (type == EventType.KeyDown)
         {
-            if (key == KeyCode.LeftArrow)
-            {
-                slot = (slot + 2) % 3;
-                return true;
-            }
-
-            if (key == KeyCode.RightArrow || key == KeyCode.Tab)
-            {
-                slot = (slot + 1) % 3;
-                return true;
-            }
-
-            if (key == KeyCode.UpArrow || key == KeyCode.DownArrow)
-            {
-                int step = key == KeyCode.UpArrow ? 1 : -1;
-                if (game.settled && step < 0)
-                    BeginBetting();
-                else if (!game.rolled && game.equipment[slot] == 3)
-                {
-                    if (game.Nudge(slot, step))
-                        Save();
-                }
-                else if (!game.rolled && game.equipment[slot] == 4)
-                {
-                    if (game.SetDigital(slot, Mathf.Clamp(game.dice[slot] + step, 1, 6)))
-                        Save();
-                }
-                else if (game.rolled && step > 0)
-                {
-                    game.Settle();
-                    Commit();
-                }
-
-                return true;
-            }
+            if(key==KeyCode.DownArrow&&game.settled){BeginBetting();return true;}
+            if(key==KeyCode.UpArrow&&game.rolled&&!game.settled){game.Settle();Commit();return true;}
 
             if (key == KeyCode.Space && game.rolled && !game.settled)
             {
@@ -396,12 +364,6 @@ internal sealed partial class DiceTerminal
             }
         }
 
-        if (type == EventType.MouseMove && !dragging && (pointer - hoverPointer).sqrMagnitude > 4)
-        {
-            hoverPointer = pointer;
-            if (pointer.y > 350 && pointer.y < 550)
-                slot = Mathf.Clamp(Mathf.RoundToInt((pointer.x - 540) / 100), 0, 2);
-        }
 
         return false;
     }

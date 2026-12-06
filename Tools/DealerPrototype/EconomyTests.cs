@@ -19,7 +19,7 @@ class EconomyTests {
   }
   C(weightedSix>normalSix*2,"Weighted die significantly favors six");
   var mechanical=new DiceTableGame(12);mechanical.Equip(0,3);mechanical.BeginBetting();while(mechanical.betting)mechanical.Tick(3);int sign=mechanical.dice[0]==6?-1:1;int expected=mechanical.dice[0]+sign;C(mechanical.Nudge(0,sign),"Mechanical control");mechanical.Shake();C(mechanical.dice[0]==expected,"Mechanical setting survives shake");
-  var digital=new DiceTableGame(13);digital.Equip(0,4);digital.BeginBetting();while(digital.betting)digital.Tick(3);C(digital.SetDigital(0,6),"Digital control");digital.Shake();C(digital.dice[0]==6,"Digital target survives shake");
+  var digital=new DiceTableGame(13);digital.Equip(0,4);digital.BeginBetting();while(digital.betting)digital.Tick(3);if(digital.dice[0]==6)C(digital.SetDigital(0,5),"Digital alternate target");C(digital.SetDigital(0,6),"Digital control");digital.Shake();C(digital.dice[0]==6,"Digital target survives shake");
   Console.WriteLine("PASS: "+checks+" shared economy / inventory / reception checks");
  }
 }

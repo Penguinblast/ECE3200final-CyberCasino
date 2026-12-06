@@ -151,14 +151,16 @@ namespace DealerPrototype
             }
         }
 
+        public const float MechanicalAdjustTime=2, DigitalAdjustTime=2;
+        public const float MechanicalAdjustExposure=4, DigitalAdjustExposure=6;
         public bool SetDigital(int slot, int value)
         {
-            if (betting || settled || rolled || slot < 0 || slot > 2 || equipment[slot] != 4 || value < 1 || value > 6 || seconds < 3 || digitalChanges >= 1)
+            if (betting || settled || rolled || slot < 0 || slot > 2 || equipment[slot] != 4 || value < 1 || value > 6 || seconds < DigitalAdjustTime || dice[slot] == value)
                 return false;
             dice[slot] = value;
             programmed[slot] = value;
-            seconds -= 3;
-            alert += 10 * SkillExposureMultiplier;
+            seconds -= DigitalAdjustTime;
+            alert += DigitalAdjustExposure * SkillExposureMultiplier;
             digitalChanges++;
             return true;
         }
@@ -174,14 +176,15 @@ namespace DealerPrototype
 
         public bool Nudge(int slot, int direction)
         {
-            if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || nudges >= 1 || seconds < 2)
+            if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || direction == 0 || seconds < MechanicalAdjustTime)
                 return false;
             int next = Math.Max(1, Math.Min(6, dice[slot] + Math.Sign(direction)));
+            if(next==dice[slot])return false;
             dice[slot] = next;
             programmed[slot] = next;
             nudges++;
-            seconds -= 2;
-            alert += 14 * SkillExposureMultiplier;
+            seconds -= MechanicalAdjustTime;
+            alert += MechanicalAdjustExposure * SkillExposureMultiplier;
             return true;
         }
 
