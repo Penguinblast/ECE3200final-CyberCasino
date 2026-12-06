@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Startup/CasinoStartup.scene
+    guid: 5bd04cf67fef4c1da9f6230612f27194
+  - enabled: 1
     path: Assets/CasinoFloor/CasinoLobby.scene
     guid: d05335dbfd774e26b01500000000001c
   - enabled: 1

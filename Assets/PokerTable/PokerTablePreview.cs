@@ -50,7 +50,7 @@ namespace CyberCasino.Poker
 
             view = GetComponent<PokerTableView>();
             if (!string.IsNullOrEmpty(lobbyScenePath))
-                view.SetLobbyAction(ReturnToLobby);
+                view.SetLobbyAction(ReturnToLobby, CasinoStartupMenu.PracticeOpenedFromMenu);
 
             state = new PokerTableState
             {
@@ -127,7 +127,9 @@ namespace CyberCasino.Poker
         {
             float duration = view.ButtonClickDuration;
             if (duration > 0) yield return new WaitForSecondsRealtime(duration);
-            SceneManager.LoadScene(lobbyScenePath);
+            string destination = CasinoStartupMenu.PracticeOpenedFromMenu ? CasinoStartupMenu.MenuScene : lobbyScenePath;
+            CasinoStartupMenu.ClearPracticeEntry();
+            SceneManager.LoadScene(destination);
         }
 
         private void NewHand()

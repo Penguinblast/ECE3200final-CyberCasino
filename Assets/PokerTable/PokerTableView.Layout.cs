@@ -38,6 +38,7 @@ namespace CyberCasino.Poker
         private Button settlementNext;
         private GameObject settlementOverlay;
         private Action lobbyAction;
+        private bool exitToMenu;
         private Action handAction;
         private Action windowAction;
         private Action nextAction;
@@ -49,6 +50,11 @@ namespace CyberCasino.Poker
             foreach (var entry in localizedLabels)
                 entry.Label.text = T(entry.Key);
             languageLabel.text = SwitchLabel;
+            if (exitToMenu)
+            {
+                lobbyButton.GetComponentInChildren<Text>(true).text = Chinese ? "\u4e3b\u83dc\u5355 [Esc]" : "Menu [Esc]";
+                settlementReturn.GetComponentInChildren<Text>(true).text = Chinese ? "\u8fd4\u56de\u4e3b\u83dc\u5355" : "Return to main menu";
+            }
             if (reactionNotice.activeSelf) RenderLatestReaction();
         }
 
@@ -58,6 +64,14 @@ namespace CyberCasino.Poker
             lobbyAction = exit;
             lobbyButton.gameObject.SetActive(exit != null);
             settlementReturn.gameObject.SetActive(exit != null);
+        }
+
+        internal void SetLobbyAction(Action exit, bool returnToMenu)
+        {
+            SetLobbyAction(exit);
+            exitToMenu = returnToMenu;
+            displayedChinese = null;
+            RefreshLanguage();
         }
 
         internal void SetHandAction(string label, Action action)

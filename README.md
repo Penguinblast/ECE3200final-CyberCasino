@@ -1,10 +1,10 @@
 # ECE3200final-CyberCasino
 
-Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/CasinoFloor/CasinoLobby.scene` and press **Play**. The lobby is also the startup scene for builds.
+Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/Startup/CasinoStartup.scene` and press **Play**. Builds open on this main menu, which features the bilingual CyberCasino2027 title and animated rain. Choose **Enter Casino** to open the lobby.
 
-The interface starts in Simplified Chinese. Use **English** or **简体中文** in the top bar to change languages, including while connected to a table. The game remembers the choice on this device.
+The interface starts in Simplified Chinese. Use **English** or **简体中文** on the main menu or in the in-game top bar to change languages, including while connected to a table. The game remembers the choice on this device.
 
-Choose **Poker practice** from the lobby to try the dealer-window and dealing preview. Practice uses sample hands and a sample pot. Connect to either poker table on the floor for the casino's live game.
+Choose **Poker Practice** from the main menu or lobby to try the dealer-window and dealing preview. Press **Esc** to return to the screen you came from. Practice uses sample hands and a sample pot. Connect to either poker table on the floor for the casino's live game.
 
 The bundled UI font is a subset of Noto Sans SC, distributed under the [SIL Open Font License](Assets/FontLicenses/NotoSansSC-OFL.txt).
 
