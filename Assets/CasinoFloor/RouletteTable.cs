@@ -165,7 +165,9 @@ internal sealed class RouletteTable
     {
         foreach (GuestState guest in game.Snapshot.Guests)
         {
-            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.BeginHorizontal(GUI.skin.box);
+            CasinoCharacterArt.DrawGuestPortrait(GUILayoutUtility.GetRect(46, 54, GUILayout.Width(46)), guest.IdentityId);
+            GUILayout.BeginVertical();
             GUILayout.Label(F("Seat {0}   {1} · {2} ({3})", guest.Seat, guest.Name,
                 GuestIdentity(guest.Identity), GuestTraits(guest.Personality)), body);
             if (Chinese) GUILayout.Label(guest.Introduction, body);
@@ -179,6 +181,7 @@ internal sealed class RouletteTable
                     GUILayout.Label(result.Outcome == GuestRoundOutcome.Win ? F("Won {0}", result.ChipDelta) :
                         F("Lost {0}", -result.ChipDelta), body);
             GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
         }
         foreach (GuestReaction reaction in game.Reactions)
             GUILayout.Label(Chinese ? reaction.Guest.Name + "：" + reaction.Line :

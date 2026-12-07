@@ -309,8 +309,9 @@ internal sealed partial class DuckRaceTable
         {
             float y = 130 + (guest.Seat - 1) * 128;
             Fill(new Rect(672, y, 304, 119), Slate);
-            GUI.Label(new Rect(684, y + 7, 282, 23), guest.Name, accent);
-            GUI.Label(new Rect(684, y + 31, 282, 22), F("Chip balance: {0}", guest.Chips), body);
+            CasinoCharacterArt.DrawGuestPortrait(new Rect(680, y + 8, 48, 45), guest.IdentityId);
+            GUI.Label(new Rect(732, y + 7, 234, 23), guest.Name, accent);
+            GUI.Label(new Rect(732, y + 31, 234, 22), F("Chip balance: {0}", guest.Chips), body);
             if (game.Phase == DuckRacePhase.Racing)
             {
                 string alert = F("Alertness {0}/100", guest.Alertness.ToString("0.#"));

@@ -1,6 +1,8 @@
 # ECE3200final-CyberCasino
 
-Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/Startup/CasinoStartup.scene` and press **Play**. Builds open on this main menu, which features the bilingual CyberCasino2027 title and animated rain. Choose **Enter Casino** to open the lobby.
+Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/Startup/CasinoStartup.scene` and press **Play**. Builds open on this main menu, which features the bilingual CyberCasino2027 title and animated rain. Choose **Enter Casino** to select one of three local save slots. The first slot also recognizes progress from earlier builds.
+
+An empty slot opens the four-panel prologue in the selected language. Click to advance or wait six seconds for the next panel. Click after the fourth panel to create the save and enter the lobby. Existing slots show player credits, level, and the last save time, and open directly in the lobby.
 
 The interface starts in Simplified Chinese. Use **English** or **简体中文** on the main menu or in the in-game top bar to change languages, including while connected to a table. The game remembers the choice on this device.
 
@@ -31,6 +33,8 @@ Contracts cover net casino profit, four distinct tables, rare results at two tab
 The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack and Baccarat use compact outcome controls. Roulette opens its live wheel.
 
 The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. Successful rounds offer the shared run upgrade. After settlement, press **Esc** to open the black market and equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
+
+The south arcade contains the Duck Race, Pinball, and Slot Machine from `develop`. The back door at the northwest end of the main hall opens the Black Market street. Select the merchant in sunglasses to open the buy and sell interface. Press **Esc** or use the marked door to return to the lobby. The street merchant starts with an empty catalog.
 
 ### Later design note
 

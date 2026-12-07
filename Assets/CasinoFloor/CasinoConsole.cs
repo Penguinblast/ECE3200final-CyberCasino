@@ -284,23 +284,41 @@ public sealed class CasinoConsole
         GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
         try
         {
-            Color accent = panel == "manager" ? Gold : Jade;
+            bool market = panel == CasinoNetwork.MarketPanel;
+            Color accent = panel == "manager" || market ? Gold : Jade;
             Fill(new Rect(0, 0, w, h), Ink);
             Border(new Rect(0, 0, w, h), Rule);
             Fill(new Rect(0, 0, w, 3), accent);
             string title = panel == "mirror" ? "Wishing mirror" :
-                panel == "manager" ? "Manager's computer" : table ? table.displayName : "Table";
+                panel == "manager" ? "Manager's computer" :
+                market ? "Black-market merchant" : table ? table.displayName : "Table";
             Text(new Rect(28, 13, 560, 21), T(ZoneName(zone)).ToUpperInvariant(), 12, accent, true);
             Text(new Rect(26, 35, 650, 45), title, 32, Paper, true);
             string exit = panel == "table" ? "Return to lobby" : "Disconnect";
             if (Button(new Rect(w - 160, 25, 130, 38), exit, Mist)) { back(); return; }
             Fill(new Rect(1, 91, w - 2, 1), Rule);
+            if (market)
+            {
+                DrawMarket();
+                return;
+            }
             Fill(new Rect(335, 92, 1, h - 92), Rule);
             if (panel == "mirror") DrawMirror(session);
             else if (panel == "manager") DrawManager(session);
             else if (table) DrawTable(session, table.anchorId);
         }
         finally { GUI.EndGroup(); }
+    }
+
+    void DrawMarket()
+    {
+        Fill(new Rect(499, 92, 1, 425), Rule);
+        Text(new Rect(28, 112, 442, 42), "Buy items", 23, Gold, true);
+        Text(new Rect(528, 112, 442, 42), "Sell items", 23, Jade, true);
+        Fill(new Rect(28, 164, 444, 303), Slate);
+        Fill(new Rect(528, 164, 444, 303), Slate);
+        Text(new Rect(44, 175, 412, 278), "No items available", 18, Mist, false, TextAnchor.MiddleCenter);
+        Text(new Rect(544, 175, 412, 278), "No items to sell", 18, Mist, false, TextAnchor.MiddleCenter);
     }
 
     void DrawMirror(CasinoSession session)
@@ -573,6 +591,7 @@ public sealed class CasinoConsole
         {
             case "restroom": return "Restroom";
             case "office": return "Executive office";
+            case CasinoNetwork.MarketZone: return "Black Market";
             default: return "Casino floor";
         }
     }

@@ -7,6 +7,13 @@ public sealed class CasinoNetwork : MonoBehaviour
 {
     const float ConnectionTime = 0.5f;
     const string Lobby = "lobby";
+    internal const string MarketZone = "market";
+    internal const string MarketPanel = "merchant";
+    const string MarketDoor = "room.market";
+    const string MarketStreet = "region.market";
+    const string MarketTrader = "device.merchant";
+    const string MarketExit = "exit.market";
+    static readonly Rect LobbyFrame = Rect.MinMaxRect(0f, -22.5f, 40f, 3.4f);
     internal const string SlotPanelId = "slots";
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
@@ -26,10 +33,11 @@ public sealed class CasinoNetwork : MonoBehaviour
     Camera feed;
     CasinoAnchor hover, destination, activeTable;
     string nextZone;
-    float elapsed, connectionStarted, leftLight, rightLight;
+    float elapsed, connectionStarted, leftLight, rightLight, streetLight;
     Vector2 startCenter;
     float startSize;
     MirrorVisitor visitor;
+    CasinoCrowd crowd;
     bool focused = true;
     bool applicationPaused;
     bool PlayPaused => !focused || applicationPaused || (dice != null && dice.IsPaused);
@@ -54,14 +62,15 @@ public sealed class CasinoNetwork : MonoBehaviour
             nodes.Add(node.anchorId, node);
             if (node.anchorId.StartsWith("table.")) tables.Add(node);
         }
+        crowd = new CasinoCrowd(transform, nodes);
         visitor = new MirrorVisitor(transform, nodes);
         if (pokerViewPrefab)
-            poker = new PokerTerminal(pokerViewPrefab, transform, Session, nodes, Back);
+            poker = new PokerTerminal(pokerViewPrefab, transform, Session, Back);
         if (nodes.TryGetValue(DiceTerminal.AnchorId, out var diceTable))
         {
             diceTable.displayName = "Three-Dice Table";
             dice = new DiceTerminal(Session, Back, pokerViewPrefab ? pokerViewPrefab.FeltSprite : null,
-                new[] { GuestSprite("npc.guest1"), GuestSprite("npc.guest2"), GuestSprite("npc.guard1") });
+                new[] { CasinoCharacterArt.Guest(3), CasinoCharacterArt.Guest(13), CasinoCharacterArt.Guest(8) });
         }
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);
@@ -73,7 +82,10 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Update()
     {
         if (!PlayPaused)
+        {
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
+            crowd.Tick(Time.deltaTime);
+        }
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
         if (focused) duckRace.Tick(Time.unscaledDeltaTime);
@@ -118,6 +130,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         hover = onMap ? FindTarget(feed.ScreenToWorldPoint(pointer)) : null;
         leftLight = LightLevel(leftLight, "room.restroom");
         rightLight = LightLevel(rightLight, "room.office");
+        streetLight = LightLevel(streetLight, MarketDoor);
         if (hover && primaryDown) Connect(hover);
     }
 
@@ -125,9 +138,6 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (focused && Panel == PinballTable.PanelId) pinball.FixedTick(Time.fixedDeltaTime);
     }
-
-    Sprite GuestSprite(string id) => nodes.TryGetValue(id, out var node) &&
-        node.TryGetComponent<SpriteRenderer>(out var renderer) ? renderer.sprite : null;
 
     float LightLevel(float previous, string id)
     {
@@ -142,17 +152,25 @@ public sealed class CasinoNetwork : MonoBehaviour
                 if (table.HitRect.Contains(worldPoint)) return table;
             if (nodes["room.restroom"].HitRect.Contains(worldPoint)) return nodes["room.restroom"];
             if (nodes["room.office"].HitRect.Contains(worldPoint)) return nodes["room.office"];
+            if (nodes[MarketDoor].HitRect.Contains(worldPoint)) return nodes[MarketDoor];
             return null;
         }
-        var device = nodes[Zone == "restroom" ? "device.mirror" : "device.computer"];
+        if (Zone == MarketZone && nodes[MarketExit].HitRect.Contains(worldPoint)) return nodes[MarketExit];
+        var device = ZoneDevice(Zone);
         return device.HitRect.Contains(worldPoint) ? device : null;
+    }
+
+    CasinoAnchor ZoneDevice(string zone)
+    {
+        if (zone == MarketZone) return nodes[MarketTrader];
+        return nodes[zone == "restroom" ? "device.mirror" : "device.computer"];
     }
 
     public void Connect(CasinoAnchor target)
     {
         if (!target || Session.Run.HasOffer || claimedUpgrade.HasValue || IsConnecting || Panel.Length != 0 || FindTarget(target.transform.position) != target) return;
         string id = target.anchorId;
-        string zone = id.StartsWith("room.") ? id.Substring(5) : Zone;
+        string zone = id == MarketExit ? Lobby : id.StartsWith("room.") ? id.Substring(5) : Zone;
         BeginConnection(zone, target);
     }
 
@@ -211,6 +229,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
         else if (id == "device.mirror") Panel = "mirror";
         else if (id == "device.computer") Panel = "manager";
+        else if (id == MarketTrader) Panel = MarketPanel;
     }
 
     public void Back()
@@ -251,13 +270,22 @@ public sealed class CasinoNetwork : MonoBehaviour
         float top = 58f * scale / Mathf.Max(1, Screen.height);
         float bottom = 48f * scale / Mathf.Max(1, Screen.height);
         feed.rect = new Rect(0f, bottom, 1f, 1f - top - bottom);
-        var frame = zone == Lobby ? new Rect(0f, -18f, 40f, 18f) : nodes["room." + zone].HitRect;
+        var frame = zone == Lobby ? LobbyFrame : ZoneArea(zone).HitRect;
         float margin = zone == Lobby ? 0.15f : 0.38f;
         float aspect = feed.pixelWidth / (float)Mathf.Max(1, feed.pixelHeight);
         float size = Mathf.Max(frame.height * 0.5f + margin, (frame.width * 0.5f + margin) / aspect);
         Vector2 center = Vector2.Lerp(startCenter, frame.center, progress);
         feed.transform.position = new Vector3(center.x, center.y, -10f);
         feed.orthographicSize = Mathf.Lerp(startSize, size, progress);
+    }
+
+    CasinoAnchor ZoneArea(string zone) => nodes[zone == MarketZone ? MarketStreet : "room." + zone];
+
+    float TransitionLight(string zone, float idle, float progress)
+    {
+        if (nextZone == zone) return Mathf.Lerp(idle, 1f, progress);
+        if (Zone == zone && nextZone == Lobby) return Mathf.Lerp(1f, idle, progress);
+        return idle;
     }
 
     void OnGUI()
@@ -268,33 +296,24 @@ public sealed class CasinoNetwork : MonoBehaviour
             dice.Draw();
             return;
         }
-        var left = nodes["room.restroom"];
-        var right = nodes["room.office"];
+        float transition = Mathf.Clamp01(elapsed / ConnectionTime);
         string room = Zone == Lobby ? nextZone : Zone;
         if (!string.IsNullOrEmpty(room) && room != Lobby)
         {
-            float t = Mathf.Clamp01(elapsed / ConnectionTime);
-            float outside = !IsConnecting ? 1f : (Zone == Lobby ? t : nextZone == Lobby ? 1f - t : 1f);
-            overlay.DrawOutside(feed, nodes["room." + room].HitRect, outside);
+            float outside = !IsConnecting ? 1f : (Zone == Lobby ? transition : nextZone == Lobby ? 1f - transition : 1f);
+            overlay.DrawOutside(feed, ZoneArea(room).HitRect, outside);
         }
         if (Zone == Lobby || nextZone == Lobby)
         {
-            float transition = Mathf.Clamp01(elapsed / ConnectionTime);
-            float leftFocus = nextZone == "restroom" ? transition : leftLight;
-            float rightFocus = nextZone == "office" ? transition : rightLight;
-            if (nextZone == Lobby && Zone == "restroom") leftFocus = 1f - transition;
-            if (nextZone == Lobby && Zone == "office") rightFocus = 1f - transition;
-            overlay.DrawRoomShade(feed, left, leftFocus);
-            overlay.DrawRoomShade(feed, right, rightFocus);
+            overlay.DrawRoomShade(feed, ZoneArea("restroom"), TransitionLight("restroom", leftLight, transition));
+            overlay.DrawRoomShade(feed, ZoneArea("office"), TransitionLight("office", rightLight, transition));
+            overlay.DrawRoomShade(feed, ZoneArea(MarketZone), TransitionLight(MarketZone, streetLight, transition));
         }
         if (Event.current.type == EventType.Repaint)
         {
             visitor.DrawCoins(feed);
-            if (Zone != Lobby && Panel.Length == 0 && !IsConnecting)
-            {
-                var device = nodes[Zone == "restroom" ? "device.mirror" : "device.computer"];
-                overlay.DrawBeacon(feed, device);
-            }
+            if (Panel.Length == 0 && !IsConnecting)
+                overlay.DrawBeacon(feed, Zone == Lobby ? nodes[MarketDoor] : ZoneDevice(Zone));
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
         console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice,

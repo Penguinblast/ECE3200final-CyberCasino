@@ -15,11 +15,15 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     [SerializeField] Texture2D titleWordmark;
     [SerializeField] Vector4 wordmarkUvs = new Vector4(0f, 0f, 1f, 1f);
 
-    static readonly Color Ivory = new Color32(249, 239, 221, 255);
-    static readonly Color Gold = new Color32(255, 189, 102, 255);
-    static readonly Color Teal = new Color32(158, 200, 198, 255);
+    internal static readonly Color Ivory = new Color32(249, 239, 221, 255);
+    internal static readonly Color Gold = new Color32(255, 189, 102, 255);
+    internal static readonly Color Teal = new Color32(158, 200, 198, 255);
     readonly List<Button> buttons = new List<Button>(4);
     readonly List<Text> captions = new List<Text>(4);
+    RectTransform root, backdrop, mainPage;
+    StartupSavePicker savePicker;
+    StartupPrologue prologue;
+    int pendingSlot;
     bool loading;
 
     internal static bool PracticeOpenedFromMenu { get; private set; }
@@ -40,9 +44,10 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280, 720);
         scaler.matchWidthOrHeight = 1f;
-        var root = (RectTransform)screen.transform;
+        root = (RectTransform)screen.transform;
+        backdrop = Place(root, "Startup backdrop", 0, 0, 1, 1);
 
-        var background = Place(root, "Casino exterior", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
+        var background = Place(backdrop, "Casino exterior", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
         background.texture = exterior;
         background.color = exterior ? Color.white : new Color32(21, 19, 31, 255);
         background.raycastTarget = false;
@@ -53,17 +58,19 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
             fit.aspectRatio = (float)exterior.width / exterior.height;
         }
 
-        var rain = Place(root, "Falling rain", 0, 0, 1, 1).gameObject.AddComponent<StartupRain>();
+        var rain = Place(backdrop, "Falling rain", 0, 0, 1, 1).gameObject.AddComponent<StartupRain>();
         rain.raycastTarget = false;
-        BuildTitle(Place(root, "CyberCasino title", .617f, .684f, .956f, .897f));
+        mainPage = Place(root, "Startup main page", 0, 0, 1, 1);
+        BuildTitle(Place(mainPage, "CyberCasino title", .617f, .684f, .956f, .897f));
 
-        var menu = Place(root, "Main menu", .620f, .195f, .837f, .545f);
-        AddButton(menu, "Enter casino", .758f, .966f, true, () => Open(LobbyScene));
+        var menu = Place(mainPage, "Main menu", .620f, .195f, .837f, .545f);
+        AddButton(menu, "Enter casino", .758f, .966f, true, () => ShowSavePicker());
         AddButton(menu, "Poker practice", .501f, .709f, false, () => Open(PracticeScene));
         AddButton(menu, "Quit game", .244f, .452f, false, Application.Quit);
         AddButton(menu, "Change language", .013f, .177f, false, ChangeLanguage);
-        SetNavigation();
+        SetVerticalNavigation(buttons);
         RefreshLanguage();
+        savePicker = new StartupSavePicker(root, SelectSlot, ShowMainPage);
     }
 
     void Start()
@@ -75,7 +82,79 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
             inputObject.transform.SetParent(transform, false);
             input = inputObject.GetComponent<EventSystem>();
         }
-        input.firstSelectedGameObject = buttons[0].gameObject;
+        SelectButton(buttons[0]);
+    }
+
+    void Update()
+    {
+        if (loading) return;
+        if (prologue != null && prologue.Visible)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) ShowSavePicker();
+            else prologue.Tick(Time.unscaledTime);
+        }
+        else if (savePicker.Visible && Input.GetKeyDown(KeyCode.Escape)) ShowMainPage();
+    }
+
+    void ShowMainPage()
+    {
+        savePicker.Hide();
+        backdrop.gameObject.SetActive(true);
+        mainPage.gameObject.SetActive(true);
+        SelectButton(buttons[0]);
+    }
+
+    void ShowSavePicker(string warning = "")
+    {
+        if (loading) return;
+        prologue?.Hide();
+        pendingSlot = 0;
+        backdrop.gameObject.SetActive(true);
+        mainPage.gameObject.SetActive(false);
+        SelectButton(savePicker.Show(warning));
+    }
+
+    void SelectSlot(int slot)
+    {
+        if (loading || !savePicker.Visible) return;
+        var info = CasinoSession.InspectSlot(slot);
+        if (info.State == CasinoSession.SlotState.Saved)
+        {
+            if (CasinoSession.TryOpenSlot(slot, createIfEmpty: false)) Open(LobbyScene);
+            else ShowSavePicker("The save could not be opened.");
+            return;
+        }
+        if (info.State != CasinoSession.SlotState.Empty)
+        {
+            ShowSavePicker("The save could not be opened.");
+            return;
+        }
+
+        prologue = prologue ?? new StartupPrologue(root, CompletePrologue);
+        if (!prologue.Show(CasinoLanguage.Chinese, Time.unscaledTime))
+        {
+            ShowSavePicker("The prologue could not be loaded.");
+            return;
+        }
+        pendingSlot = slot;
+        savePicker.Hide();
+        backdrop.gameObject.SetActive(false);
+        SelectButton(prologue.AdvanceButton);
+    }
+
+    void CompletePrologue()
+    {
+        if (pendingSlot == 0 || loading) return;
+        if (CasinoSession.TryOpenSlot(pendingSlot, createIfEmpty: true)) Open(LobbyScene);
+        else ShowSavePicker("Progress could not be saved.");
+    }
+
+    static void SelectButton(Button button)
+    {
+        var input = EventSystem.current;
+        if (!input) return;
+        input.firstSelectedGameObject = button.gameObject;
+        input.SetSelectedGameObject(button.gameObject);
     }
 
     void BuildTitle(RectTransform group)
@@ -112,6 +191,15 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     void AddButton(RectTransform menu, string id, float bottom, float top, bool primary, Action action)
     {
         var rect = Place(menu, id, 0, bottom, 1, top);
+        var button = CreateButton(rect, primary, action);
+        var caption = Label(Place(rect, "Caption", .082f, .05f, .83f, .95f),
+            top - bottom < .18f ? 17 : 24, primary ? Gold : Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+        buttons.Add(button);
+        captions.Add(caption);
+    }
+
+    internal static Button CreateButton(RectTransform rect, bool primary, Action action)
+    {
         var shape = rect.gameObject.AddComponent<StartupButtonShape>();
         shape.Primary = primary;
         var button = rect.gameObject.AddComponent<Button>();
@@ -124,14 +212,10 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         colors.fadeDuration = .12f;
         button.colors = colors;
         button.onClick.AddListener(() => action());
-
-        var caption = Label(Place(rect, "Caption", .082f, .05f, .83f, .95f),
-            top - bottom < .18f ? 17 : 24, primary ? Gold : Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
-        buttons.Add(button);
-        captions.Add(caption);
+        return button;
     }
 
-    void SetNavigation()
+    internal static void SetVerticalNavigation(IReadOnlyList<Button> buttons)
     {
         for (int i = 0; i < buttons.Count; i++)
             buttons[i].navigation = new Navigation
@@ -174,7 +258,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         shadow.effectDistance = new Vector2(2, -2);
     }
 
-    static Text Label(RectTransform rect, int size, Color color, TextAnchor alignment, FontStyle style)
+    internal static Text Label(RectTransform rect, int size, Color color, TextAnchor alignment, FontStyle style = FontStyle.Normal)
     {
         var text = rect.gameObject.AddComponent<Text>();
         text.font = CasinoLanguage.UiFont;
@@ -191,7 +275,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         return text;
     }
 
-    static RectTransform Place(RectTransform parent, string name, float left, float bottom, float right, float top)
+    internal static RectTransform Place(RectTransform parent, string name, float left, float bottom, float right, float top)
     {
         var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
         rect.SetParent(parent, false);

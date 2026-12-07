@@ -19,7 +19,6 @@ internal sealed class PokerTerminal
     int selectedTop = -1;
     readonly Transform host;
     readonly CasinoSession session;
-    readonly Sprite[] portraits;
     readonly Dictionary<string, GuestTableSession> guestTables = new Dictionary<string, GuestTableSession>();
     readonly List<PokerTableReaction> reactions = new List<PokerTableReaction>();
     readonly PokerTableView view;
@@ -49,16 +48,10 @@ internal sealed class PokerTerminal
 
     internal void CoverWithReward(bool covered) => view.SetCoveredByReward(covered);
 
-    internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session,
-        Dictionary<string, CasinoAnchor> nodes, Action back)
+    internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session, Action back)
     {
         this.host = host;
         this.session = session;
-        portraits = new[] {
-            nodes["npc.guest1"].GetComponent<SpriteRenderer>().sprite,
-            nodes["npc.guest2"].GetComponent<SpriteRenderer>().sprite,
-            nodes["npc.guard1"].GetComponent<SpriteRenderer>().sprite
-        };
         // Prepare the canvas and fonts at lobby startup instead of blocking the first connection.
         view = UnityEngine.Object.Instantiate(prefab, host);
         view.SkillRequested += RequestOperation;
@@ -385,7 +378,9 @@ internal sealed class PokerTerminal
                 Alertness = i < 2 && !vacant ? (float)tableGuests.Guests[i].Alertness : 0,
                 IsPartner = !vacant && i == PartnerSeat,
                 IsEscortTarget = !vacant && i == EscortSeat,
-                Portrait = portraits[i],
+                Portrait = i == 2 ? CasinoCharacterArt.SpriteFor(CasinoCharacterArt.Look.CasinoDealer) :
+                    vacant ? CasinoCharacterArt.SpriteFor(i == 0 ? CasinoCharacterArt.Look.RedJacket : CasinoCharacterArt.Look.TechHoodie) :
+                    CasinoCharacterArt.Guest(tableGuests.Guests[i].IdentityId),
                 Stack = snapshot.Stacks[i] - (payoutStarted?hand.Awards[i]-visibleAwards[i]:0),
                 Bet = payoutStarted?0:hand.Bets.Street[i],
                 HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.VisibleHoles[i]

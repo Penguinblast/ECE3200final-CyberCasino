@@ -273,7 +273,7 @@ internal sealed class DiceTerminal
             bool present = i < game.visitors;
             var portrait = new Rect(x - 55, 90, 110, 173);
             if (present && people != null && i < people.Length)
-                SpriteAt(people[i], portrait);
+                CasinoCharacterArt.DrawPortrait(portrait, people[i]);
             if (present)
             {
                 Fill(new Rect(x + 65, 110, 7, 85), new Color(.12f, .16f, .18f));

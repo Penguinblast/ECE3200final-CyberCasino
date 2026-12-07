@@ -10,7 +10,8 @@ internal sealed class CasinoFeedOverlay
 
     static float Scale => Mathf.Max(0.5f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f));
     static Color Accent(CasinoAnchor node) =>
-        node && (node.anchorId == "room.office" || node.anchorId == "device.computer") ? Amber : Mint;
+        node && (node.anchorId == "room.office" || node.anchorId == "device.computer" ||
+            node.anchorId == "device.merchant") ? Amber : Mint;
 
     internal static void Fill(Rect area, Color color)
     {

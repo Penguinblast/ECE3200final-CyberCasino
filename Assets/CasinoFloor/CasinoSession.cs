@@ -6,7 +6,7 @@ using DealerPrototype;
 using UnityEngine;
 
 /// <summary>The shared ledger for the mirror, table terminals and executive desk.</summary>
-public sealed class CasinoSession
+public sealed partial class CasinoSession
 {
     public const int ExperiencePerLevel = 3;
     // The collector's rotation is part of the meaning of existing save data.
@@ -150,9 +150,9 @@ public sealed class CasinoSession
     public string SaveWarning { get; private set; } = "";
     internal SlotMachineGame SlotMachine { get; }
 
-    public CasinoSession() : this(Path.Combine(Application.persistentDataPath, "casino-hacker-v1.json")) { }
+    public CasinoSession() : this(SlotPath(activeSlot)) { }
 
-    internal CasinoSession(SlotMachineSkillSettings settings) : this(Path.Combine(Application.persistentDataPath, "casino-hacker-v1.json"), settings) { }
+    internal CasinoSession(SlotMachineSkillSettings settings) : this(SlotPath(activeSlot), settings) { }
 
     public CasinoSession(string savePath) : this(savePath, null) { }
 
@@ -695,18 +695,22 @@ public sealed class CasinoSession
         catch (ArgumentException) { return null; }
     }
 
-    public void Save()
+    public void Save() => WriteSave(createOnly: false);
+
+    bool WriteSave(bool createOnly)
     {
+        // A separate staging file keeps readers and other running instances from seeing a partial ledger.
+        string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string pending = path + ".tmp";
             state.slotMachine = SlotMachine.Capture();
             File.WriteAllText(pending, JsonUtility.ToJson(state));
-            if (File.Exists(path)) File.Replace(pending, path, path + ".bak");
+            if (!createOnly && File.Exists(path)) File.Replace(pending, path, path + ".bak");
             else File.Move(pending, path);
             unsavedSeconds = 0;
             SaveWarning = "";
+            return true;
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
             || error is PlatformNotSupportedException)
@@ -714,6 +718,16 @@ public sealed class CasinoSession
             if (SaveWarning.Length == 0) Debug.LogWarning("Casino save: " + error.Message);
             SaveWarning = "Progress could not be saved.";
             unsavedSeconds = 0;
+            return false;
+        }
+        finally
+        {
+            if (File.Exists(pending))
+            {
+                try { File.Delete(pending); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 }

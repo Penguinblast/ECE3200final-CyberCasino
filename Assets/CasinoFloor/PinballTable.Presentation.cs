@@ -147,8 +147,9 @@ internal sealed partial class PinballTable
             Rect card = layout.Guest(i);
             float x = card.x + 12, y = card.y, width = card.width - 24;
             Fill(card, Slate);
-            GUI.Label(new Rect(x, y + 7, width, 23), guest.Name, heading);
-            GUI.Label(new Rect(x, y + 32, width, 21), F("Chip balance: {0}", guest.Chips), body);
+            CasinoCharacterArt.DrawGuestPortrait(new Rect(x, y + 5, 44, 51), guest.IdentityId);
+            GUI.Label(new Rect(x + 48, y + 7, width - 48, 23), guest.Name, heading);
+            GUI.Label(new Rect(x + 48, y + 32, width - 48, 21), F("Chip balance: {0}", guest.Chips), body);
             PinballBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
             GUI.Label(new Rect(x, y + 56, width, 21),
                 bet == null ? T("No wager") : F("{0} · {1} chips wagered", RegionName(bet.Region), bet.Amount), body);
