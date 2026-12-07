@@ -26,7 +26,6 @@ public sealed class CasinoConsole
         new Vector2Int(2, 0), new Vector2Int(0, 1), new Vector2Int(2, 1)
     };
     static readonly string[][] PokerRanks = { new[] { "2", "5", "7", "9", "J" }, new[] { "4", "4", "8", "J", "K" }, new[] { "10", "J", "Q", "K", "A" } };
-    static readonly string[][] BlackjackRanks = { new[] { "10", "7" }, new[] { "K", "Q" }, new[] { "A", "K" } };
     static readonly string[][] BaccaratRanks = { new[] { "3", "2", "5", "3" }, new[] { "3", "4", "4", "2" }, new[] { "4", "5", "3", "4" } };
     readonly Dictionary<string, int> lastModes = new Dictionary<string, int>();
     readonly Dictionary<string, string> receipts = new Dictionary<string, string>();
@@ -84,7 +83,7 @@ public sealed class CasinoConsole
     }
 
     public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice,
-        Action<Rect> drawRoulette, Action<Rect> drawDuckRace, Action<Rect> drawPinball)
+        Action<Rect> drawRoulette, Action<Rect> drawBlackjack, Action<Rect> drawDuckRace, Action<Rect> drawPinball)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -102,6 +101,7 @@ public sealed class CasinoConsole
             DrawFooter(session, width, height);
             var tableArea = LiveTableArea(width, height);
             if (panel == "roulette") drawRoulette(tableArea);
+            else if (panel == BlackjackTable.PanelId) drawBlackjack(tableArea);
             else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
@@ -465,7 +465,6 @@ public sealed class CasinoConsole
         switch (id)
         {
             case "table.baccarat": felt = new Color32(70, 37, 52, 255); break;
-            case "table.blackjack": felt = new Color32(27, 66, 69, 255); break;
             case "table.sicbo": felt = new Color32(38, 53, 76, 255); break;
             case "table.vip": felt = new Color32(61, 42, 71, 255); break;
             case "table.roulette": felt = new Color32(50, 44, 54, 255); break;
@@ -495,7 +494,7 @@ public sealed class CasinoConsole
             }
             return;
         }
-        var ranks = id == "table.blackjack" ? BlackjackRanks : id == "table.baccarat" ? BaccaratRanks : PokerRanks;
+        var ranks = id == "table.baccarat" ? BaccaratRanks : PokerRanks;
         int count = ranks[0].Length;
         float step = count == 5 ? 45 : 50;
         bool baccarat = id == "table.baccarat";

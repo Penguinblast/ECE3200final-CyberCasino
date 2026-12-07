@@ -25,6 +25,18 @@ namespace CyberCasino.GuestBehavior
 
         public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
             IReadOnlyList<BetOption> options, int? seed, int inspectionThreshold)
+            : this(tableId, catalog, seatCount, options, seed, inspectionThreshold, null)
+        {
+        }
+
+        public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+            IReadOnlyList<BetOption> options, int? seed, string firstGuestName)
+            : this(tableId, catalog, seatCount, options, seed, GuestProfile.InspectionThreshold, firstGuestName)
+        {
+        }
+
+        private GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+            IReadOnlyList<BetOption> options, int? seed, int inspectionThreshold, string firstGuestName)
         {
             RequireId(tableId, nameof(tableId));
             if (catalog == null)
@@ -36,7 +48,7 @@ namespace CyberCasino.GuestBehavior
             this.inspectionThreshold = inspectionThreshold;
             SessionId = Guid.NewGuid();
             guests = catalog.Draw(SessionId, seatCount, BetContext.CopyOptions(options),
-                new Random(seed ?? SessionId.GetHashCode()));
+                new Random(seed ?? SessionId.GetHashCode()), firstGuestName);
         }
 
         public GuestTableSnapshot GetSnapshot()
