@@ -389,7 +389,7 @@ public sealed class CasinoSession
         int tableIndex = FindTable(tableId);
         if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
             tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || tableId == DuckRaceGame.AnchorId ||
-            tableId == PinballGame.AnchorId ||
+            tableId == PinballGame.AnchorId || tableId == BlackjackGame.AnchorId ||
             RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
@@ -478,6 +478,21 @@ public sealed class CasinoSession
             targetWon: false, signature: false);
     }
 
+    internal bool RecordBlackjackRound(string roundId, BlackjackGame game, string wishGuestId)
+    {
+        if (game.Phase != BlackjackPhase.Settled) return false;
+
+        bool guestWon = game.SeatSettlements.Any(result => result.ChipDelta > 0);
+        bool signature = game.Settlements.Any(result => result.Outcome == BlackjackOutcome.NaturalWin);
+        bool houseWon = !guestWon && game.SeatSettlements.Any(result => result.ChipDelta < 0);
+        var target = game.SeatSettlements.FirstOrDefault(result => result.GuestId == wishGuestId);
+        bool targetSignature = game.Settlements.Any(result => result.GuestId == wishGuestId && result.Outcome == BlackjackOutcome.NaturalWin);
+        int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, game.HouseNetChips));
+        return RecordSettledRound(roundId, BlackjackGame.AnchorId, houseNet, guestWon,
+            targetWon: target != null && target.ChipDelta > 0, signature: signature,
+            houseWon: houseWon, targetSignature: targetSignature);
+    }
+
     internal bool RecordPinball(string roundId, PinballGame game)
     {
         if (game.Phase != PinballPhase.Settled) return false;
@@ -512,7 +527,8 @@ public sealed class CasinoSession
         return true;
     }
 
-    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false)
+    bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature,
+        bool rouletteSpin = false, bool? houseWon = null, bool? targetSignature = null)
     {
         int index = FindTable(tableId);
         if (Run.HasOffer || (!rouletteSpin && RouletteSpinsCompleted > 0) ||
@@ -521,19 +537,20 @@ public sealed class CasinoSession
         state.settledRounds.Add(roundId);
         int mode = guestWon ? (signature ? 2 : 1) : 0;
         state.result = Tables[index].Name + " / actual house net " + houseNet.ToString("+0;-0;0") + " chips.";
-        CompleteRound(index, mode, houseNet, targetWon, signature, rouletteSpin);
+        CompleteRound(index, mode, houseNet, targetWon, signature, rouletteSpin,
+            houseWon: houseWon, targetSignature: targetSignature);
         return true;
     }
 
     void CompleteRound(int tableIndex, int mode, int houseNet, bool targetWon, bool signature,
-        bool rouletteSpin = false, int baseCredits = 0, bool? houseWon = null)
+        bool rouletteSpin = false, int baseCredits = 0, bool? houseWon = null, bool? targetSignature = null)
     {
         BeginRunIfNeeded();
         int creditsBefore = Credits;
         state.houseProfit += houseNet;
         state.credits += baseCredits;
         string tableId = Tables[tableIndex].Id;
-        bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || signature);
+        bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || (targetSignature ?? signature));
         if (fulfilled)
         {
             bool trusted = VisitorBelieves;

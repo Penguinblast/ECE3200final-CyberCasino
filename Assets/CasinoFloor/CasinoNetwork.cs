@@ -12,6 +12,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
     readonly CasinoConsole console = new CasinoConsole();
     readonly RouletteTable roulette = new RouletteTable();
+    readonly BlackjackTable blackjack = new BlackjackTable();
     readonly DuckRaceTable duckRace = new DuckRaceTable();
     readonly PinballTable pinball = new PinballTable();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
@@ -35,7 +36,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     bool PlayPaused => !focused || applicationPaused || (dice != null && dice.IsPaused);
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
-        (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult &&
+        (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult && !blackjack.IsShowingResult &&
         (dice == null || !dice.IsShowingResult) && !duckRace.IsShowingResult && !pinball.IsShowingResult &&
         !console.IsShowingTableResult);
 
@@ -76,6 +77,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
+        if (!PlayPaused) blackjack.Tick(Time.unscaledDeltaTime);
         if (focused) duckRace.Tick(Time.unscaledDeltaTime);
         if (focused) dice?.Tick(Time.unscaledDeltaTime);
         if (poker != null) {
@@ -188,6 +190,11 @@ public sealed class CasinoNetwork : MonoBehaviour
                 roulette.Open(Session);
                 Panel = "roulette";
             }
+            else if (id == BlackjackGame.AnchorId)
+            {
+                blackjack.Open(Session);
+                Panel = BlackjackTable.PanelId;
+            }
             else if (id == DuckRaceGame.AnchorId)
             {
                 duckRace.Open(Session);
@@ -226,6 +233,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             LeaveRoulette(authorizeFee: false);
             return;
         }
+        if (Panel == BlackjackTable.PanelId && !blackjack.CanLeave) return;
         if (Panel == DuckRaceTable.PanelId && !duckRace.CanLeave) return;
         if (Panel == PinballTable.PanelId && !pinball.CanLeave) return;
         if (Session.Run.active && poker != null && poker.HasInspection) return;
@@ -237,6 +245,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void DisconnectPanel()
     {
         if (Panel == "roulette") roulette.Close();
+        if (Panel == BlackjackTable.PanelId) blackjack.Close();
         if (Panel == DuckRaceTable.PanelId) duckRace.Close();
         if (Panel == PinballTable.PanelId) pinball.Close();
         if (Panel == DiceTerminal.PanelId) dice.Close();
@@ -298,7 +307,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
         console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice,
-            DrawLiveRoulette, DrawDuckRace, DrawPinball);
+            DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
@@ -326,6 +335,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!claimedUpgrade.HasValue || !activeTable) return;
         claimedUpgrade = null;
         if (Panel == "roulette") roulette.ContinueAfterReward();
+        else if (Panel == BlackjackTable.PanelId) blackjack.ContinueAfterReward();
         else if (Panel == DuckRaceTable.PanelId) duckRace.ContinueAfterReward();
         else if (Panel == PinballTable.PanelId) pinball.ContinueAfterReward();
         else if (poker != null && poker.IsOpen) poker.Prepare();
@@ -337,6 +347,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     }
 
     void DrawLiveRoulette(Rect area) => roulette.Draw(area, () => LeaveRoulette(authorizeFee: true));
+    void DrawBlackjack(Rect area) => blackjack.Draw(area, Back);
     void DrawDuckRace(Rect area) => duckRace.Draw(area, Back);
     void DrawPinball(Rect area) => pinball.Draw(area, Back);
 
