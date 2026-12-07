@@ -1342,6 +1342,88 @@ MonoBehaviour:
   dealerPosition: {fileID: 0}
   hitSize: {x: 4, y: 1.91667}
 
+--- !u!1 &1000500
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000501}
+  - component: {fileID: 1000502}
+  - component: {fileID: 1000503}
+  m_Layer: 0
+  m_Name: Pinball
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000501
+Transform:
+  m_GameObject: {fileID: 1000500}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 28.375, y: -8.7, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000502
+SpriteRenderer:
+  m_GameObject: {fileID: 1000500}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 1802f07e07d64d7cac580a99d96686bc, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000503
+MonoBehaviour:
+  m_GameObject: {fileID: 1000500}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.pinball
+  displayName: Pinball
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 3.75, y: 2.16667}
+
+--- !u!1 &1000510
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000511}
+  - component: {fileID: 1000512}
+  - component: {fileID: 1000513}
+  m_Layer: 0
+  m_Name: Slot Machine
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000511
+Transform:
+  m_GameObject: {fileID: 1000510}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 24.8, y: -8.7, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000512
+SpriteRenderer:
+  m_GameObject: {fileID: 1000510}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 85a64dbcbf814773bddc0c330f1bf466, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000513
+MonoBehaviour:
+  m_GameObject: {fileID: 1000510}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.slots
+  displayName: Slot machine
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 2.58, y: 2.17}
+
 --- !u!1 &1000320
 GameObject:
   serializedVersion: 6

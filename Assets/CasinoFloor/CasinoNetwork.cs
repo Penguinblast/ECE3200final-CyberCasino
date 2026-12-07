@@ -7,13 +7,16 @@ public sealed class CasinoNetwork : MonoBehaviour
 {
     const float ConnectionTime = 0.5f;
     const string Lobby = "lobby";
+    internal const string SlotPanelId = "slots";
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
     readonly CasinoConsole console = new CasinoConsole();
     readonly RouletteTable roulette = new RouletteTable();
     readonly DuckRaceTable duckRace = new DuckRaceTable();
+    readonly PinballTable pinball = new PinballTable();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
+    [SerializeField] SlotMachineSkillSettings slotSkills = new SlotMachineSkillSettings();
     [Header("Poker guest mission markers (-1 = none, seats 0 / 1 / 2)")]
     [Range(-1, 2)] public int pokerPartnerSeat = 0;
     [Range(-1, 2)] public int pokerEscortSeat = -1;
@@ -28,10 +31,13 @@ public sealed class CasinoNetwork : MonoBehaviour
     float startSize;
     MirrorVisitor visitor;
     bool focused = true;
+    bool applicationPaused;
+    bool PlayPaused => !focused || applicationPaused || (dice != null && dice.IsPaused);
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
         (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult &&
-        (dice == null || !dice.IsShowingResult) && !duckRace.IsShowingResult && !console.IsShowingTableResult);
+        (dice == null || !dice.IsShowingResult) && !duckRace.IsShowingResult && !pinball.IsShowingResult &&
+        !console.IsShowingTableResult);
 
     public string Zone { get; private set; } = Lobby;
     public string Panel { get; private set; } = "";
@@ -42,7 +48,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Awake()
     {
         feed = Camera.main;
-        Session = new CasinoSession();
+        Session = new CasinoSession(slotSkills);
         foreach (var node in FindObjectsOfType<CasinoAnchor>())
         {
             nodes.Add(node.anchorId, node);
@@ -66,7 +72,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
-        if (focused && (dice == null || !dice.IsPaused))
+        if (!PlayPaused)
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
@@ -95,19 +101,29 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
 
         SetLens(Zone, 1f); // Also refit immediately on window resize.
-        if (Input.GetKeyDown(KeyCode.Escape))
+        HandleFloorInput(Input.mousePosition, Input.GetMouseButtonDown(0), Input.GetKeyDown(KeyCode.Escape));
+    }
+
+    internal void HandleFloorInput(Vector2 pointer, bool primaryDown, bool escapeDown)
+    {
+        if (escapeDown)
         {
             if (Panel == DiceTerminal.PanelId) dice.ToggleMenu();
             else Back();
             return;
         }
-        Vector2 pointer = Input.mousePosition;
+        if (primaryDown && Panel == SlotPanelId && !PlayPaused) console.HandleSlotSkillPress(Session, pointer);
         bool onMap = focused && Panel.Length == 0 && feed.pixelRect.Contains(pointer)
-            && !console.OwnsPointer(Panel);
+            && !console.HandlePointer(Zone, pointer, primaryDown, Session.SlotMachine);
         hover = onMap ? FindTarget(feed.ScreenToWorldPoint(pointer)) : null;
         leftLight = LightLevel(leftLight, "room.restroom");
         rightLight = LightLevel(rightLight, "room.office");
-        if (hover && Input.GetMouseButtonDown(0)) Connect(hover);
+        if (hover && primaryDown) Connect(hover);
+    }
+
+    void FixedUpdate()
+    {
+        if (focused && Panel == PinballTable.PanelId) pinball.FixedTick(Time.fixedDeltaTime);
     }
 
     Sprite GuestSprite(string id) => nodes.TryGetValue(id, out var node) &&
@@ -158,7 +174,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         nextZone = null;
         var target = destination;
         destination = null;
-        if (id.StartsWith("table."))
+        if (id == SlotMachineGame.AnchorId)
+        {
+            activeTable = target;
+            Panel = SlotPanelId;
+        }
+        else if (id.StartsWith("table."))
         {
             activeTable = target;
             Session.EnterTable(id);
@@ -171,6 +192,11 @@ public sealed class CasinoNetwork : MonoBehaviour
             {
                 duckRace.Open(Session);
                 Panel = DuckRaceTable.PanelId;
+            }
+            else if (id == PinballGame.AnchorId)
+            {
+                pinball.Open(Session);
+                Panel = PinballTable.PanelId;
             }
             else if (id == DiceTerminal.AnchorId)
             {
@@ -201,6 +227,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             return;
         }
         if (Panel == DuckRaceTable.PanelId && !duckRace.CanLeave) return;
+        if (Panel == PinballTable.PanelId && !pinball.CanLeave) return;
         if (Session.Run.active && poker != null && poker.HasInspection) return;
         hover = null;
         if (Panel.Length != 0) DisconnectPanel();
@@ -211,6 +238,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (Panel == "roulette") roulette.Close();
         if (Panel == DuckRaceTable.PanelId) duckRace.Close();
+        if (Panel == PinballTable.PanelId) pinball.Close();
         if (Panel == DiceTerminal.PanelId) dice.Close();
         poker?.Close();
         Panel = "";
@@ -269,12 +297,17 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, Back, OpenPokerPractice, DrawLiveRoulette, DrawDuckRace);
+        console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice,
+            DrawLiveRoulette, DrawDuckRace, DrawPinball);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
 
-    void OnApplicationPause(bool paused) { if (paused) Session?.Save(); }
+    void OnApplicationPause(bool paused)
+    {
+        applicationPaused = paused;
+        if (paused) Session?.Save();
+    }
 
     void ClaimUpgrade(UpgradeId id)
     {
@@ -294,6 +327,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         claimedUpgrade = null;
         if (Panel == "roulette") roulette.ContinueAfterReward();
         else if (Panel == DuckRaceTable.PanelId) duckRace.ContinueAfterReward();
+        else if (Panel == PinballTable.PanelId) pinball.ContinueAfterReward();
         else if (poker != null && poker.IsOpen) poker.Prepare();
     }
 
@@ -304,6 +338,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void DrawLiveRoulette(Rect area) => roulette.Draw(area, () => LeaveRoulette(authorizeFee: true));
     void DrawDuckRace(Rect area) => duckRace.Draw(area, Back);
+    void DrawPinball(Rect area) => pinball.Draw(area, Back);
 
     void LeaveRoulette(bool authorizeFee)
     {
@@ -315,7 +350,6 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         const string practiceScene = "Assets/PokerTable/PokerTablePreview.scene";
         if (Session.Run.HasOffer || claimedUpgrade.HasValue || IsConnecting || Zone != Lobby || Panel.Length != 0) return;
-        Session.Save();
         SceneManager.LoadScene(practiceScene);
     }
     void OnApplicationFocus(bool hasFocus)
@@ -328,10 +362,11 @@ public sealed class CasinoNetwork : MonoBehaviour
             Session?.Save();
         }
     }
-    void OnApplicationQuit() { Session?.Save(); }
     void OnDestroy()
     {
+        Session?.Save();
         dice?.Close();
         roulette.Dispose();
+        pinball.Close();
     }
 }
