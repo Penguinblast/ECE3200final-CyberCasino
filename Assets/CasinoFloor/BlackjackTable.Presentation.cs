@@ -30,8 +30,9 @@ internal sealed partial class BlackjackTable
         {
             Fill(new Rect(0, 0, area.width, area.height), Ink);
             Fill(new Rect(0, 0, area.width, 2), Gold);
-            GUI.Label(new Rect(24, 16, 332, 38), T("Blackjack"), title);
-            if (Button(new Rect(789, 19, 187, 34), "Return to lobby", CanLeave && (session == null || !session.Run.HasOffer)))
+            float right = area.width - 24;
+            GUI.Label(new Rect(24, 12, 332, 38), T("Blackjack"), title);
+            if (Button(new Rect(right - 187, 14, 187, 34), "Return to lobby", CanLeave && (session == null || !session.Run.HasOffer)))
             {
                 leave();
                 return;
@@ -45,39 +46,81 @@ internal sealed partial class BlackjackTable
 
             string status = actionGuest == null ? T(actionKey) : actionHandIndex.HasValue
                 ? F(actionKey, T(actionGuest), actionHandIndex.Value + 1) : F(actionKey, T(actionGuest));
-            GUI.Label(new Rect(24, 61, 425, 29), status, accent);
-            GUI.Label(new Rect(462, 61, 406, 29), T("Natural pays 3:2"), body);
-            GUI.Label(new Rect(879, 61, 97, 29), F("Round {0}", roundNumber), accent);
+            GUI.Label(new Rect(24, 51, 425, 29), status, accent);
+            GUI.Label(new Rect(right - 424, 51, 310, 29), T("Natural pays 3:2"), body);
+            GUI.Label(new Rect(right - 97, 51, 97, 29), F("Round {0}", roundNumber), accent);
 
-            DrawDealer(new Rect(24, 102, 546, 165));
-            DrawShoeControls(new Rect(582, 102, 394, 165));
+            const float gap = 14f;
+            const float skillWidth = 410f;
+            const float guestTop = 302f;
+            float seatWidth = (right - 24f - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
+            var dealerArea = new Rect(24, 88, right - 24 - gap - skillWidth, 200);
+            Rect? flightTarget = null;
+            DrawDealer(dealerArea, ref flightTarget);
+            DrawShoeControls(new Rect(dealerArea.xMax + gap, dealerArea.y, skillWidth, dealerArea.height));
             foreach (GuestState guest in snapshot.Guests)
-                DrawGuest(guest, new Rect(24 + (guest.Seat - 1) * 322, 284, 308, 211));
-            DrawControls(area.height);
+            {
+                var guestArea = new Rect(24 + (guest.Seat - 1) * (seatWidth + gap), guestTop,
+                    seatWidth, area.height - guestTop - 65);
+                DrawGuest(guest, guestArea, ref flightTarget);
+            }
+            DrawControls(area.width, area.height);
+            if (flightTarget.HasValue && cardInFlight is CardFlight flight)
+                DrawFlyingCard(ShoeCardSlot(dealerArea), flightTarget.Value, flight.Face);
         }
         finally { GUI.EndGroup(); }
     }
 
-    void DrawDealer(Rect area)
+    void DrawDealer(Rect area, ref Rect? flightTarget)
     {
         Fill(area, Felt);
-        GUI.Label(new Rect(area.x, area.y + 8, area.width, 26), T("Dealer"), centered);
-        DrawHand(new Rect(area.x + 26, area.y + 41, area.width - 52, 69), game.VisibleDealerCards,
-            game.DealerCardCount, VisibleDealerCount);
-        float controlsY = area.y + 116;
-        if (Button(new Rect(area.x + 253, controlsY, 88, 33), "Deal", CanDealNext)) TryDealNext();
-        else if (Button(new Rect(area.x + 349, controlsY, 88, 33), "Hit", CanRequestDealerHit)) TryRequestDealerHit();
-        else if (Button(new Rect(area.x + 445, controlsY, 88, 33), "Stand", CanStandDealer)) TryStandDealer();
-        if (VisibleDealerCount == 0) return;
+        var dealerCards = new Rect(area.x + 20, area.y + 45, area.width - 190, 72);
+        GUI.Label(new Rect(dealerCards.x, area.y + 8, dealerCards.width, 26), T("Dealer"), centered);
+        DrawHand(dealerCards, game.VisibleDealerCards, game.DealerCardCount, VisibleDealerCount,
+            -1, 0, false, ref flightTarget);
+        DrawShoe(area);
 
-        string value = dealerRevealed ? HandLabel(new BlackjackHandValue(game.VisibleDealerCards)) :
-            F("Upcard {0}", RankLabel(game.VisibleDealerCards[0]));
-        if (!dealerRevealed && game.KnownDealerHoleCard is Card known)
-            value += " · " + F("Known hole card {0}", RankLabel(known) + Suits[known.Suit]);
-        GUI.Label(new Rect(area.x + 12, area.y + 121, 233, 26), value, centered);
+        if (VisibleDealerCount > 0)
+        {
+            string value = dealerRevealed ? HandLabel(new BlackjackHandValue(game.VisibleDealerCards)) :
+                F("Upcard {0}", RankLabel(game.VisibleDealerCards[0]));
+            GUI.Label(new Rect(dealerCards.x, area.y + 120, dealerCards.width, 26), value, centered);
+        }
+        if (!dealerRevealed && game.KnownDealerHoleCard is Card known &&
+            !(cardInFlight is CardFlight flight && flight.Seat == -1 && flight.Index == 1))
+        {
+            GUI.Label(new Rect(area.x + 20, area.y + 160, 130, 26), T("Known hole card"), body);
+            DrawCard(new Rect(area.x + 152, area.y + 145, 32, 46), known, true);
+        }
+
+        float controlsY = area.yMax - 46;
+        if (Button(new Rect(area.xMax - 333, controlsY, 101, 34), "Deal", CanDealNext)) TryDealNext();
+        else if (Button(new Rect(area.xMax - 224, controlsY, 101, 34), "Hit", CanRequestDealerHit)) TryRequestDealerHit();
+        else if (Button(new Rect(area.xMax - 115, controlsY, 101, 34), "Stand", CanStandDealer)) TryStandDealer();
     }
 
-    void DrawGuest(GuestState guest, Rect area)
+    static Rect ShoeCardSlot(Rect dealerArea) => new Rect(dealerArea.xMax - 113, dealerArea.y + 48, 48, 64);
+
+    void DrawShoe(Rect dealerArea)
+    {
+        Rect mouth = ShoeCardSlot(dealerArea);
+        GUI.Label(new Rect(mouth.center.x - 74, dealerArea.y + 8, 148, 26), T("Card shoe"), centered);
+        Fill(new Rect(mouth.x - 14, mouth.y - 12, 76, 87), Ink);
+        Fill(new Rect(mouth.x - 11, mouth.y - 9, 70, 81), Rule);
+        Fill(new Rect(mouth.x - 7, mouth.y - 7, 62, 74), Slate);
+        if (game.CardsRemaining > 0)
+        {
+            int layers = Mathf.Min(game.CardsRemaining, 3);
+            for (int layer = layers - 1; layer >= 0; layer--)
+                DrawCard(new Rect(mouth.x, mouth.y - layer * 3, mouth.width, mouth.height), null);
+        }
+        Fill(new Rect(mouth.x - 12, mouth.yMax - 2, 10, 13), Ink);
+        Fill(new Rect(mouth.xMax + 2, mouth.yMax - 2, 10, 13), Ink);
+        Fill(new Rect(mouth.x - 12, mouth.yMax + 7, 72, 3), Gold);
+        GUI.Label(new Rect(mouth.center.x - 76, mouth.yMax + 12, 152, 24), F("{0} cards remaining", game.CardsRemaining), centered);
+    }
+
+    void DrawGuest(GuestState guest, Rect area, ref Rect? flightTarget)
     {
         int seatIndex = guest.Seat - 1;
         bool active = (game.ActiveGuest?.Seat ?? highlightedSeat) == seatIndex;
@@ -92,7 +135,7 @@ internal sealed partial class BlackjackTable
         GUI.Label(new Rect(x, area.y + 9, w, 24), name, accent);
         GUI.Label(new Rect(x, area.y + 33, w, 22), GuestTraits(guest.Personality), body);
         GUI.Label(new Rect(x, area.y + 54, w, 23), F("Chip balance: {0}", guest.Chips), body);
-        GUI.Label(new Rect(x + 164, area.y + 54, 124, 23), F("Alert {0}/100", guest.Alertness.ToString("0.#")), body);
+        GUI.Label(new Rect(area.xMax - 136, area.y + 54, 124, 23), F("Alert {0}/100", guest.Alertness.ToString("0.#")), body);
         string wager = seat != null ? F("Wagers: {0} chips", seat.CommittedWager) : T(guest.HasLeft ? "Left the table" : "No wager");
         if (recorded && seatResult != null) wager = F("{0} · Net {1}", wager, Signed(seatResult.ChipDelta));
         GUI.Label(new Rect(x, area.y + 77, w, 22), wager, body);
@@ -113,13 +156,12 @@ internal sealed partial class BlackjackTable
                 GUI.Label(new Rect(handX, area.y + 101, handWidth, 20), label, centered);
             }
 
-            var cardArea = split || activeHand || hand.IsDoubled ? new Rect(handX, area.y + 122, handWidth, 42) :
-                new Rect(handX, area.y + 102, handWidth, 58);
-            DrawHand(cardArea, hand.Cards, hand.Cards.Count, hand.Cards.Count, split);
+            var cardArea = new Rect(handX, area.y + 123, handWidth, 58);
+            DrawHand(cardArea, hand.Cards, hand.Cards.Count, hand.Cards.Count, seatIndex, index, split, ref flightTarget);
             string value = hand.Cards.Count == 1 ? T("Waiting for card") : HandLabel(hand.Value);
-            GUI.Label(new Rect(handX, area.y + 163, handWidth, 22), value, centered);
+            GUI.Label(new Rect(handX, area.y + 181, handWidth, 22), value, centered);
             if (activeHand)
-                GUI.Label(new Rect(handX, area.y + 185, handWidth, 24), T(GuestActionLabel(game.PendingDeal)), centered);
+                GUI.Label(new Rect(handX, area.y + 203, handWidth, 24), T(GuestActionLabel(game.PendingDeal)), centered);
             var result = game.Settlements.FirstOrDefault(entry => entry.Seat == seatIndex && entry.HandIndex == index);
             if (recorded && result != null)
             {
@@ -127,7 +169,7 @@ internal sealed partial class BlackjackTable
                 centered.normal.textColor = result.ChipDelta > 0 ? Jade : result.ChipDelta < 0 ? Rose : Paper;
                 string caption = split ? OutcomeLabel(result.Outcome) + " · " + Signed(result.ChipDelta) :
                     F("{0} · Net {1}", OutcomeLabel(result.Outcome), Signed(result.ChipDelta));
-                GUI.Label(new Rect(handX, area.y + 185, handWidth, 24), caption, centered);
+                GUI.Label(new Rect(handX, area.y + 203, handWidth, 24), caption, centered);
                 centered.normal.textColor = previous;
             }
         }
@@ -144,80 +186,113 @@ internal sealed partial class BlackjackTable
         }
     }
 
-    void DrawHand(Rect area, IReadOnlyList<Card> cards, int count, int visible, bool compact = false)
+    void DrawHand(Rect area, IReadOnlyList<Card> cards, int count, int visible, int seat, int hand,
+        bool compact, ref Rect? flightTarget)
     {
         if (count == 0) return;
-        float width = compact ? 31f : 43f;
-        GUIStyle faceStyle = compact ? smallCardFace : cardFace;
+        float width = compact ? 34f : 48f;
         float step = count == 1 ? 0 : Mathf.Min(width + 8f, (area.width - width) / (count - 1));
         float x = area.center.x - (width + step * (count - 1)) * .5f;
         for (int i = 0; i < count; i++)
         {
-            var card = new Rect(x + step * i, area.y, width, area.height);
-            Fill(card, Paper);
-            if (i >= visible)
+            var slot = new Rect(x + step * i, area.y, width, area.height);
+            if (cardInFlight is CardFlight flight && flight.Seat == seat && flight.Hand == hand && flight.Index == i)
             {
-                Fill(new Rect(card.x + 2, card.y + 2, card.width - 4, card.height - 4), Rule);
-                Fill(new Rect(card.x + 6, card.y + 6, card.width - 12, card.height - 12), Slate);
-                Fill(new Rect(card.center.x - 3, card.center.y - 7, 6, 14), Gold);
-                continue;
+                flightTarget = slot;
             }
-
-            Card face = cards[i];
-            faceStyle.normal.textColor = face.Suit == 1 || face.Suit == 2 ? RedSuit : Ink;
-            GUI.Label(new Rect(card.x + 3, card.y + 2, width - 3, 22), RankLabel(face) + Suits[face.Suit], faceStyle);
-            GUI.Label(new Rect(card.x + 3, card.y + card.height * .43f, width - 3, 22), Suits[face.Suit], faceStyle);
+            else DrawCard(slot, i < visible ? cards[i] : (Card?)null, compact);
         }
     }
 
-    void DrawControls(float height)
+    void DrawCard(Rect card, Card? face, bool compact = false)
     {
-        var action = new Rect(732, height - 57, 244, 38);
+        Fill(card, Paper);
+        if (!face.HasValue)
+        {
+            Fill(new Rect(card.x + 2, card.y + 2, card.width - 4, card.height - 4), Rule);
+            Fill(new Rect(card.x + 6, card.y + 6, card.width - 12, card.height - 12), Slate);
+            Fill(new Rect(card.center.x - 3, card.center.y - 7, 6, 14), Gold);
+            return;
+        }
+
+        Card value = face.Value;
+        GUIStyle style = compact ? smallCardFace : cardFace;
+        style.normal.textColor = value.Suit == 1 || value.Suit == 2 ? RedSuit : Ink;
+        GUI.Label(new Rect(card.x + 2, card.y + 2, card.width - 4, 22), RankLabel(value), style);
+        GUI.Label(new Rect(card.x + 2, card.y + card.height * .43f, card.width - 4, 22), Suits[value.Suit], style);
+    }
+
+    void DrawFlyingCard(Rect origin, Rect target, Card? face)
+    {
+        float remaining = flightSecondsRemaining / DealDuration;
+        float progress = 1f - remaining * remaining;
+        Vector2 position = Vector2.Lerp(origin.position, target.position, progress);
+        Vector2 size = Vector2.Lerp(origin.size, target.size, progress);
+        position.y -= Mathf.Sin(progress * Mathf.PI) * 14f;
+        Fill(new Rect(position + new Vector2(3, 4), size), Ink);
+        DrawCard(new Rect(position, size), face, target.width < 40f);
+    }
+
+    void DrawControls(float width, float height)
+    {
+        float right = width - 24;
+        var action = new Rect(right - 244, height - 57, 244, 38);
         if (HasInspection)
         {
             string initiator = snapshot.Guests.First(guest => guest.Id == snapshot.PendingInspection.InitiatorGuestId).Name;
             bool canPurge = session.Credits >= PurgeCost;
             string notice = F("{0} requests an inspection", T(initiator));
             if (!canPurge) notice += " · " + T("Not enough credits to purge");
-            GUI.Label(new Rect(24, height - 53, 558, 31), notice, accent);
-            if (Button(new Rect(588, action.y, 184, action.height), F("Purge trace ({0} cr)", PurgeCost), canPurge)) TryPurgeInspection();
-            else if (Button(new Rect(784, action.y, 192, action.height), "Confirm tampering")) TryConfirmInspection();
+            GUI.Label(new Rect(24, height - 53, right - 424, 31), notice, accent);
+            if (Button(new Rect(right - 388, action.y, 184, action.height), F("Purge trace ({0} cr)", PurgeCost), canPurge)) TryPurgeInspection();
+            else if (Button(new Rect(right - 192, action.y, 192, action.height), "Confirm tampering")) TryConfirmInspection();
         }
         else if (game.Phase == BlackjackPhase.Betting && Button(action, "Lock wagers", game.Seats.Count > 0)) LockBets();
         else if (IsShowingResult && Button(action, "Choose an upgrade")) ShowUpgrades();
 
         if (recorded)
-            GUI.Label(new Rect(24, height - 53, 688, 31), Receipt(session.LastResult), accent);
+            GUI.Label(new Rect(24, height - 53, action.x - 36, 31), Receipt(session.LastResult), accent);
     }
 
     void DrawShoeControls(Rect area)
     {
         Fill(area, Slate);
-        float x = area.x + 12;
-        string top = game.CardsRemaining > 0 ? ShoeCardLabel(0) : "—";
-        string second = game.CardsRemaining > 1 ? ShoeCardLabel(1) : "—";
-        GUI.Label(new Rect(x, area.y + 5, 361, 23), F("Shoe top · {0} / {1}", top, second), accent);
-        DrawSkillButton(x, area.y + 32, BlackjackSkill.PeekShoe, "Peek at shoe ({0})", game.PeeksLeft);
-        DrawSkillButton(x, area.y + 63, BlackjackSkill.DivertHit, "Divert hit ({0})", game.InterventionsLeft);
-        DrawSkillButton(x, area.y + 94, BlackjackSkill.BuryTop, "Bury top card ({0})", game.InterventionsLeft);
+        float x = area.x + 14;
+        DrawSkillButton(x, area.y + 12, BlackjackSkill.PeekShoe, "Peek at shoe ({0})", game.PeeksLeft);
+        DrawSkillButton(x, area.y + 62, BlackjackSkill.DivertHit, "Divert hit ({0})", game.InterventionsLeft);
+        DrawSkillButton(x, area.y + 112, BlackjackSkill.BuryTop, "Bury top card ({0})", game.InterventionsLeft);
+
+        Fill(new Rect(area.x + 220, area.y + 12, 1, 142), Rule);
+        float previewX = area.x + 230;
+        const float previewWidth = 168f;
+        GUI.Label(new Rect(previewX, area.y + 8, previewWidth, 26), T("Shoe preview"), centered);
+        int count = Mathf.Min(2, game.CardsRemaining);
+        bool showing = IsShowingPeek;
+        float left = previewX + (previewWidth - (count * 48 + (count - 1) * 12)) * .5f;
+        for (int offset = 0; offset < count; offset++)
+        {
+            var slot = new Rect(left + offset * 60, area.y + 41, 48, 66);
+            DrawCard(slot, showing ? game.KnownShoeCard(offset) : null);
+        }
+        if (showing && Button(new Rect(previewX + 20, area.y + 117, 128, 29), "Close preview")) ClosePeek();
 
         if (pendingSkill.HasValue)
         {
-            GUI.Label(new Rect(x, area.y + 129, 226, 27), F("Skill in progress · {0:0.0} s", skillSecondsRemaining), accent);
-            if (Button(new Rect(x + 238, area.y + 128, 130, 29), "Cancel action")) CancelSkill();
+            GUI.Label(new Rect(x, area.y + 162, 226, 27), F("Skill in progress · {0:0.0} s", skillSecondsRemaining), accent);
+            if (Button(new Rect(area.xMax - 144, area.y + 162, 130, 29), "Cancel action")) CancelSkill();
         }
         else
         {
             string notice = skillNotice == null ? T("Divert and bury share one use") : T(skillNotice);
-            GUI.Label(new Rect(x, area.y + 129, 368, 26), notice, body);
+            GUI.Label(new Rect(x, area.y + 162, area.width - 28, 26), notice, body);
         }
     }
 
     void DrawSkillButton(float x, float y, BlackjackSkill skill, string label, int charges)
     {
         BlackjackSkillBlock block = GetSkillBlock(skill);
-        if (Button(new Rect(x, y, 164, 27), F(label, charges), block == BlackjackSkillBlock.None)) TryStartSkill(skill);
-        GUI.Label(new Rect(x + 173, y + 1, 196, 26), block == BlackjackSkillBlock.None
+        if (Button(new Rect(x, y, 192, 27), F(label, charges), block == BlackjackSkillBlock.None)) TryStartSkill(skill);
+        GUI.Label(new Rect(x, y + 27, 192, 22), block == BlackjackSkillBlock.None
             ? T("Available now")
             : T(SkillBlockLabel(block)), body);
     }
@@ -234,12 +309,6 @@ internal sealed partial class BlackjackTable
             case BlackjackSkillBlock.ShortShoe: return "Too few cards in shoe";
             default: return "Available during play";
         }
-    }
-
-    string ShoeCardLabel(int offset)
-    {
-        Card? card = game.KnownShoeCard(offset);
-        return card.HasValue ? RankLabel(card.Value) + Suits[card.Value.Suit] : "?";
     }
 
     bool Button(Rect area, string key, bool enabled = true)

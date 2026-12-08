@@ -42,6 +42,14 @@ public sealed class CasinoConsole
     internal static Rect LiveTableArea(float width, float height) =>
         new Rect((width - 1000f) / 2f, Header + 20f, 1000f, height - Header - Footer - 40f);
 
+    internal static Rect BlackjackArea(float width, float height)
+    {
+        float tableWidth = Mathf.Min(1224f, width - 48f);
+        float availableHeight = height - Header - Footer;
+        float tableHeight = Mathf.Min(650f, availableHeight - 16f);
+        return new Rect((width - tableWidth) * .5f, Header + (availableHeight - tableHeight) * .5f, tableWidth, tableHeight);
+    }
+
     internal static Rect SlotQuickArea(float width) => new Rect((width - 542f) / 2f, Header + 9f, 542f, 54f);
 
     internal static Rect SlotSkillButton(float panelHeight, SlotMachineSkill skill) =>
@@ -101,7 +109,7 @@ public sealed class CasinoConsole
             DrawFooter(session, width, height);
             var tableArea = LiveTableArea(width, height);
             if (panel == "roulette") drawRoulette(tableArea);
-            else if (panel == BlackjackTable.PanelId) drawBlackjack(tableArea);
+            else if (panel == BlackjackTable.PanelId) drawBlackjack(BlackjackArea(width, height));
             else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
