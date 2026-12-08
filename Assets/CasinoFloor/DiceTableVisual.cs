@@ -227,7 +227,7 @@ internal sealed class DiceTableVisual
         soundWait -= dt;
         if (Application.isPlaying && dragging && soundWait <= 0)
         {
-            audio.PlayOneShot(clack);
+            audio.PlayOneShot(clack, CasinoAudioSettings.Effects);
             soundWait = .13f;
         }
 

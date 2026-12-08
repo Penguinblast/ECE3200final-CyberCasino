@@ -70,7 +70,7 @@ public sealed partial class PokerTableView {
     void BindPointer(GameObject root,string id,bool draggable){
         var pointer=root.AddComponent<DealerCardPointer>();pointer.Id=id;pointer.Draggable=draggable;pointer.RegisterDropTarget();
         pointer.Context=()=>liveState?.HandId;
-        pointer.Allowed=()=>liveState!=null&&liveState.CanOperate;
+        pointer.Allowed=()=>!pauseInput&&liveState!=null&&liveState.CanOperate;
         pointer.Click=(key,right)=>{
             if(key.StartsWith("top:"))SkillRequested?.Invoke((right?"markAt:":"peekAt:")+key.Substring(4));
             else if(key.StartsWith("hole:"))SkillRequested?.Invoke("peekHoleAt:"+key.Substring(5));

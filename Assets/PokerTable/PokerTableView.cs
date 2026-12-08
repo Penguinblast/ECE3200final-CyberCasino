@@ -187,7 +187,7 @@ namespace CyberCasino.Poker
             }
 
             if (!clip || (!string.IsNullOrEmpty(eventId) && !playedSounds.Add((sound, eventId)))) return false;
-            GetComponent<AudioSource>().PlayOneShot(clip, gain);
+            GetComponent<AudioSource>().PlayOneShot(clip, gain * CasinoAudioSettings.Effects);
             return true;
         }
 
@@ -198,7 +198,7 @@ namespace CyberCasino.Poker
 
         private void Update()
         {
-            if (layout == null) return;
+            if (layout == null || pauseInput) return;
             AnimateTransfers();
 
             foreach (var seat in seats)

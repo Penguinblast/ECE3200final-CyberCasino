@@ -206,7 +206,7 @@ internal sealed class RouletteTable
     {
         var current = Event.current;
         bool inside = bounds.Contains(current.mousePosition);
-        if (current.button == 0)
+        if (GUI.enabled && current.button == 0)
         {
             bool handled = HandleSpinPointer(current.type, inside);
             if (current.rawType == EventType.MouseUp) CancelSpinPress();

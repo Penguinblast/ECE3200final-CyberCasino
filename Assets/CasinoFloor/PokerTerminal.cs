@@ -46,6 +46,8 @@ internal sealed class PokerTerminal
     internal bool IsShowingPayout => IsOpen && payoutStarted && payoutElapsed < PayoutDuration;
     internal bool HasInspection => IsOpen && hand != null && hand.Inspecting;
 
+    internal void SetPausedByMenu(bool paused) => view.SetPausedByMenu(paused);
+
     internal void CoverWithReward(bool covered) => view.SetCoveredByReward(covered);
 
     internal PokerTerminal(PokerTableView prefab, Transform host, CasinoSession session, Action back)

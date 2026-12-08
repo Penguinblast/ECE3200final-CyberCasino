@@ -17,6 +17,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     internal const string SlotPanelId = "slots";
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
+    readonly CasinoPauseMenu pauseMenu = new CasinoPauseMenu();
     readonly CasinoConsole console = new CasinoConsole();
     readonly RouletteTable roulette = new RouletteTable();
     readonly DuckRaceTable duckRace = new DuckRaceTable();
@@ -40,7 +41,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     CasinoCrowd crowd;
     bool focused = true;
     bool applicationPaused;
-    bool PlayPaused => !focused || applicationPaused || (dice != null && dice.IsPaused);
+    bool PlayPaused => pauseMenu.IsOpen || !focused || applicationPaused || (dice != null && dice.IsPaused);
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
         (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult &&
@@ -56,6 +57,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Awake()
     {
         feed = Camera.main;
+        CasinoAudioSettings.StartMusic(gameObject);
         Session = new CasinoSession(slotSkills);
         foreach (var node in FindObjectsOfType<CasinoAnchor>())
         {
@@ -81,6 +83,11 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
+        if (pauseMenu.IsOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) ResumeOrGoBack();
+            return;
+        }
         if (!PlayPaused)
         {
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
@@ -120,10 +127,13 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (escapeDown)
         {
-            if (Panel == DiceTerminal.PanelId) dice.ToggleMenu();
+            if (pauseMenu.IsOpen) ResumeOrGoBack();
+            else if (Panel == DiceTerminal.PanelId && dice.CloseShop()) return;
+            else if (Zone == Lobby && (Panel.Length == 0 || activeTable)) OpenPauseMenu();
             else Back();
             return;
         }
+        if (pauseMenu.IsOpen) return;
         if (primaryDown && Panel == SlotPanelId && !PlayPaused) console.HandleSlotSkillPress(Session, pointer);
         bool onMap = focused && Panel.Length == 0 && feed.pixelRect.Contains(pointer)
             && !console.HandlePointer(Zone, pointer, primaryDown, Session.SlotMachine);
@@ -134,9 +144,24 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (hover && primaryDown) Connect(hover);
     }
 
+    void OpenPauseMenu()
+    {
+        hover = null;
+        roulette.CancelSpinPress();
+        dice?.CancelDrag();
+        poker?.SetPausedByMenu(true);
+        pauseMenu.Open(activeTable ? activeTable.anchorId : null);
+    }
+
+    void ResumeOrGoBack()
+    {
+        pauseMenu.Back();
+        if (!pauseMenu.IsOpen) poker?.SetPausedByMenu(false);
+    }
+
     void FixedUpdate()
     {
-        if (focused && Panel == PinballTable.PanelId) pinball.FixedTick(Time.fixedDeltaTime);
+        if (!PlayPaused && Panel == PinballTable.PanelId) pinball.FixedTick(Time.fixedDeltaTime);
     }
 
     float LightLevel(float previous, string id)
@@ -168,7 +193,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     public void Connect(CasinoAnchor target)
     {
-        if (!target || Session.Run.HasOffer || claimedUpgrade.HasValue || IsConnecting || Panel.Length != 0 || FindTarget(target.transform.position) != target) return;
+        if (!target || pauseMenu.IsOpen || Session.Run.HasOffer || claimedUpgrade.HasValue || IsConnecting || Panel.Length != 0 || FindTarget(target.transform.position) != target) return;
         string id = target.anchorId;
         string zone = id == MarketExit ? Lobby : id.StartsWith("room.") ? id.Substring(5) : Zone;
         BeginConnection(zone, target);
@@ -290,10 +315,30 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void OnGUI()
     {
+        bool paused = pauseMenu.IsOpen;
+        bool enabled = GUI.enabled;
+        try
+        {
+            GUI.enabled = enabled && !paused;
+            DrawFloor();
+        }
+        finally
+        {
+            GUI.enabled = enabled;
+        }
+        if (paused)
+        {
+            pauseMenu.Draw();
+            if (!pauseMenu.IsOpen) poker?.SetPausedByMenu(false);
+        }
+    }
+
+    void DrawFloor()
+    {
         if (Session == null || RewardVisible || (poker != null && poker.IsOpen)) return;
         if (Panel == DiceTerminal.PanelId)
         {
-            dice.Draw();
+            dice.Draw(OpenPauseMenu);
             return;
         }
         float transition = Mathf.Clamp01(elapsed / ConnectionTime);
@@ -325,7 +370,11 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnApplicationPause(bool paused)
     {
         applicationPaused = paused;
-        if (paused) Session?.Save();
+        if (paused)
+        {
+            Session?.Save();
+            CasinoAudioSettings.Save();
+        }
     }
 
     void ClaimUpgrade(UpgradeId id)
@@ -384,6 +433,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnDestroy()
     {
         Session?.Save();
+        CasinoAudioSettings.Save();
         dice?.Close();
         roulette.Dispose();
         pinball.Close();

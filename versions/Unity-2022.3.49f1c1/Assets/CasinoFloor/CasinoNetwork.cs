@@ -8,6 +8,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     const string Lobby = "lobby";
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();
+    readonly CasinoPauseMenu pauseMenu = new CasinoPauseMenu();
     readonly CasinoConsole console = new CasinoConsole();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
@@ -33,6 +34,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Awake()
     {
         feed = Camera.main;
+        CasinoAudioSettings.StartMusic(gameObject);
         Session = new CasinoSession();
         foreach (var node in FindObjectsOfType<CasinoAnchor>())
         {
@@ -50,9 +52,21 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
-        if(console.SettingsOpen){if(Input.GetKeyDown(KeyCode.Escape))console.ToggleSettings();return;}
-        if(dice!=null&&dice.IsPaused){if(Input.GetKeyDown(KeyCode.Escape))dice.ToggleMenu();return;}
-        if(poker!=null&&poker.IsPaused){if(Input.GetKeyDown(KeyCode.Escape))poker.ToggleSettings();return;}
+        if (pauseMenu.IsOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) pauseMenu.Back();
+            return;
+        }
+        if (poker != null && poker.IsPaused)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) poker.ToggleSettings();
+            return;
+        }
+        if (dice != null && dice.IsPaused)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) dice.CloseShop();
+            return;
+        }
         if(dice!=null&&dice.IsOpen&&focused)dice.Tick(Time.deltaTime);
         if (focused) Session.Tick(Time.deltaTime);
         visitor.Update(Session.VisitorIndex, Session.WishActive, Time.deltaTime);
@@ -73,7 +87,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         SetLens(Zone, 1f); // Also refit immediately on window resize.
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if(dice!=null&&dice.IsOpen)dice.ToggleMenu();else if(poker!=null&&poker.IsOpen)poker.ToggleSettings();else console.ToggleSettings();
+            if (poker != null && poker.IsOpen) poker.ToggleSettings();
+            else if (Zone == Lobby && (Panel.Length == 0 || activeTable)) OpenPauseMenu();
+            else Back();
             return;
         }
         Vector2 pointer = Input.mousePosition;
@@ -83,6 +99,13 @@ public sealed class CasinoNetwork : MonoBehaviour
         leftLight = LightLevel(leftLight, "room.restroom");
         rightLight = LightLevel(rightLight, "room.office");
         if (hover && Input.GetMouseButtonDown(0)) Connect(hover);
+    }
+
+    void OpenPauseMenu()
+    {
+        hover = null;
+        dice?.CancelDrag();
+        pauseMenu.Open(activeTable ? activeTable.anchorId : null);
     }
 
     float LightLevel(float previous, string id)
@@ -106,7 +129,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     public void Connect(CasinoAnchor target)
     {
-        if (!target || IsConnecting || Panel.Length != 0 || FindTarget(target.transform.position) != target) return;
+        if (!target || pauseMenu.IsOpen || IsConnecting || Panel.Length != 0 || FindTarget(target.transform.position) != target) return;
         string id = target.anchorId;
         string zone = id.StartsWith("room.") ? id.Substring(5) : Zone;
         BeginConnection(zone, target);
@@ -174,7 +197,23 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void OnGUI()
     {
-        if(dice!=null&&dice.IsOpen){dice.Draw();return;}
+        bool enabled = GUI.enabled;
+        bool paused = pauseMenu.IsOpen;
+        try
+        {
+            GUI.enabled = enabled && !paused;
+            DrawFloor();
+        }
+        finally
+        {
+            GUI.enabled = enabled;
+        }
+        if (paused) pauseMenu.Draw();
+    }
+
+    void DrawFloor()
+    {
+        if (dice != null && dice.IsOpen) { dice.Draw(OpenPauseMenu); return; }
         if (Session == null || (poker != null && poker.IsOpen)) return;
         var left = nodes["room.restroom"];
         var right = nodes["room.office"];
@@ -205,7 +244,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, Back);
+        console.Draw(Session, Panel, activeTable, Zone, Back, OpenPauseMenu);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
@@ -216,5 +255,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         focused = hasFocus;
         if (!hasFocus) Session?.Save();
     }
-    void OnApplicationQuit() { Session?.Save(); }
+    void OnApplicationQuit()
+    {
+        Session?.Save();
+        CasinoAudioSettings.Save();
+    }
 }

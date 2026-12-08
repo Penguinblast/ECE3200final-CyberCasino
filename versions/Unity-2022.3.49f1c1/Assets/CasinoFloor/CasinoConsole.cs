@@ -29,8 +29,6 @@ public sealed class CasinoConsole
     static readonly string[][] BaccaratRanks = { new[] { "3", "2", "5", "3" }, new[] { "3", "4", "4", "2" }, new[] { "4", "5", "3", "4" } };
     readonly Dictionary<string, int> lastModes = new Dictionary<string, int>();
     readonly Dictionary<string, string> receipts = new Dictionary<string, string>();
-    public bool SettingsOpen {get;private set;}
-    public void ToggleSettings(){SettingsOpen=!SettingsOpen;}
     GUIStyle lettering;
     GUIStyle hitArea;
 
@@ -38,12 +36,12 @@ public sealed class CasinoConsole
 
     public bool OwnsPointer(string panel)
     {
-        if (SettingsOpen||!string.IsNullOrEmpty(panel)) return true;
+        if (!string.IsNullOrEmpty(panel)) return true;
         float y = Screen.height - Input.mousePosition.y;
         return y <= Header * Scale || y >= Screen.height - Footer * Scale;
     }
 
-    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back)
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, Action openPause)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -61,10 +59,9 @@ public sealed class CasinoConsole
             float width = Screen.width / scale, height = Screen.height / scale;
             bool modal = !string.IsNullOrEmpty(panel);
             if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
-            DrawHeader(session, zone, width, !modal && zone != "lobby", back);
+            DrawHeader(session, zone, width, !modal && zone != "lobby", back, openPause);
             DrawFooter(session, width, height);
-            if (modal&&!SettingsOpen) DrawPanel(session, panel, table, zone, back, width, height);
-            if(SettingsOpen){Fill(new Rect(0,0,width,height),new Color(0,0,0,.85f));float x=width/2-220;Text(new Rect(x,160,440,45),"PAUSED",26,Paper,true);if(Button(new Rect(x,230,440,45),"Resume",Gold))ToggleSettings();if(Button(new Rect(x,290,440,45),SwitchLabel,Mist))Toggle();if(Button(new Rect(x,350,440,45),"Return to lobby",Mist)){SettingsOpen=false;back();}}
+            if (modal) DrawPanel(session, panel, table, zone, back, width, height);
 
         }
         finally
@@ -74,7 +71,7 @@ public sealed class CasinoConsole
         }
     }
 
-    void DrawHeader(CasinoSession session, string zone, float width, bool roomBack, Action back)
+    void DrawHeader(CasinoSession session, string zone, float width, bool roomBack, Action back, Action openPause)
     {
         Fill(new Rect(0, 0, width, Header), Ink);
         Fill(new Rect(0, Header - 1, width, 1), Rule);
@@ -89,7 +86,7 @@ public sealed class CasinoConsole
         Fill(new Rect(222, 13, 1, 32), Rule);
         Text(new Rect(244, 9, 225, 40), ZoneName(zone), 19, Paper);
         if (roomBack && Button(new Rect(478, 10, 148, 36), "Return to lobby", Jade)) back();
-        if(CasinoGear.Button(new Rect(width-52,7,42,42)))ToggleSettings();
+        if (zone == "lobby" && CasinoGear.Button(new Rect(width - 52, 7, 42, 42))) openPause();
         Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
         Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
         Text(new Rect(width - 245, 11, 167, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);

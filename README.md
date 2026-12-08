@@ -6,11 +6,11 @@ An empty slot opens the four-panel prologue in the selected language. Click to a
 
 The interface starts in Simplified Chinese. Use **English** or **简体中文** on the main menu or in the in-game top bar to change languages, including while connected to a table. The game remembers the choice on this device.
 
-Choose **Poker Practice** from the main menu or lobby to try the dealer-window and dealing preview. Press **Esc** to return to the screen you came from. Practice uses sample hands and a sample pot. Connect to either poker table on the floor for the casino's live game.
+Choose **Poker Practice** from the main menu or lobby to try the dealer-window and dealing preview. Use the on-screen return button to leave practice, or press **Esc** to pause it. Practice uses sample hands and a sample pot. Connect to either poker table on the floor for the casino's live game.
 
 The bundled UI font is a subset of Noto Sans SC, distributed under the [SIL Open Font License](Assets/FontLicenses/NotoSansSC-OFL.txt).
 
-- Move the cursor over any table or side room to select it. The rooms brighten on hover. Click to connect, then use **Esc** to disconnect or return to the lobby.
+- Move the cursor over any table or side room to select it. The rooms brighten on hover. Click to connect. In the lobby or at a game, **Esc** opens the pause menu. Use the table’s on-screen return button to leave a game.
 - Connect to the restroom mirror and accept an offering. The footer tracks the visitor's table and desired result. Deliver that result at the indicated table to earn their trust.
 - Connect to Ichiro's office computer and accept a contract. House profit and guest payouts share the same ledger. Successful contracts pay credits and experience, and levels shorten the round lockout. Expired contracts charge a fine.
 - At Texas Hold'em and VIP Poker, choose a remote operation and watch the actual hand play out. Take larger risks to rig a rare result. Alarmed guests can request an inspection. Purging the trace costs 4 credits. Aborting discards the hand without ledger progress.
@@ -32,7 +32,7 @@ Contracts cover net casino profit, four distinct tables, rare results at two tab
 
 The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack and Baccarat use compact outcome controls. Roulette opens its live wheel.
 
-The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. Successful rounds offer the shared run upgrade. After settlement, press **Esc** to open the black market and equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
+The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. Successful rounds offer the shared run upgrade. After settlement, select **Black Market / Equipment** at the top of the dice table to equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
 
 The south arcade contains the Duck Race, Pinball, and Slot Machine from `develop`. The back door at the northwest end of the main hall opens the Black Market street. Select the merchant in sunglasses to open the buy and sell interface. Press **Esc** or use the marked door to return to the lobby. The street merchant starts with an empty catalog.
 
