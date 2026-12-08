@@ -56,9 +56,9 @@ namespace CyberCasino.Poker
             {
                 Seats = new[]
                 {
-                    new PokerSeatState { Id = "seat-01", Name = "Guest A", Portrait = guestA, Stack = 1250 },
-                    new PokerSeatState { Id = "seat-02", Name = "Guest B", Portrait = guestB, Stack = 1840 },
-                    new PokerSeatState { Id = "seat-03", Name = "Guest C", Portrait = guestC, Stack = 920 }
+                    new PokerSeatState { Id = "seat-01", Name = "Guest A", Portrait = CasinoCharacterArt.Guest(3) ?? guestA, Stack = 1250 },
+                    new PokerSeatState { Id = "seat-02", Name = "Guest B", Portrait = CasinoCharacterArt.Guest(13) ?? guestB, Stack = 1840 },
+                    new PokerSeatState { Id = "seat-03", Name = "Guest C", Portrait = CasinoCharacterArt.Guest(10) ?? guestC, Stack = 920 }
                 },
                 Skills = new[]
                 {

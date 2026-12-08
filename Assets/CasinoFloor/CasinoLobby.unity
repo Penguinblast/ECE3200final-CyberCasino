@@ -209,7 +209,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 12
+  orthographic size: 13.2
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -233,7 +233,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 519420028}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 20, y: -9, z: -10}
+  m_LocalPosition: {x: 20, y: -9.55, z: -10}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1301,6 +1301,129 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1000301}
 
+--- !u!1 &1000490
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000491}
+  - component: {fileID: 1000492}
+  - component: {fileID: 1000493}
+  m_Layer: 0
+  m_Name: Duck Race
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000491
+Transform:
+  m_GameObject: {fileID: 1000490}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 11.9, y: -19.25, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000492
+SpriteRenderer:
+  m_GameObject: {fileID: 1000490}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 7715f6755cbd1db4199c38b891b3dfe6, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000493
+MonoBehaviour:
+  m_GameObject: {fileID: 1000490}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.duckrace
+  displayName: Duck Race
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 4, y: 1.91667}
+
+--- !u!1 &1000500
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000501}
+  - component: {fileID: 1000502}
+  - component: {fileID: 1000503}
+  m_Layer: 0
+  m_Name: Pinball
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000501
+Transform:
+  m_GameObject: {fileID: 1000500}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 20, y: -19.25, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000502
+SpriteRenderer:
+  m_GameObject: {fileID: 1000500}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 1802f07e07d64d7cac580a99d96686bc, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000503
+MonoBehaviour:
+  m_GameObject: {fileID: 1000500}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.pinball
+  displayName: Pinball
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 3.75, y: 2.16667}
+
+--- !u!1 &1000510
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000511}
+  - component: {fileID: 1000512}
+  - component: {fileID: 1000513}
+  m_Layer: 0
+  m_Name: Slot Machine
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000511
+Transform:
+  m_GameObject: {fileID: 1000510}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 28.1, y: -19.25, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000512
+SpriteRenderer:
+  m_GameObject: {fileID: 1000510}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 85a64dbcbf814773bddc0c330f1bf466, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000513
+MonoBehaviour:
+  m_GameObject: {fileID: 1000510}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.slots
+  displayName: Slot machine
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 2.58, y: 2.17}
+
 --- !u!1 &1000320
 GameObject:
   serializedVersion: 6
@@ -1823,3 +1946,203 @@ MonoBehaviour:
   displayName: Ichiro | Workstation
   dealerPosition: {fileID: 0}
   hitSize: {x: 2.05, y: 1.45}
+
+--- !u!1 &1000600
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000601}
+  - component: {fileID: 1000602}
+  - component: {fileID: 1000603}
+  m_Layer: 0
+  m_Name: Black Market Street
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000601
+Transform:
+  m_GameObject: {fileID: 1000600}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 20, y: 4.4, z: 0}
+  m_LocalScale: {x: 0.44198895, y: 0.32817680, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000602
+SpriteRenderer:
+  m_GameObject: {fileID: 1000600}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: -999
+  m_Sprite: {fileID: 21300000, guid: ebc45183823e427ba969e2a4b94dddf7, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000603
+MonoBehaviour:
+  m_GameObject: {fileID: 1000600}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: region.market
+  displayName: Black Market
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 40, y: 9.9}
+
+--- !u!1 &1000610
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000611}
+  - component: {fileID: 1000612}
+  m_Layer: 0
+  m_Name: South Arcade Extension
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000611
+Transform:
+  m_GameObject: {fileID: 1000610}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 20, y: -19.35, z: 0}
+  m_LocalScale: {x: 1.00000000, y: 1.00000000, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000612
+SpriteRenderer:
+  m_GameObject: {fileID: 1000610}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: -999
+  m_Sprite: {fileID: 21300000, guid: 3f694c6019f14671af85782545b07d47, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+
+--- !u!1 &1000620
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000621}
+  - component: {fileID: 1000622}
+  m_Layer: 0
+  m_Name: Casino Marquee Medallion
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000621
+Transform:
+  m_GameObject: {fileID: 1000620}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 16.2, y: -8.625, z: 0}
+  m_LocalScale: {x: 1.00000000, y: 1.00000000, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000622
+SpriteRenderer:
+  m_GameObject: {fileID: 1000620}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 238
+  m_Sprite: {fileID: 21300000, guid: a4e3b29ab57f423581874f8554fb0b17, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+
+--- !u!1 &1000630
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000631}
+  - component: {fileID: 1000633}
+  m_Layer: 0
+  m_Name: Back Door
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000631
+Transform:
+  m_GameObject: {fileID: 1000630}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 8.75, y: 0.2, z: 0}
+  m_LocalScale: {x: 1.00000000, y: 1.00000000, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!114 &1000633
+MonoBehaviour:
+  m_GameObject: {fileID: 1000630}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: room.market
+  displayName: Black Market
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 2.8, y: 1.54}
+
+--- !u!1 &1000640
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000641}
+  - component: {fileID: 1000643}
+  m_Layer: 0
+  m_Name: Back Door to Lobby
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000641
+Transform:
+  m_GameObject: {fileID: 1000640}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 8.75, y: 0.2, z: 0}
+  m_LocalScale: {x: 1.00000000, y: 1.00000000, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!114 &1000643
+MonoBehaviour:
+  m_GameObject: {fileID: 1000640}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: exit.market
+  displayName: Return to lobby
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 2.8, y: 1.54}
+
+--- !u!1 &1000650
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000651}
+  - component: {fileID: 1000652}
+  - component: {fileID: 1000653}
+  m_Layer: 0
+  m_Name: Trader in Sunglasses
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000651
+Transform:
+  m_GameObject: {fileID: 1000650}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 10.8, y: 1.85, z: 0}
+  m_LocalScale: {x: 0.02734177, y: 0.02806510, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000652
+SpriteRenderer:
+  m_GameObject: {fileID: 1000650}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 110
+  m_Sprite: {fileID: 21300000, guid: 8bbab1504cf8411da0d85a7f064c928d, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000653
+MonoBehaviour:
+  m_GameObject: {fileID: 1000650}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: device.merchant
+  displayName: Black-market merchant
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 1.3, y: 1.75}

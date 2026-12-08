@@ -1,13 +1,16 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Linq;
 using DealerPrototype;
 using UnityEngine;
 
 /// <summary>The shared ledger for the mirror, table terminals and executive desk.</summary>
-public sealed class CasinoSession
+public sealed partial class CasinoSession
 {
     public const int ExperiencePerLevel = 3;
+    // The collector's rotation is part of the meaning of existing save data.
+    const int WishTableCount = 6;
 
     private sealed class Table
     {
@@ -30,7 +33,9 @@ public sealed class CasinoSession
         new Table("roulette", "Roulette", "Straight-up 17", 14),
         new Table("baccarat", "Baccarat", "Natural nine", 13),
         new Table("sicbo", "Three-Dice Table", "Triple six", 15),
-        new Table("vip", "VIP Poker", "Royal flush", 20)
+        new Table("vip", "VIP Poker", "Royal flush", 20),
+        new Table("duckrace", "Duck Race", "", 0),
+        new Table("pinball", "Pinball", "", 0)
     };
 
     private enum Disposition { Cautious, Compulsive, Generous, Superstitious, Collector, HighRoller }
@@ -134,6 +139,7 @@ public sealed class CasinoSession
         public string missionReport = "";
         public CasinoRun run = new CasinoRun();
         public RouletteSeries roulette = new RouletteSeries();
+        public SlotMachineGame.Snapshot slotMachine;
         public string diceState = "";
         public int diceOwned = 1;
         public List<TableReception> receptions=new List<TableReception>();
@@ -142,17 +148,25 @@ public sealed class CasinoSession
 
     private Ledger state;
     private readonly string path;
+    readonly SlotMachineSkillSettings slotSkillSettings;
     private float unsavedSeconds;
     public string SaveWarning { get; private set; } = "";
+    internal SlotMachineGame SlotMachine { get; }
 
-    public CasinoSession() : this(Path.Combine(Application.persistentDataPath, "casino-hacker-v1.json")) { }
+    public CasinoSession() : this(SlotPath(activeSlot)) { }
 
-    public CasinoSession(string savePath)
+    internal CasinoSession(SlotMachineSkillSettings settings) : this(SlotPath(activeSlot), settings) { }
+
+    public CasinoSession(string savePath) : this(savePath, null) { }
+
+    internal CasinoSession(string savePath, SlotMachineSkillSettings settings)
     {
         if (string.IsNullOrEmpty(savePath)) throw new ArgumentException("A save file path is required.", nameof(savePath));
         path = Path.GetFullPath(savePath);
+        slotSkillSettings = settings ?? new SlotMachineSkillSettings();
         state = LoadLedger(path) ?? LoadLedger(path + ".bak") ?? new Ledger();
         if(state.receptions==null)state.receptions=new List<TableReception>();
+        SlotMachine = new SlotMachineGame(state.slotMachine);
         if (state.roulette == null) state.roulette = new RouletteSeries();
         if (state.run == null) state.run = new CasinoRun();
         state.run.Repair();
@@ -241,7 +255,7 @@ public sealed class CasinoSession
     public bool WishActive => state.wishActive;
 
     private int WishTableIndex => Current.Personality == Disposition.Collector
-        ? (Current.Favourite + VisitorSuccesses % Tables.Length) % Tables.Length : Current.Favourite;
+        ? (Current.Favourite + VisitorSuccesses % WishTableCount) % WishTableCount : Current.Favourite;
 
     private bool WantsSignature
     {
@@ -379,7 +393,9 @@ public sealed class CasinoSession
     {
         int tableIndex = FindTable(tableId);
         if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
-            tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || RouletteSpinsCompleted > 0) return false;
+            tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || tableId == DuckRaceGame.AnchorId ||
+            tableId == PinballGame.AnchorId ||
+            RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
         state.cooldown = RoundDelay;
@@ -462,6 +478,49 @@ public sealed class CasinoSession
             guestWon || (WantsSignature && signature), signature, rouletteSpin: true, endReception:guestLeft);
     }
 
+    internal bool RecordDuckRace(string roundId, DuckRaceGame race)
+    {
+        if (race.Phase != DuckRacePhase.Settled) return false;
+        int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, race.HouseNetChips));
+        bool guestWon = race.Bets.Any(bet => bet.DuckNumber == race.WinningDuckNumber);
+        return RecordSettledRound(roundId, DuckRaceGame.AnchorId, houseNet, guestWon,
+            targetWon: false, signature: false);
+    }
+
+    internal bool RecordPinball(string roundId, PinballGame game)
+    {
+        if (game.Phase != PinballPhase.Settled) return false;
+        int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, game.HouseNetChips));
+        bool guestWon = game.Bets.Any(bet => bet.Region == game.LandedRegion);
+        return RecordSettledRound(roundId, PinballGame.AnchorId, houseNet, guestWon,
+            targetWon: false, signature: false);
+    }
+
+    void RecordSlotSpin(SlotMachineSpin spin)
+    {
+        state.houseProfit += spin.HouseNetChips;
+        if (MissionActive && CurrentMission.Kind == Objective.NetProfit)
+            ApplyNetProfitProgress(spin.HouseNetChips);
+    }
+
+    internal SlotMachineSkillTuning SlotSkillTuning(SlotMachineSkill skill) => slotSkillSettings.For(skill);
+
+    internal bool CanActivateSlotSkill(SlotMachineSkill skill)
+    {
+        var tuning = SlotSkillTuning(skill);
+        return !Run.HasOffer && Credits >= tuning.credits && SlotMachine.CanActivate(skill, tuning);
+    }
+
+    internal bool TryActivateSlotSkill(SlotMachineSkill skill)
+    {
+        var tuning = SlotSkillTuning(skill);
+        if (Run.HasOffer || Credits < tuning.credits || !SlotMachine.TryActivate(skill, tuning)) return false;
+
+        state.credits -= tuning.credits;
+        Save();
+        return true;
+    }
+
     bool RecordSettledRound(string roundId, string tableId, int houseNet, bool guestWon, bool targetWon, bool signature, bool rouletteSpin = false, bool endReception=false)
     {
         int index = FindTable(tableId);
@@ -531,7 +590,7 @@ public sealed class CasinoSession
     {
         switch (CurrentMission.Kind)
         {
-            case Objective.NetProfit: state.progress += delta; break;
+            case Objective.NetProfit: ApplyNetProfitProgress(delta); return;
             case Objective.RouletteProfit:
                 if (Tables[tableIndex].Id == "table.roulette") state.progress += delta;
                 break;
@@ -550,6 +609,12 @@ public sealed class CasinoSession
                 }
                 break;
         }
+        if (state.progress >= MissionGoal) FinishMission(true);
+    }
+
+    void ApplyNetProfitProgress(int delta)
+    {
+        state.progress += delta;
         if (state.progress >= MissionGoal) FinishMission(true);
     }
 
@@ -582,21 +647,33 @@ public sealed class CasinoSession
     public void Tick(float dt, bool choosingDestination = false)
     {
         if (dt <= 0 || float.IsInfinity(dt) || float.IsNaN(dt)) return;
-        bool tickMission = MissionActive && !Run.HasOffer && !choosingDestination;
-        if (!tickMission && Cooldown <= 0f) return;
+        bool playing = !Run.HasOffer && !choosingDestination;
+        bool hadCooldown = Cooldown > 0f;
+        if (!playing && !hadCooldown) return;
+
+        bool hadMission = MissionActive;
         state.cooldown = Mathf.Max(0f, Cooldown - dt);
-        if (tickMission)
+        if (playing)
         {
-            state.seconds = Mathf.Max(0f, state.seconds - dt);
-            if (state.seconds <= 0f)
+            // Split a frame at the contract deadline so later spins only affect the house ledger.
+            float contractTime = hadMission ? Mathf.Clamp(state.seconds, 0f, dt) : dt;
+            AdvanceSlotMachine(contractTime);
+            if (MissionActive)
             {
-                FinishMission(false);
-                Save();
-                return;
+                state.seconds = Mathf.Max(0f, state.seconds - dt);
+                if (state.seconds <= 0f) FinishMission(false);
             }
+            if (contractTime < dt) AdvanceSlotMachine(dt - contractTime);
         }
+
         unsavedSeconds += dt;
-        if (unsavedSeconds >= 3 || (!MissionActive && Cooldown <= 0f)) Save();
+        if (unsavedSeconds >= 3 || (hadMission && !MissionActive) ||
+            (hadCooldown && !MissionActive && Cooldown <= 0f)) Save();
+    }
+
+    void AdvanceSlotMachine(float dt)
+    {
+        foreach (var spin in SlotMachine.Tick(dt)) RecordSlotSpin(spin);
     }
 
     private static Ledger LoadLedger(string file)
@@ -617,17 +694,22 @@ public sealed class CasinoSession
         catch (ArgumentException) { return null; }
     }
 
-    public void Save()
+    public void Save() => WriteSave(createOnly: false);
+
+    bool WriteSave(bool createOnly)
     {
+        // A separate staging file keeps readers and other running instances from seeing a partial ledger.
+        string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            string pending = path + ".tmp";
+            state.slotMachine = SlotMachine.Capture();
             File.WriteAllText(pending, JsonUtility.ToJson(state));
-            if (File.Exists(path)) File.Replace(pending, path, path + ".bak");
+            if (!createOnly && File.Exists(path)) File.Replace(pending, path, path + ".bak");
             else File.Move(pending, path);
             unsavedSeconds = 0;
             SaveWarning = "";
+            return true;
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
             || error is PlatformNotSupportedException)
@@ -635,6 +717,16 @@ public sealed class CasinoSession
             if (SaveWarning.Length == 0) Debug.LogWarning("Casino save: " + error.Message);
             SaveWarning = "Progress could not be saved.";
             unsavedSeconds = 0;
+            return false;
+        }
+        finally
+        {
+            if (File.Exists(pending))
+            {
+                try { File.Delete(pending); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 }

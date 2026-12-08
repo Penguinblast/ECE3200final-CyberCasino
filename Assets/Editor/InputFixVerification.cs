@@ -19,7 +19,7 @@ public static class InputFixVerification {
   var nodes=UnityEngine.Object.FindObjectsOfType<CasinoAnchor>().ToDictionary(n=>n.anchorId);
   var ledger=new CasinoSession(Path.Combine(Path.GetTempPath(),"input-fix-"+Guid.NewGuid()+".json"));
   var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/PokerTable/PokerHackView.prefab").GetComponent<PokerTableView>();
-  var host=new GameObject("Input verification");var t=typeof(CasinoSession).Assembly.GetType("PokerTerminal");var terminal=t.GetConstructors(f)[0].Invoke(new object[]{prefab,host.transform,ledger,nodes,(Action)(()=>{})});t.GetMethod("Open",f).Invoke(terminal,new object[]{nodes["table.poker"]});
+  var host=new GameObject("Input verification");var t=typeof(CasinoSession).Assembly.GetType("PokerTerminal");var terminal=t.GetConstructors(f)[0].Invoke(new object[]{prefab,host.transform,ledger,(Action)(()=>{})});t.GetMethod("Open",f).Invoke(terminal,new object[]{nodes["table.poker"]});
   var hand=(DealerGame)t.GetField("hand",f).GetValue(terminal);var view=(PokerTableView)t.GetField("view",f).GetValue(terminal);
   Check(hand.GetSnapshot().Stash==null,"Every hand starts with an empty sleeve");float before=hand.Remaining;view.ProcessDealerKeys(true,false,false);Check(view.WristVisible&&hand.Remaining==before,"Q is a free independent posture");
   string error;Check(hand.TryStartAction(new Command{Skill=Skill.StashTop},out error),"Stash facedown card");t.GetMethod("Render",f).Invoke(terminal,null);view.ProcessDealerKeys(true,false,false);Check(!hand.GetSnapshot().Stash.CardId.HasValue,"Sleeved unknown card stays hidden");
