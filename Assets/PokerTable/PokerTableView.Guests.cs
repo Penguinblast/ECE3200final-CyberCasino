@@ -6,7 +6,12 @@ public sealed partial class PokerTableView {
         seat.Portrait.rectTransform.anchoredPosition=new Vector2(68,seat.Winner&&seat.Celebrating?Mathf.Sin(Time.unscaledTime*8f)*4:seat.Loser?-5:0);
         seat.Emotion.text=seat.Winner&&seat.Celebrating?"Ha ha!":seat.Loser?"...":"";
         seat.Portrait.color=seat.Folded?new Color(.4f,.4f,.4f,1):seat.Loser?new Color(.65f,.65f,.72f,1):Color.white;
-        foreach(var card in seat.HoleCards)card.Face.color=seat.Folded?new Color(.4f,.45f,.43f,1):Paper;
+        var cardTint = seat.Folded ? new Color(.4f, .45f, .43f, 1) : Color.white;
+        foreach (var card in seat.HoleCards)
+        {
+            card.Face.color = card.FaceTint * cardTint;
+            card.BackGraphic.color = cardTint;
+        }
         float blend=1f-Mathf.Exp(-9f*Time.unscaledDeltaTime);
         seat.DisplayedStack=Mathf.Lerp(seat.DisplayedStack,seat.TargetStack,blend);
         if(Mathf.Abs(seat.DisplayedStack-seat.TargetStack)<.5f)seat.DisplayedStack=seat.TargetStack;
@@ -19,11 +24,12 @@ public sealed partial class PokerTableView {
         Vector2 localPointer;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(seat.Root,Input.mousePosition,null,out localPointer);
         // Stable hit area includes the lifted pile so its lower edge cannot flicker.
-        bool nearMoney=localPointer.x>=126 && localPointer.x<=242 && localPointer.y<=-130 && localPointer.y>=-203;
+        bool nearMoney=localPointer.x >= MoneyX - 6 && localPointer.x <= MoneyX + 88 &&
+            localPointer.y <= -MoneyY + 12 && localPointer.y >= -MoneyY - 57;
         seat.Info.SetActive(nearGuest&&!nearMoney);
         seat.MoneyInfo.SetActive(nearMoney);
         seat.MoneyRect.anchoredPosition=Vector2.Lerp(seat.MoneyRect.anchoredPosition,
-            new Vector2(132,nearMoney?-138:-144),blend);
+            new Vector2(MoneyX, -MoneyY + (nearMoney ? 6 : 0)),blend);
         seat.Stack.text=Mathf.RoundToInt(seat.DisplayedStack).ToString("N0");
         bool changing=Time.unscaledTime<seat.ChangeUntil&&seat.LastDelta!=0;
         seat.Delta.text=changing?seat.LastDelta.ToString("+0;-0;0"):T("CHIPS");

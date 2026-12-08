@@ -8,15 +8,15 @@ namespace CyberCasino.Poker
 {
     public sealed partial class PokerTableView
     {
-        private static readonly Color Ink = Rgb(0xEDE9DD);
-        private static readonly Color Muted = Rgb(0xA5B5B5);
-        private static readonly Color Gold = Rgb(0xF4C982);
-        private static readonly Color Edge = Rgb(0x375054);
-        private static readonly Color PanelFill = Rgb(0x152428);
+        private static readonly Color Ink = PixelCasinoSkin.Paper;
+        private static readonly Color Muted = PixelCasinoSkin.Muted;
+        private static readonly Color Gold = PixelCasinoSkin.Gold;
+        private static readonly Color Edge = PixelCasinoSkin.Rule;
+        private static readonly Color PanelFill = PixelCasinoSkin.Slate;
         private static readonly Color ActingPanel = Rgb(0x27312C);
-        private static readonly Color Alert = Rgb(0xFDA197);
+        private static readonly Color Alert = PixelCasinoSkin.Alert;
         private static readonly Color Paper = Rgb(0xFAEDD1);
-        private static readonly Color EmptyCard = Rgb(0x20473E);
+        private static readonly Color EmptyCard = Rgb(0x244039);
         private static readonly Color DarkSuit = Rgb(0x152A2C);
         private static readonly Color RedSuit = Rgb(0xA7293A);
         [SerializeField] private Sprite tableFelt;
@@ -24,6 +24,7 @@ namespace CyberCasino.Poker
         internal Sprite FeltSprite => tableFelt;
         [SerializeField] private Sprite cardBack;
         private RectTransform layout;
+        private Image feltImage;
         private readonly List<(Text Label, string Key)> localizedLabels = new List<(Text, string)>();
         private bool? displayedChinese;
         private Button languageButton;
@@ -99,6 +100,16 @@ namespace CyberCasino.Poker
             linkStatus.text = status;
         }
 
+        internal void SetVipFelt(bool vip)
+        {
+            EnsureLayout();
+            feltImage.sprite = PixelCasinoSkin.Art(vip ? "VipFelt" : "PokerFelt") ?? tableFelt;
+            feltImage.enabled = feltImage.sprite != null;
+            if (deckDrawer) deckDrawer.SetActive(false);
+            if (sleeveDrawer) sleeveDrawer.SetActive(false);
+            showTools = false;
+        }
+
         internal void SetNextHand(Action next)
         {
             EnsureLayout();
@@ -150,7 +161,7 @@ namespace CyberCasino.Poker
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             var canvasRect = (RectTransform)canvas.transform;
-            var backdrop = Block(canvasRect, "Room background", 0, 0, 0, 0, Rgb(0x0C171B)).rectTransform;
+            var backdrop = Block(canvasRect, "Room background", 0, 0, 0, 0, PixelCasinoSkin.Ink).rectTransform;
             backdrop.anchorMin = Vector2.zero;
             backdrop.anchorMax = Vector2.one;
             backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
@@ -158,8 +169,10 @@ namespace CyberCasino.Poker
             layout.anchorMin = layout.anchorMax = layout.pivot = new Vector2(0.5f, 0.5f);
             layout.anchoredPosition = Vector2.zero;
 
-            Block(layout, "Back wall", 0, 81, 1280, 271, Rgb(0x142429));
-            Block(layout, "Wall trim", 0, 234, 1280, 2, Rgb(0x304244));
+            Block(layout, "Back wall", 0, 77, 1280, 523, Rgb(0x201C23));
+            for (int y = 102; y < 563; y += 44)
+                Block(layout, "Wall seam", 0, y, 1280, 1, Rgb(0x2C242B));
+            Block(layout, "Top rail", 0, 0, 1280, 76, PixelCasinoSkin.Slate);
             Block(layout, "Title rule", 58, 76, 1164, 1, Edge);
             Block(layout, "Title accent", 58, 27, 4, 35, Gold);
             titleText = Label(layout, "Table title", "", 74, 19, 420, 48, 33, Ink, TextAnchor.MiddleLeft, true);
@@ -180,24 +193,24 @@ namespace CyberCasino.Poker
             languageLabel = languageButton.GetComponentInChildren<Text>();
             languageLabel.text = SwitchLabel;
 
-            var felt = Block(layout, "Perspective table", 38, 241, 1204, 349, Color.white);
-            felt.sprite = tableFelt;
-            felt.enabled = tableFelt != null;
+            feltImage = Block(layout, "Perspective table", 133, 240, 1007, 361, Color.white);
+            feltImage.sprite = PixelCasinoSkin.Art("PokerFelt") ?? tableFelt;
+            feltImage.enabled = feltImage.sprite != null;
 
             for (int i = 0; i < seats.Length; i++)
-                seats[i] = BuildSeat(i, 150 + i * 260, 104);
+                seats[i] = BuildSeat(i, 202 + i * 252, 92);
 
-            streetText = Label(layout, "Street", "", 58, 320, 340, 25, 20, Ink, TextAnchor.MiddleCenter, true);
+            streetText = Label(layout, "Street", "", 65, 397, 112, 25, 16, Ink, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < cards.Length; i++)
-                cards[i] = BuildCard(layout, "Community card " + (i + 1), 435 + i * 84, 308, 74, 94, true);
+                cards[i] = BuildCard(layout, "Community card " + (i + 1), 463 + i * 74, 339, 63, 85, true);
 
-            var pot = Panel(layout, "Pot display", 528, 427, 224, 65, Rgb(0x638071), Rgb(0x122B28));
+            var pot = Panel(layout, "Pot display", 526, 450, 224, 65, Rgb(0x476456), Rgb(0x263D35));
             potChips = BuildChips(pot, 16, 24, 1);
             Label(pot, "Pot label", "TOTAL POT", 75, 7, 130, 17, 13, Muted, TextAnchor.MiddleLeft, true);
             potText = Label(pot, "Pot amount", "", 75, 23, 130, 33, 29, Gold, TextAnchor.MiddleLeft, true);
             BuildReactionNotice();
 
-            var dealer = Panel(layout, "Dealer console", 58, 543, 1164, 113, Rgb(0x956F4A), Rgb(0x142327));
+            var dealer = Panel(layout, "Dealer console", 0, 571, 1280, 96, Edge, PanelFill);
             Label(dealer, "Actor label", "CURRENT TURN", 22, 17, 215, 18, 13, Muted, TextAnchor.MiddleLeft, true);
             actorText = Label(dealer, "Current actor", "", 22, 37, 215, 52, 34, Ink, TextAnchor.MiddleLeft, true);
             Block(dealer, "Actor divider", 246, 19, 1, 73, Edge);
@@ -254,13 +267,15 @@ namespace CyberCasino.Poker
             reactionNotice.SetActive(false);
         }
 
+        const float MoneyX = 163, MoneyY = 159;
+
         private SeatDisplay BuildSeat(int index, float x, float y)
         {
             var root = Place(layout, "Standing guest " + index, x, y, 240, 168);
-            var portrait = Block(root, "Standing character", 68, 0, 100, 157, Color.white);
+            var portrait = Block(root, "Standing character", 68, 0, 100, 146, Color.white);
             portrait.preserveAspect = true;
-            var turn = Block(root, "Turn marker", 72, 155, 92, 3, Gold);
-            var reaction = Block(root, "Reaction marker", 68, 151, 100, 3, Alert).gameObject;
+            var turn = Block(root, "Turn marker", 83, 141, 68, 3, Gold);
+            var reaction = Block(root, "Reaction marker", 83, 138, 68, 3, Alert).gameObject;
             reaction.SetActive(false);
             var alertTrack = Block(root, "Alertness track", 172, 14, 10, 66, Edge);
             var alertFill = Block(alertTrack.rectTransform, "Alertness fill", 1, 1, 8, 64, Alert);
@@ -278,19 +293,20 @@ namespace CyberCasino.Poker
             var name = Label(info, "Name", "", 7, 3, 234, 23, 20, Ink, TextAnchor.MiddleLeft, true);
             var traits = Label(info, "Traits", "", 7, 27, 234, 30, 13, Muted, TextAnchor.MiddleLeft);
             var holeCards = new[] {
-                BuildCard(root, "Upright hole card 1", 22, 132, 46, 65, true),
-                BuildCard(root, "Upright hole card 2", 73, 132, 46, 65, true)
+                BuildCard(root, "Upright hole card 1", 52, 158, 49, 67, true),
+                BuildCard(root, "Upright hole card 2", 105, 158, 49, 67, true)
             };
-            var money = Place(root, "Personal chip stacks", 132, 144, 104, 53);
+            var money = Place(root, "Personal chip stacks", MoneyX, MoneyY, 87, 53);
             var chips = new GameObject[30];
             for (int i=0;i<chips.Length;i++) {
-                var chip = Panel(money, "Chip " + i, (i/10)*31, 45-(i%10)*4, 28, 5, Gold, i/10==0?RedSuit:Rgb(0x477C79));
-                chips[i]=chip.parent.gameObject;
+                var chip = Block(money, "Chip " + i, (i / 10) * 24, 42 - (i % 10) * 4, 24, 15, Color.white);
+                chip.sprite = PixelCasinoSkin.Art(i / 10 == 0 ? "RedChip" : i / 10 == 1 ? "GoldChip" : "JadeChip");
+                chips[i] = chip.gameObject;
             }
             var moneyInfo = Panel(root, "Chip hover amount", 122, 104, 123, 38, Edge, PanelFill);
             var stack = Label(moneyInfo, "Asset amount", "", 3, 0, 115, 19, 16, Ink, TextAnchor.MiddleCenter, true);
             var delta = Label(moneyInfo, "Asset delta", "", 3, 19, 115, 17, 12, Muted, TextAnchor.MiddleCenter);
-            var bet = Label(root, "Current wager", "", 132, 198, 104, 18, 13, Gold, TextAnchor.MiddleCenter);
+            var bet = Label(root, "Current wager", "", 164, 216, 88, 18, 13, Gold, TextAnchor.MiddleCenter);
             info.parent.gameObject.SetActive(false); moneyInfo.parent.gameObject.SetActive(false);
             return new SeatDisplay {
                 Root=root, Portrait=portrait, Position=position, Outcome=outcome, Emotion=emotion, Action=action, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
@@ -310,14 +326,14 @@ namespace CyberCasino.Poker
                 Mathf.RoundToInt(29 * scale), DarkSuit, TextAnchor.MiddleLeft, true);
             var suit = Label(card, "Suit", "", 21 * scale, 32 * scale, 45 * scale, 52 * scale,
                 Mathf.RoundToInt(44 * scale), DarkSuit, TextAnchor.MiddleCenter);
-            var back = Block(card, "Card back", 0, 0, width - 2, height - 2, cardBack ? Color.white : Rgb(0x314E6A));
-            back.sprite = cardBack;
+            var back = Block(card, "Card back", 0, 0, width - 2, height - 2, Color.white);
+            back.sprite = PixelCasinoSkin.Card(null, 0) ?? cardBack;
             GameObject slotMark = null;
             if (showSlot)
                 slotMark = Label(card, "Empty slot", "—", 0, 0, width - 2, height - 2, 23, Muted, TextAnchor.MiddleCenter).gameObject;
             return new CardDisplay
             {
-                Root = card.parent.gameObject, Face = face, Back = back.gameObject,
+                Root = card.parent.gameObject, Face = face, Back = back.gameObject, BackGraphic = back,
                 Rank = rank, Suit = suit, SlotMark = slotMark
             };
         }
@@ -325,16 +341,13 @@ namespace CyberCasino.Poker
         private static GameObject BuildChips(RectTransform parent, float x, float y, float scale)
         {
             var chips = Place(parent, "Chips", x, y, 48 * scale, 28 * scale);
-            for (int i = 0; i < 3; i++)
-            {
-                Block(chips, "Red chip edge", 0, (14 - i * 5) * scale, 26 * scale, 6 * scale, Rgb(0x97574B));
-                Block(chips, "Red chip face", 2 * scale, (13 - i * 5) * scale, 22 * scale, 2 * scale, Rgb(0xDC8C73));
-            }
-
             for (int i = 0; i < 4; i++)
             {
-                Block(chips, "Gold chip edge", 24 * scale, (20 - i * 5) * scale, 24 * scale, 6 * scale, Rgb(0xA77742));
-                Block(chips, "Gold chip face", 26 * scale, (19 - i * 5) * scale, 20 * scale, 2 * scale, Gold);
+                if (i < 3)
+                    Block(chips, "Red chip", 0, (13 - i * 4) * scale, 25 * scale, 15 * scale, Color.white).sprite =
+                        PixelCasinoSkin.Art("RedChip");
+                Block(chips, "Gold chip", 24 * scale, (16 - i * 4) * scale, 25 * scale, 15 * scale, Color.white).sprite =
+                    PixelCasinoSkin.Art("GoldChip");
             }
             return chips.gameObject;
         }
@@ -345,14 +358,15 @@ namespace CyberCasino.Poker
             var outline = Block(parent, name, x, y, w, h, Edge);
             var fill = Block(outline.rectTransform, "Fill", 1, 1, w - 2, h - 2, Color.white);
             fill.raycastTarget = true;
+            PixelCasinoSkin.Skin(fill);
             var button = outline.gameObject.AddComponent<Button>();
             button.targetGraphic = fill;
             var colors = button.colors;
-            colors.normalColor = Rgb(0x23393D);
-            colors.highlightedColor = Rgb(0x385B5A);
+            colors.normalColor = Rgb(0x41333A);
+            colors.highlightedColor = Rgb(0x634640);
             colors.pressedColor = Rgb(0x806442);
             colors.selectedColor = colors.highlightedColor;
-            colors.disabledColor = Rgb(0x142124);
+            colors.disabledColor = Rgb(0x302630);
             colors.fadeDuration = 0;
             button.colors = colors;
             Label(outline.rectTransform, "Label", name, 4, 0, w - 8, h, h > 36 ? 18 : 14, Ink, TextAnchor.MiddleCenter, true);

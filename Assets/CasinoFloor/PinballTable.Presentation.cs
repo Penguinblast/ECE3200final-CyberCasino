@@ -7,14 +7,14 @@ using static CasinoLanguage;
 
 internal sealed partial class PinballTable
 {
-    static readonly Color Ink = new Color32(11, 20, 29, 255);
-    static readonly Color Slate = new Color32(20, 33, 44, 255);
-    static readonly Color Rail = new Color32(82, 117, 127, 255);
-    static readonly Color Paper = new Color32(236, 238, 220, 255);
-    static readonly Color Mist = new Color32(161, 184, 186, 255);
-    static readonly Color Mint = new Color32(105, 231, 193, 255);
-    static readonly Color Gold = new Color32(255, 204, 106, 255);
-    static readonly Color Rose = new Color32(245, 145, 145, 255);
+    static readonly Color Ink = PixelCasinoSkin.Ink;
+    static readonly Color Slate = PixelCasinoSkin.Slate;
+    static readonly Color Rail = PixelCasinoSkin.Rule;
+    static readonly Color Paper = PixelCasinoSkin.Paper;
+    static readonly Color Mist = PixelCasinoSkin.Muted;
+    static readonly Color Mint = PixelCasinoSkin.Mint;
+    static readonly Color Gold = PixelCasinoSkin.Gold;
+    static readonly Color Rose = PixelCasinoSkin.Alert;
     static readonly string[] RegionKeys = { "Left zone", "Center zone", "Right zone" };
     static readonly Color[] RegionColors = { Mint, Gold, new Color32(144, 184, 247, 255) };
 
@@ -228,10 +228,10 @@ internal sealed partial class PinballTable
 
     void DrawBoard(Rect cabinet)
     {
-        Fill(cabinet, Slate);
         Rect field = PlayfieldRect(cabinet);
+        Rect skin = new Rect(field.x - 9, field.y - 6, field.width + 18, field.height + 12);
+        PixelCasinoSkin.Draw(skin, "PinballCabinet", ScaleMode.StretchToFill);
         float scale = field.height / PinballBoard.VisibleBounds.height;
-        Fill(field, Ink);
         DrawMagnet(field);
 
         for (int slot = 1; slot <= PinballGame.SlotCount; slot++)
@@ -247,7 +247,12 @@ internal sealed partial class PinballTable
             DrawRail(rail, field, scale, Rail);
 
         foreach (CircleCollider2D pin in board.Pins)
-            Disc(ToCanvas(pin.transform.position, field, scale), pin.radius * scale, Rail);
+        {
+            float size = Mathf.Max(4, pin.radius * scale * 2);
+            Vector2 point = ToCanvas(pin.transform.position, field, scale);
+            Fill(new Rect(point.x - size / 2, point.y - size / 2 + 1, size, size), PixelCasinoSkin.Rule);
+            Fill(new Rect(point.x - size / 2 + 1, point.y - size / 2, size - 2, size - 2), Gold);
+        }
 
         if (board.Deflector.enabled) DrawRail(board.Deflector, field, scale, Gold);
         else Disc(ToCanvas(board.Deflector.transform.position, field, scale), .08f * scale, Rail);
@@ -255,8 +260,8 @@ internal sealed partial class PinballTable
         bool ready = game.Phase == PinballPhase.Betting || game.Phase == PinballPhase.BetsLocked;
         if (game.Phase == PinballPhase.Voided) return;
         Vector2 ball = ToCanvas(ready ? PinballBoard.LaunchPosition : DisplayedBallPosition(), field, scale);
-        Disc(ball, PinballBoard.BallRadius * scale, Gold);
-        Disc(ball + new Vector2(-2, -2), 2, Paper);
+        float ballSize = PinballBoard.BallRadius * scale * 2;
+        PixelCasinoSkin.Draw(new Rect(ball - Vector2.one * ballSize / 2, Vector2.one * ballSize), "RouletteBall");
     }
 
     void DrawMagnet(Rect field)
@@ -329,6 +334,6 @@ internal sealed partial class PinballTable
         heading = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 18, normal = { textColor = Paper } };
         body = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 15, normal = { textColor = Mist } };
         slotLabel = new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Paper } };
-        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 16 };
+        button = PixelCasinoSkin.Button(16);
     }
 }

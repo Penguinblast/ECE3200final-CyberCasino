@@ -6,7 +6,8 @@ internal sealed class DiceTerminal
     internal const string AnchorId = "table.sicbo";
     internal const string PanelId = "dice";
     static readonly Rect MiniatureArea = new Rect(140, 255, 1000, 360);
-    static readonly Color Background = new Color(.047f, .09f, .106f);
+    static readonly Color Background = PixelCasinoSkin.Ink;
+    GUIStyle button;
     static readonly string[] Names = {"普通骰", "重复面骰 345345", "配重骰（偏向 6）", "机械骰", "数码骰"};
     readonly CasinoSession ledger;
     readonly System.Action back;
@@ -112,7 +113,8 @@ internal sealed class DiceTerminal
 
     bool Button(Rect r, string text)
     {
-        return GUI.Button(r, DiceText.T(text));
+        if (button == null) button = PixelCasinoSkin.Button(17);
+        return GUI.Button(r, DiceText.T(text), button);
     }
 
     void Text(Rect r, string text, int size = 20)
@@ -149,7 +151,8 @@ internal sealed class DiceTerminal
 
     void DrawContent()
     {
-        Fill(new Rect(0, 81, 1280, 271), new Color(.078f, .14f, .16f));
+        Fill(new Rect(0, 0, 1280, 67), PixelCasinoSkin.Slate);
+        Fill(new Rect(0, 66, 1280, 2), PixelCasinoSkin.Rule);
         Text(new Rect(40, 22, 600, 40), (game.betting ? "请先押大／押小" : game.settled ? "本轮结束" : game.seconds.ToString("F1") + " 秒") + "   警觉 " + game.alert.ToString("F0"), 22);
         if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
             ToggleMenu();
@@ -165,7 +168,7 @@ internal sealed class DiceTerminal
     void DrawMenu()
     {
         Fill(new Rect(0, 0, 1280, 720), new Color(0, 0, 0, .85f));
-        GUI.Box(new Rect(350, 130, 580, 500), "");
+        PixelCasinoSkin.Frame(new Rect(350, 130, 580, help ? 566 : 478), PixelCasinoSkin.Slate);
         Text(new Rect(390, 185, 500, 40), "已暂停", 26);
         if (Button(new Rect(405, 250, 470, 45), "继续"))
             ToggleMenu();
@@ -198,13 +201,13 @@ internal sealed class DiceTerminal
         if (Button(new Rect(405, 550, 470, 45), CasinoLanguage.SwitchLabel))
             CasinoLanguage.Toggle();
         if (help)
-            Text(new Rect(365, 600, 550, 125), "拖骰盅来回摇，松手开盅。鼠标指向骰子，用左右选骰位，上下调整机械／数码骰。开盅后上推骰盅区域结算，再下拉开始下一局。双击内应配合。Esc 暂停。", 17);
+            Text(new Rect(383, 596, 518, 91), "拖骰盅来回摇，松手开盅。鼠标指向骰子，用左右选骰位，上下调整机械／数码骰。开盅后上推骰盅区域结算，再下拉开始下一局。双击内应配合。Esc 暂停。", 17);
     }
 
     static void Fill(Rect rect, Color color)
     {
         var old = GUI.color;
-        GUI.color = color;
+        GUI.color = PixelCasinoSkin.Tint(color);
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = old;
     }
@@ -232,6 +235,7 @@ internal sealed class DiceTerminal
 
     void DrawShop()
     {
+        PixelCasinoSkin.Frame(new Rect(54, 85, 1168, 542), PixelCasinoSkin.Slate);
         Text(new Rect(80, 95, 1050, 45), "黑市｜个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
         if (Event.current.type == EventType.KeyDown)
         {
@@ -244,7 +248,9 @@ internal sealed class DiceTerminal
         for (int t = 0; t < DiceTableGame.Price.Count; t++)
         {
             int y = 180 + t * 75;
-            Text(new Rect(85, y, 530, 45), Names[t] + "  " + DiceTableGame.Price[t] + " 筹码");
+            Fill(new Rect(77, y - 4, 1100, 51), t % 2 == 0 ? (Color)PixelCasinoSkin.Ink : PixelCasinoSkin.Slate);
+            PixelCasinoSkin.DrawDie(new Rect(94, y + 1, 36, 38), 3 + t % 3, t);
+            Text(new Rect(148, y, 530, 45), Names[t] + "  " + DiceTableGame.Price[t] + " 筹码");
             if (Button(new Rect(710, y, 330, 42), ledger.OwnsDice(t) ? "装备到位置 " + (slot + 1) : "购买"))
             {
                 if (ledger.OwnsDice(t))
@@ -263,8 +269,9 @@ internal sealed class DiceTerminal
     Vector2 hoverPointer;
     void DrawTable()
     {
-        if (felt)
-            SpriteAt(felt, new Rect(35, 220, 1210, 420));
+        var feltArt = PixelCasinoSkin.Art("SicBoFelt") ?? felt;
+        if (feltArt)
+            SpriteAt(feltArt, new Rect(35, 220, 1210, 420));
         else
             Fill(new Rect(35, 220, 1210, 420), new Color(.04f, .22f, .18f));
         for (int i = 0; i < 3; i++)
@@ -287,8 +294,8 @@ internal sealed class DiceTerminal
             {
                 var small = new Rect(x - 65, 270, 60, 44);
                 var big = new Rect(x + 5, 270, 60, 44);
-                Fill(small, new Color(.12f, .28f, .24f));
-                Fill(big, new Color(.3f, .18f, .13f));
+                Fill(small, new Color32(45, 74, 61, 255));
+                Fill(big, new Color32(110, 67, 61, 255));
                 Text(small, "小", 22);
                 Text(big, "大", 22);
                 if (CanInteract && Event.current.type == EventType.MouseDown && Event.current.button == 0 && (small.Contains(Event.current.mousePosition) || big.Contains(Event.current.mousePosition)))
@@ -312,12 +319,7 @@ internal sealed class DiceTerminal
             }
         }
 
-        if (visual != null)
-        {
-            if (Event.current.type == EventType.Repaint)
-                visual.Render();
-            GUI.DrawTexture(MiniatureArea, visual.Texture, ScaleMode.ScaleToFit, true);
-        }
+        visual?.Draw(MiniatureArea, game, slot);
 
         var input = Event.current;
         if (CanInteract && HandleTableInput(input.type, input.mousePosition, input.button, input.keyCode))
@@ -426,8 +428,8 @@ internal sealed class DiceTerminal
         if (type == EventType.MouseMove && !dragging && (pointer - hoverPointer).sqrMagnitude > 4)
         {
             hoverPointer = pointer;
-            if (pointer.y > 350 && pointer.y < 550)
-                slot = Mathf.Clamp(Mathf.RoundToInt((pointer.x - 540) / 100), 0, 2);
+            for (int i = 0; i < game.dice.Length; i++)
+                if (DiceTableVisual.DieRect(MiniatureArea, i).Contains(pointer)) slot = i;
         }
 
         return false;
@@ -438,7 +440,7 @@ internal sealed class DiceTerminal
         if (game.betting)
             Text(new Rect(450, 600, 450, 35), "点击各位赌客前的大／小区域下注", 18);
         if (!game.settled)
-            Text(new Rect(470 + slot * 100, 560, 210, 30), Names[game.equipment[slot]], 16);
+            Text(new Rect(618, 522, 250, 30), Names[game.equipment[slot]], 16);
         if (game.rolled)
             Text(new Rect(290, 325, 850, 32), "总点数 " + game.Total + "｜" + (game.Triple ? "豹子" : game.Total >= 11 ? "大" : "小") + "｜净收益 " + game.PreviewNet.ToString("+0;-0;0"), 21);
         else

@@ -15,6 +15,7 @@ public sealed partial class PokerTableView {
     readonly System.Collections.Generic.Dictionary<string,Button> deckActions = new System.Collections.Generic.Dictionary<string,Button>();
     const string GestureInstructions = "Click a card: timed peek\nRight-click a known card: mark\nDrag to next guest: deal\nDrag onto a card: swap\nDrag to sleeve: store / exchange\nDrag first five cards: rearrange";
     bool showTools;
+    GameObject deckDrawer, sleeveDrawer;
     Text gestureHelp, deckHeading, bottomHeading, sleeveHeading;
     Text operationText, progressText;
     RectTransform operationFill;
@@ -89,7 +90,9 @@ public sealed partial class PokerTableView {
         };
     }
     void BuildDeckWindow() {
-        var panel=Panel(layout,"Live deck window",930,220,296,316,Gold,PanelFill);
+        var panel=Panel(layout,"Live deck window",930,160,296,316,Gold,PanelFill);
+        deckDrawer = panel.parent.gameObject;
+        MakeButton(layout, "Deck", 1053, 84, 169, 31, () => deckDrawer.SetActive(!deckDrawer.activeSelf));
         deckHeading = Label(panel,"Top heading","DECK: click / drag / right-click",6,0,216,20,13,Gold,TextAnchor.MiddleLeft);
         for(int i=0;i<7;i++) {
             int index=i;
@@ -111,7 +114,11 @@ public sealed partial class PokerTableView {
         var track=Block(panel,"Progress track",5,283,282,6,Edge);
         operationFill=Block(track.rectTransform,"Progress",0,0,0,6,Gold).rectTransform;
         operationText=Label(panel,"Operation","",5,291,282,23,11,Ink,TextAnchor.UpperLeft);
-        var tray=Panel(layout,"Dealer sleeve and ally",58,357,340,175,Edge,PanelFill);
+        var tray=Panel(layout,"Dealer sleeve and ally",38,350,340,175,Edge,PanelFill);
+        sleeveDrawer = tray.parent.gameObject;
+        MakeButton(layout, "Sleeve", 1053, 119, 169, 31, () => sleeveDrawer.SetActive(!sleeveDrawer.activeSelf));
+        deckDrawer.SetActive(false);
+        sleeveDrawer.SetActive(false);
         sleeveHeading = Label(tray,"Sleeve heading","SLEEVE",8,2,65,20,13,Gold,TextAnchor.MiddleLeft,true);
         sleeveCard=BuildCard(tray,"Sleeve slot",8,25,52,73,true);BindCard(sleeveCard,"stash");
         trackingText=Label(tray,"Tracking","",70,24,260,49,12,Ink,TextAnchor.UpperLeft);
@@ -120,7 +127,7 @@ public sealed partial class PokerTableView {
         string[] allyNames={"Report","Cover","Hold","Call","Raise","Fold"};
         for(int i=0;i<6;i++){string id=allyIds[i];allyButtons[i]=MakeButton(tray,allyNames[i],8+(i%3)*108,109+(i/3)*29,102,25,()=>SkillRequested?.Invoke(id));}
         for(int seat=0;seat<3;seat++){
-            var hit=Block(seats[seat].Root,"Deal target",0,0,240,130,new Color(0,0,0,0));hit.raycastTarget=true;BindPointer(hit.gameObject,"seat:"+seat,false);
+            var hit=Block(seats[seat].Root,"Deal target",0,0,240,145,new Color(0,0,0,0));hit.raycastTarget=true;BindPointer(hit.gameObject,"seat:"+seat,false);
             for(int c=0;c<2;c++)BindCard(seats[seat].HoleCards[c],"hole:"+seat+":"+c);
         }
         for(int i=0;i<cards.Length;i++)BindCard(cards[i],"board:"+i);

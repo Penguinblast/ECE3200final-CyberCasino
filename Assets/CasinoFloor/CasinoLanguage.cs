@@ -662,6 +662,8 @@ internal static class CasinoLanguage
             "单击牌：延时窥牌\n右键已知牌：标记\n拖到下一位赌客：发牌\n拖到另一张牌：交换\n拖到袖牌位：藏牌 / 换牌\n拖动前五张：调整顺序",
         ["SLEEVE"] = "袖牌",
         ["Tools"] = "工具",
+        ["Deck"] = "牌堆",
+        ["Sleeve"] = "袖牌",
         ["Report"] = "报牌",
         ["Cover"] = "掩护",
         ["Hold"] = "观望",

@@ -96,7 +96,7 @@ internal sealed class RouletteTable
     internal void Draw(Rect area, Action leave)
     {
         EnsureStyles();
-        GUI.Box(area, GUIContent.none);
+        PixelCasinoSkin.Frame(area, PixelCasinoSkin.Ink);
         GUI.BeginGroup(area);
         try
         {
@@ -117,7 +117,8 @@ internal sealed class RouletteTable
 
             DrawSpinButton(new Rect(532, area.height - 55, 443, 37));
             Action command = null;
-            GUILayout.BeginArea(new Rect(532, 56, 443, area.height - 119), GUI.skin.box);
+            CasinoFeedOverlay.Fill(new Rect(522, 52, 463, area.height - 112), PixelCasinoSkin.Slate);
+            GUILayout.BeginArea(new Rect(532, 56, 443, area.height - 119));
             try
             {
                 GUILayout.Label(F("Spin {0} / {1}", CurrentSpin(), RouletteGame.SpinsPerRound), title);
@@ -165,7 +166,7 @@ internal sealed class RouletteTable
     {
         foreach (GuestState guest in game.Snapshot.Guests)
         {
-            GUILayout.BeginHorizontal(GUI.skin.box);
+            GUILayout.BeginHorizontal();
             CasinoCharacterArt.DrawGuestPortrait(GUILayoutUtility.GetRect(46, 54, GUILayout.Width(46)), guest.IdentityId);
             GUILayout.BeginVertical();
             GUILayout.Label(F("Seat {0}   {1} · {2} ({3})", guest.Seat, guest.Name,
@@ -182,6 +183,9 @@ internal sealed class RouletteTable
                         F("Lost {0}", -result.ChipDelta), body);
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
+            GUILayout.Space(7);
+            CasinoFeedOverlay.Fill(GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true)), PixelCasinoSkin.Rule);
+            GUILayout.Space(7);
         }
         foreach (GuestReaction reaction in game.Reactions)
             GUILayout.Label(Chinese ? reaction.Guest.Name + "：" + reaction.Line :
@@ -263,11 +267,11 @@ internal sealed class RouletteTable
     {
         if (title != null) return;
         body = new GUIStyle(GUI.skin.label) { font = UiFont, wordWrap = true, fontSize = 15, richText = false };
-        body.normal.textColor = new Color32(221, 225, 221, 255);
+        body.normal.textColor = PixelCasinoSkin.Paper;
         title = new GUIStyle(body) { fontSize = 23, fontStyle = FontStyle.Bold };
         accent = new GUIStyle(body) { fontStyle = FontStyle.Bold };
-        accent.normal.textColor = new Color32(117, 231, 209, 255);
-        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 15 };
+        accent.normal.textColor = PixelCasinoSkin.Mint;
+        button = PixelCasinoSkin.Button(15);
     }
 
     static string OptionName(string option)

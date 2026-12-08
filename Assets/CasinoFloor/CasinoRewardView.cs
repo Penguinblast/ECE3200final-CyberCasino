@@ -6,17 +6,17 @@ using static CasinoLanguage;
 
 internal sealed class CasinoRewardView
 {
-    static readonly Color Ink = new Color32(11, 20, 29, 255);
-    static readonly Color Slate = new Color32(20, 33, 44, 255);
-    static readonly Color Paper = new Color32(236, 238, 220, 255);
-    static readonly Color Mist = new Color32(161, 184, 186, 255);
-    static readonly Color Jade = new Color32(92, 228, 194, 255);
-    static readonly Color Gold = new Color32(250, 195, 109, 255);
+    static readonly Color Ink = PixelCasinoSkin.Ink;
+    static readonly Color Slate = PixelCasinoSkin.Slate;
+    static readonly Color Paper = PixelCasinoSkin.Paper;
+    static readonly Color Mist = PixelCasinoSkin.Muted;
+    static readonly Color Jade = PixelCasinoSkin.Mint;
+    static readonly Color Gold = PixelCasinoSkin.Gold;
 
     sealed class Card
     {
         internal RectTransform Root;
-        internal Image Accent;
+        internal Image Accent, Icon;
         internal Text Track, Title, Scope, Change;
         internal Button Pick;
         internal UpgradeId Id;
@@ -48,7 +48,7 @@ internal sealed class CasinoRewardView
         scaler.referenceResolution = new Vector2(1280, 720);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-        var veil = Fill((RectTransform)host.transform, "Reward backdrop", 0, 0, 0, 0, new Color32(5, 12, 18, 235));
+        var veil = Fill((RectTransform)host.transform, "Reward backdrop", 0, 0, 0, 0, new Color32(15, 12, 18, 235));
         veil.rectTransform.anchorMin = Vector2.zero;
         veil.rectTransform.anchorMax = Vector2.one;
         veil.rectTransform.offsetMin = Vector2.zero;
@@ -57,7 +57,7 @@ internal sealed class CasinoRewardView
         var panel = Fill((RectTransform)host.transform, "Reward panel", 0, 0, 1000, 500, Ink).rectTransform;
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, .5f);
         panel.anchoredPosition = Vector2.zero;
-        Fill(panel, "Panel accent", 0, 0, 1000, 4, Jade);
+        Fill(panel, "Panel accent", 0, 0, 1000, 4, Gold);
 
         status = Label(panel, "Table and run", 30, 19, 790, 25, 16, Jade);
         heading = Label(panel, "Reward heading", 30, 53, 780, 51, 34, Paper);
@@ -73,7 +73,8 @@ internal sealed class CasinoRewardView
             {
                 Root = root,
                 Accent = Fill(root, "Category accent", 0, 0, 300, 3, Jade),
-                Track = Label(root, "Enhancement category", 16, 13, 268, 25, 15, Jade),
+                Icon = Fill(root, "Track icon", 16, 12, 22, 22, Color.white),
+                Track = Label(root, "Enhancement category", 46, 13, 238, 25, 15, Jade),
                 Title = Label(root, "Enhancement name", 15, 45, 270, 38, 24, Paper),
                 Scope = Label(root, "Supported tables", 16, 90, 270, 24, 14, Mist),
                 Change = Label(root, "Numerical change", 16, 119, 268, 69, 17, Paper),
@@ -163,6 +164,8 @@ internal sealed class CasinoRewardView
             int rank = cash ? 0 : run.Rank(card.Id);
             Color accent = cash ? Gold : TrackColor(upgrade.Track);
             card.Accent.color = card.Track.color = card.Pick.image.color = accent;
+            card.Icon.sprite = PixelCasinoSkin.Icon(cash ? 5 : upgrade.Track == UpgradeTrack.Speed ? 3 :
+                upgrade.Track == UpgradeTrack.Stability ? 4 : 5);
             card.Track.text = T(cash ? "One-time reward" : TrackLabel(upgrade.Track));
             card.Title.text = cash ? T("Spare credits") : F("{0}  {1}", T(upgrade.Title), RomanRank(rank + 1));
             card.Scope.text = T(cash || upgrade.AllTables ? "All tables" : "Poker / VIP");
@@ -226,6 +229,7 @@ internal sealed class CasinoRewardView
     {
         var image = Fill(parent, name, x, y, w, h, color);
         image.raycastTarget = true;
+        PixelCasinoSkin.Skin(image);
         var button = image.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
