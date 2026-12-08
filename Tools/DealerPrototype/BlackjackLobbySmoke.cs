@@ -79,6 +79,7 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         Require(network.Panel == BlackjackTable.PanelId, "Clicking the existing anchor should open live Blackjack");
         yield return null;
         CheckLanguages();
+        CheckTableArea();
 
         var table = Field<BlackjackTable>(network, "blackjack");
         var initial = Field<BlackjackGame>(table, "game");
@@ -123,8 +124,10 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
             "The hit button queues one draw and disables both dealer decisions");
         table.Tick(10f);
         Require(game.CardsRemaining == 43 && table.TryDealNext() && game.CardsRemaining == 42 &&
-            !table.TryDealNext() && table.TryStandDealer() && !table.TryStandDealer() && !table.CanLeave,
-            "The dealer receives one manual card, then stands and waits for settlement");
+            !table.TryDealNext() && !table.TryStandDealer(),
+            "The dealer's card must land before another decision");
+        table.Tick(BlackjackTable.DealDuration);
+        Require(table.TryStandDealer() && !table.TryStandDealer() && !table.CanLeave, "The dealer stands and waits for settlement");
 
         network.SendMessage("OnApplicationFocus", true);
         deadline = Time.realtimeSinceStartup + 8f;
@@ -149,6 +152,7 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         var nextGuests = Field<GuestTableSnapshot>(table, "snapshot").Guests;
         Require(network.Panel == BlackjackTable.PanelId && nextGame != game && nextGame.Phase == BlackjackPhase.Betting &&
             nextGame.CardsRemaining == BlackjackGame.DeckSize && Field<int>(table, "roundNumber") == 2 &&
+            !table.IsDealing && !table.IsShowingPeek &&
             nextGuests.Select(guest => (guest.Id, guest.Chips)).SequenceEqual(after.Select(guest => (guest.Id, guest.Chips))),
             "Continuation starts a fresh deck on the same table and carries guest wallets forward");
         network.HandleFloorInput(Vector2.zero, false, true);
@@ -169,10 +173,38 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         for (int i = 0; i < 4; i++) table.Tick(10f);
         Require(game.CardsRemaining == 52 && table.CanDealNext && !table.CanRequestDealerHit && !table.CanStandDealer,
             "A locked table waits indefinitely with only Deal enabled");
-        for (int draw = 1; draw <= 2 * (game.Seats.Count + 1); draw++)
-            Require(table.TryDealNext() && game.CardsRemaining == 52 - draw && game.HasValidCardInventory(),
-                "Each initial Deal command consumes exactly one unique card");
+        int recipients = game.Seats.Count + 1;
+        for (int draw = 0; draw < 2 * recipients; draw++)
+        {
+            Require(table.TryDealNext() && table.IsDealing && !table.TryDealNext() &&
+                game.CardsRemaining == 51 - draw && game.HasValidCardInventory(),
+                "Each initial Deal consumes one card and blocks repeated clicks in flight");
+            int recipient = draw % recipients;
+            int seat = recipient == game.Seats.Count ? -1 : game.Seats[recipient].Seat;
+            var flight = Field<object>(table, "cardInFlight");
+            Require(Field<int>(flight, "Seat") == seat && Field<int>(flight, "Index") == draw / recipients &&
+                (Field<Card?>(flight, "Face").HasValue == (seat != -1 || draw < recipients)),
+                "Each initial card flies to its seat, and the dealer's hole card stays face down");
+            table.Tick(BlackjackTable.DealDuration * .5f);
+            Require(table.IsDealing && !table.TryDealNext(), "A half-finished flight still blocks input");
+            table.Tick(BlackjackTable.DealDuration * .5f);
+            Require(!table.IsDealing, "The landing releases the input lock");
+        }
         Require(!table.TryDealNext(), "The end of initial dealing waits for the next decision");
+    }
+
+    static void CheckTableArea()
+    {
+        foreach (var screen in new[] { new Vector2Int(960, 600), new Vector2Int(1280, 720),
+            new Vector2Int(1920, 1080), new Vector2Int(2560, 1080) })
+        {
+            float scale = CasinoConsole.ViewportScale(screen.x, screen.y);
+            float width = screen.x / scale, height = screen.y / scale;
+            Rect table = CasinoConsole.BlackjackArea(width, height);
+            Require(table.width >= 1200 && table.height >= 598 && table.xMin >= 24 &&
+                table.xMax <= width - 24 && table.yMin >= 66 && table.yMax <= height - 56,
+                "The larger table fits between the console bars at " + screen);
+        }
     }
 
     static void CheckLedger()
@@ -403,13 +435,18 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         Require(table.TryStartSkill(BlackjackSkill.PeekShoe) && !table.TryDealNext() && !table.TryRequestDealerHit() && !table.TryStandDealer(),
             "The pending dealer draw allows peeking and all operations are disabled during the skill");
         table.Tick(10f);
-        Require(game.KnownShoeCard(0)?.ToString() == "TD" && table.TryStartSkill(BlackjackSkill.BuryTop),
-            "The same pending dealer draw allows burying after peeking");
+        Require(table.IsShowingPeek && game.PeeksLeft == 1 && game.CardsRemaining == 48 &&
+            game.KnownShoeCard(0)?.ToString() == "TD" && game.KnownShoeCard(1)?.ToString() == "4C",
+            "The preview exposes the two actual ordered cards without drawing them");
+        table.ClosePeek();
+        Require(!table.IsShowingPeek && game.PeeksLeft == 1 && table.TryStartSkill(BlackjackSkill.BuryTop),
+            "Closing the preview spends nothing and the pending draw still allows burying");
         for (int i = 0; i < 4; i++) table.Tick(10f);
         Require(!table.HasInspection && game.PendingDeal == BlackjackDealRequest.DealerHit && game.CardsRemaining == 48 &&
             game.KnownShoeCard(0)?.ToString() == "4C" && table.TryDealNext() && !table.TryDealNext() &&
             game.CardsRemaining == 47 && game.VisibleDealerCards.Last().ToString() == "4C" && game.HasValidCardInventory(),
             "The completed skills still wait for one manual draw from the rotated shoe");
+        table.Tick(BlackjackTable.DealDuration);
         Require(!table.CanRequestDealerHit && table.TryStandDealer() && !table.TryStandDealer(), "Only Stand works at 21");
         for (int i = 0; i < 4; i++) table.Tick(10f);
         Require(table.IsShowingResult && session.HouseProfit == 21 && session.Run.successes == 1,
@@ -486,7 +523,8 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
             "Dealer receives a face-down card", "Dealer reveals the hole card", "Dealer draws a card", "{0} is dealt a card",
             "{0} asks for a hit", "{0} draws a card", "{0} draws and busts", "{0} · Hand {1} stands", "Soft {0}", "Bust {0}",
             "Upcard {0}", "{0} points", "Push", "Natural win", "Wish guest", "Left the table", "{0} · Net {1}",
-            "Shoe top · {0} / {1}", "Known hole card {0}", "Peek at shoe ({0})", "Divert hit ({0})", "Bury top card ({0})", "Alert {0}/100",
+            "Card shoe", "{0} cards remaining", "Shoe preview", "Close preview", "Known hole card",
+            "Peek at shoe ({0})", "Divert hit ({0})", "Bury top card ({0})", "Alert {0}/100",
             "Skill in progress · {0:0.0} s", "Cancel action", "Divert and bury share one use", "Available now",
             "Action in progress", "Inspection pending", "No uses left", "Wait for a guest hit", "Wait for a dealer draw",
             "Too few cards in shoe", "Available during play", "Action canceled", "Skill window closed", "Skill complete",

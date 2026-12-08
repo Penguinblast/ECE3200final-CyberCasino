@@ -8,6 +8,7 @@ internal sealed partial class BlackjackTable
 {
     internal const string PanelId = "blackjack";
     internal const float ActionInterval = .65f;
+    internal const float DealDuration = .24f;
     const int MinimumBet = 10;
     static readonly BetOption[] Options = { new BetOption("blackjack", BetRisk.Standard) };
     static readonly BetContext Wagers = new BetContext(MinimumBet, Options);
@@ -28,11 +29,32 @@ internal sealed partial class BlackjackTable
     float skillSecondsRemaining;
     int skillActionSerial;
     string skillNotice;
+    CardFlight? cardInFlight;
+    float flightSecondsRemaining;
+    BlackjackPhase? previewPhase;
+    BlackjackHand previewHand;
+
+    readonly struct CardFlight
+    {
+        internal readonly int Seat, Hand, Index;
+        internal readonly Card? Face;
+
+        internal CardFlight(int seat, int hand, int index, Card? face)
+        {
+            Seat = seat;
+            Hand = hand;
+            Index = index;
+            Face = face;
+        }
+    }
 
     internal bool IsShowingResult { get; private set; }
     internal bool CanLeave => game == null || game.Phase == BlackjackPhase.Betting || game.Phase == BlackjackPhase.Voided || recorded;
     internal bool HasInspection => snapshot?.PendingInspection != null;
-    bool CanOperate => game != null && !HasInspection && !pendingSkill.HasValue;
+    internal bool IsDealing => cardInFlight.HasValue;
+    internal bool IsShowingPeek => game != null && previewPhase == game.Phase
+        && previewHand == game.ActiveHand && (game.KnownShoeCard(0).HasValue || game.KnownShoeCard(1).HasValue);
+    bool CanOperate => game != null && !HasInspection && !pendingSkill.HasValue && !IsDealing;
     internal bool CanDealNext => CanOperate && game.CanDealNext;
     internal bool CanRequestDealerHit => CanOperate && dealerRevealed && game.CanRequestDealerHit;
     internal bool CanStandDealer => CanOperate && dealerRevealed && game.CanStandDealer;
@@ -67,6 +89,7 @@ internal sealed partial class BlackjackTable
         snapshot = null;
         game = null;
         pendingSkill = null;
+        ResetCardPresentation();
         roundNumber = 0;
         IsShowingResult = false;
     }
@@ -89,6 +112,7 @@ internal sealed partial class BlackjackTable
         pendingSkill = null;
         skillActionSerial = 0;
         skillNotice = null;
+        ResetCardPresentation();
 
         foreach (BetDecision decision in guests.GetBetDecisions(Wagers))
         {
@@ -105,6 +129,19 @@ internal sealed partial class BlackjackTable
     // A double or two winning split hands can return a profit of twice the original stake.
     static int MaximumWager(GuestState guest) => Math.Min(guest.Chips, (int.MaxValue - guest.Chips) / 2);
 
+    void ResetCardPresentation()
+    {
+        cardInFlight = null;
+        flightSecondsRemaining = 0f;
+        ClosePeek();
+    }
+
+    internal void ClosePeek()
+    {
+        previewPhase = null;
+        previewHand = null;
+    }
+
     internal bool LockBets()
     {
         if (game == null || session.Run.HasOffer || session.RouletteSpinsCompleted > 0 || !game.TryLockBets()) return false;
@@ -115,6 +152,20 @@ internal sealed partial class BlackjackTable
     internal void Tick(float seconds)
     {
         if (game == null || game.Phase == BlackjackPhase.Betting || game.Phase == BlackjackPhase.Voided || recorded || seconds <= 0f) return;
+        if (IsDealing)
+        {
+            if (seconds < flightSecondsRemaining)
+            {
+                flightSecondsRemaining -= seconds;
+                return;
+            }
+
+            seconds -= flightSecondsRemaining;
+            cardInFlight = null;
+            flightSecondsRemaining = 0f;
+            if (seconds <= 0f) return;
+        }
+
         if (HasInspection)
         {
             CancelSkill();
@@ -153,7 +204,7 @@ internal sealed partial class BlackjackTable
     internal BlackjackSkillBlock GetSkillBlock(BlackjackSkill skill)
     {
         if (HasInspection) return BlackjackSkillBlock.Inspection;
-        if (pendingSkill.HasValue) return BlackjackSkillBlock.Busy;
+        if (pendingSkill.HasValue || IsDealing) return BlackjackSkillBlock.Busy;
         return game?.GetSkillBlock(skill, dealerRevealed) ?? BlackjackSkillBlock.RoundClosed;
     }
 
@@ -196,6 +247,11 @@ internal sealed partial class BlackjackTable
         guests.ObserveAction(roundId + "-skill-" + ++skillActionSerial,
             snapshot.Guests.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(), exposure);
         snapshot = guests.GetSnapshot();
+        if (skill == BlackjackSkill.PeekShoe)
+        {
+            previewPhase = game.Phase;
+            previewHand = game.ActiveHand;
+        }
     }
 
     internal bool TryPurgeInspection()
@@ -215,6 +271,7 @@ internal sealed partial class BlackjackTable
         if (inspection == null || !game.TryVoid()) return false;
 
         CancelSkill();
+        ResetCardPresentation();
         guests.ResolveInspection(inspection.Id, confirmed: true);
         snapshot = guests.GetSnapshot();
         session.RecordRunStrike();
@@ -230,14 +287,25 @@ internal sealed partial class BlackjackTable
         BlackjackDealRequest request = game.PendingDeal;
         BlackjackSeat seat = game.ActiveGuest;
         BlackjackHand hand = game.ActiveHand;
-        int recipient = (BlackjackGame.DeckSize - game.CardsRemaining) % (game.Seats.Count + 1);
+        if (request == BlackjackDealRequest.Initial)
+        {
+            int recipient = (BlackjackGame.DeckSize - game.CardsRemaining) % (game.Seats.Count + 1);
+            seat = recipient < game.Seats.Count ? game.Seats[recipient] : null;
+            hand = seat?.Hands[0];
+        }
+        int handIndex = game.ActiveHandIndex ?? 0;
+        int cardIndex = hand?.Cards.Count ?? game.DealerCardCount;
         if (!game.TryDealNext()) return false;
 
+        Card? face = hand != null ? hand.Cards[cardIndex] :
+            cardIndex < VisibleDealerCount ? game.VisibleDealerCards[cardIndex] : (Card?)null;
+        cardInFlight = new CardFlight(seat?.Seat ?? -1, handIndex, cardIndex, face);
+        flightSecondsRemaining = DealDuration;
         secondsUntilAction = ActionInterval;
         switch (request)
         {
             case BlackjackDealRequest.Initial:
-                if (recipient < game.Seats.Count) SetAction("{0} is dealt a card", game.Seats[recipient]);
+                if (seat != null) SetAction("{0} is dealt a card", seat);
                 else SetAction(game.DealerCardCount == 1 ? "Dealer receives the upcard" : "Dealer receives a face-down card");
                 break;
             case BlackjackDealRequest.Split:
@@ -361,6 +429,7 @@ internal sealed partial class BlackjackTable
 
     void SetAction(string key, BlackjackSeat seat = null, int? handIndex = null)
     {
+        if (previewPhase != game.Phase || previewHand != game.ActiveHand) ClosePeek();
         actionKey = key;
         actionHandIndex = handIndex;
         highlightedSeat = seat?.Seat ?? -1;
