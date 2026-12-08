@@ -88,18 +88,21 @@ namespace CyberCasino.GuestBehavior
             }
         }
 
-        internal GuestState[] Draw(Guid sessionId, int seatCount, IReadOnlyList<BetOption> options, Random random)
+        internal GuestState[] Draw(Guid sessionId, int seatCount, IReadOnlyList<BetOption> options, Random random,
+            string firstGuestName)
         {
             if (seatCount <= 0 || seatCount > Math.Min(identities.Length, names.Length))
                 throw new ArgumentOutOfRangeException(nameof(seatCount));
 
             var identityPool = new List<Identity>(identities);
             var namePool = new List<string>(names);
+            bool hasReservedGuest = !string.IsNullOrWhiteSpace(firstGuestName);
+            if (hasReservedGuest) namePool.Remove(firstGuestName);
             var guests = new GuestState[seatCount];
             for (int i = 0; i < guests.Length; i++)
             {
                 Identity identity = DrawOne(identityPool, random);
-                string name = DrawOne(namePool, random);
+                string name = i == 0 && hasReservedGuest ? firstGuestName : DrawOne(namePool, random);
                 string introduction = identity.Introductions[random.Next(identity.Introductions.Length)];
                 if (introductionSuffixes.TryGetValue(name, out string suffix))
                     introduction += "\n" + suffix;
