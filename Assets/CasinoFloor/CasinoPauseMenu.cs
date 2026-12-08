@@ -40,8 +40,9 @@ internal sealed class CasinoPauseMenu
         if (!IsOpen) return;
         if (text == null)
         {
-            text = new GUIStyle(GUI.skin.label) { font = CasinoLanguage.UiFont, fontSize = 20, wordWrap = true };
-            button = new GUIStyle(GUI.skin.button) { font = CasinoLanguage.UiFont, fontSize = 20 };
+            Font font = Resources.Load<Font>("CasinoMenuUI") ?? CasinoLanguage.UiFont;
+            text = new GUIStyle(GUI.skin.label) { font = font, fontSize = 20, wordWrap = true };
+            button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 20 };
         }
 
         var previous = GUI.matrix;
