@@ -36,9 +36,9 @@ public sealed partial class PokerTableView {
         if(IsPaused)settingsOverlay.transform.SetAsLastSibling();
         if(keyboardHand!=liveState.HandId){selectedDeck=-1;previousA=previousD=false;firstKey=0;keyboardHand=liveState.HandId;}
         bool pressA=a&&!previousA,pressD=d&&!previousD;
-        if(pressA&&pressD){if(liveState.CanOperate)ShortcutRequested?.Invoke("peek7");firstKey=0;}
-        else if(pressA&&firstKey==2&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate)ShortcutRequested?.Invoke("bottom7");firstKey=0;}
-        else if(pressD&&firstKey==1&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate)ShortcutRequested?.Invoke("peek7");firstKey=0;}
+        if(pressA&&pressD){if(liveState.CanOperate&&!TechniqueInProgress)ShortcutRequested?.Invoke("peek7");firstKey=0;}
+        else if(pressA&&firstKey==2&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate&&!TechniqueInProgress)ShortcutRequested?.Invoke("bottom7");firstKey=0;}
+        else if(pressD&&firstKey==1&&Time.unscaledTime-keyStart<.6f){if(liveState.CanOperate&&!TechniqueInProgress)ShortcutRequested?.Invoke("peek7");firstKey=0;}
         else if(pressA||pressD){firstKey=pressA?1:2;keyStart=Time.unscaledTime;}
         previousA=a;previousD=d;
         bool showWrist=q&&!IsPaused&&liveState.CanOperate;
@@ -54,7 +54,17 @@ public sealed partial class PokerTableView {
     }
     void UpdateDealerKeys(){
         bool a=Input.GetKey(KeyCode.A),d=Input.GetKey(KeyCode.D);
-        if(selectedDeck>=0&&firstKey!=0&&Time.unscaledTime-keyStart>.6f&&!a&&!d){int target=selectedDeck+(firstKey==1?-1:1);if(target>=0&&target<7&&GestureRequested!=null&&GestureRequested("top:"+selectedDeck,"top:"+target,false))selectedDeck=target;firstKey=0;}
+        if (selectedDeck >= 0 && firstKey != 0 && Time.unscaledTime - keyStart > .6f && !a && !d)
+        {
+            int target = selectedDeck + (firstKey == 1 ? -1 : 1);
+            if (!TechniqueInProgress && target >= 0 && target < 7 &&
+                GestureRequested != null && GestureRequested("top:" + selectedDeck, "top:" + target, false))
+            {
+                if (TechniqueQte == null) selectedDeck = target;
+                else TechniqueQte.AfterSuccess(() => selectedDeck = target);
+            }
+            firstKey = 0;
+        }
         lastA=a;lastD=d;ProcessDealerKeys(Input.GetKey(KeyCode.Q),a,d);
     }
 }

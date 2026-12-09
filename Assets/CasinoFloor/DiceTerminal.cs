@@ -22,8 +22,9 @@ internal sealed partial class DiceTerminal
     Vector2 dragOrigin, cupOffset;
     readonly DiceCupGesture gesture = new DiceCupGesture();
     bool shakeTriggered;
-    bool replacing, timingSwap; int selectedReserve=-1; float replacementTime;
-    float ReplacementMarker => Mathf.PingPong(replacementTime * .85f, 1f);
+    bool replacing;
+    int selectedReserve = -1;
+    readonly DealerQte qte = new DealerQte();
     string L(string zh,string en) => CasinoLanguage.Chinese ? zh : en;
     string notice = "";
     internal bool IsPaused => open && (menu || shop);
@@ -79,6 +80,7 @@ internal sealed partial class DiceTerminal
         if (!open)
             return;
         open = false;
+        qte.Reset();
         CancelDrag();
         CloseFeedbackAudio();
         visual.Dispose();
@@ -98,15 +100,15 @@ internal sealed partial class DiceTerminal
             return;
         if (Time.unscaledTime - lastMoveTime > .08f)
             moving = false;
-        if (CanInteract && timingSwap) replacementTime += dt;
         if (CanInteract && !game.settled)
         {
             game.SkillExposureMultiplier = ledger.Run.ExposureMultiplier(skill: true);
             game.Tick(dt);
             if(game.rolled&&!game.settled){revealWait+=dt;if(revealWait>=1f)game.Settle();}
-            if (game.settled) { replacing = false; Commit(); }
+            if (game.settled) { qte.Interrupt(); replacing = false; Commit(); }
         }
 
+        if (CanInteract) qte.Tick(dt);
         UpdateGuestFeedback(dt);
         visual.Update(game, dt, dragging && moving, cupOffset);
     }
@@ -182,6 +184,7 @@ internal sealed partial class DiceTerminal
         if (replacing && !menu && !shop) DrawReplacement();
         DrawDiceController();
         DrawActionGuide();
+        if (!menu && !shop) DealerQteArt.Draw(new Rect(445, 455, 390, 145), qte);
         if(game.ReceptionEnded && Time.unscaledTime>=payoutUntil && !ledger.Run.HasOffer && !menu && !shop)DrawReceptionEnd();
         if (menu)
             DrawMenu();
@@ -320,6 +323,7 @@ internal sealed partial class DiceTerminal
     bool HandleTableInput(EventType type, Vector2 pointer, int button, KeyCode key)
     {
         if(Time.unscaledTime<payoutUntil)return false;
+        if (qte.Active) return false;
         if (HandleSleeveInput(type,pointer,button,key)) return true;
         if (replacing) return false;
         if(HandleControllerInput(type,pointer,button,key))return true;

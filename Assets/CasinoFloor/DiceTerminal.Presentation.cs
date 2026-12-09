@@ -7,7 +7,7 @@ internal sealed partial class DiceTerminal
     AudioClip wagerSound,payoutSound; AudioSource feedbackAudio;
     internal void SetSounds(AudioClip wager,AudioClip payout){wagerSound=wager;payoutSound=payout;}
     void OpenFeedbackAudio(){if(!Application.isPlaying)return;feedbackAudio=new GameObject("Table feedback audio").AddComponent<AudioSource>();feedbackAudio.spatialBlend=0;feedbackAudio.volume=.5f;}
-    void PlayFeedback(AudioClip clip){if(feedbackAudio&&clip)feedbackAudio.PlayOneShot(clip);}
+    void PlayFeedback(AudioClip clip){if(feedbackAudio&&clip)feedbackAudio.PlayOneShot(clip, CasinoAudioSettings.Effects);}
     void CloseFeedbackAudio(){if(feedbackAudio)Object.Destroy(feedbackAudio.gameObject);feedbackAudio=null;}
     readonly float[] displayedCash = new float[3], displayedAlert = new float[3], reactionUntil = new float[3];
     readonly int[] lastStake = new int[3], payoutStartCash = new int[3];
@@ -18,11 +18,11 @@ internal sealed partial class DiceTerminal
     static Vector2 GuestMoney(int i) => new Vector2(355+i*360,245);
     static Vector2 Wager(int i) => new Vector2(255+i*360,315);
     static readonly Vector2 HouseMoney = new Vector2(1130,465);
-    bool CanSwap => !game.betting && !game.settled && !game.rolled && game.shakes==0 && !game.replacementUsed;
+    bool CanSwap => game.seconds > 0 && !game.betting && !game.settled && !game.rolled && game.shakes==0 && !game.replacementUsed;
 
     void ResetGuestFeedback()
     {
-        flights.Clear(); payoutUntil=0; replacing=timingSwap=false; selectedReserve=-1;
+        flights.Clear(); payoutUntil=0; replacing=false; selectedReserve=-1; qte.Reset();
         if(game.sleeve==null || game.sleeve.Length!=3)game.sleeve=new int[3];
         for(int i=0;i<3;i++){displayedCash[i]=game.cash[i];displayedAlert[i]=game.alert;lastStake[i]=game.stakes[i];speech[i]="";reactionUntil[i]=0;}
     }
@@ -87,14 +87,33 @@ internal sealed partial class DiceTerminal
             if(portrait.Contains(Event.current.mousePosition)) {
                 Text(new Rect(x-60,30,220,25),i==0?L("内应 · 同伴","Ally · Partner"):i==1?L("富翁 · 大胆 · 贪婪","Wealthy · Bold · Greedy"):L("新赌客 · 谨慎 · 守财","New guest · Cautious · Miser"),16);
                 var ev=Event.current;
-                if(ev.type==EventType.MouseDown&&ev.button==0&&ev.clickCount==2&&CanInteract&&!replacing) {
-                    bool accepted=game.betting?game.Encourage(i):i==0&&game.Signal();
-                    if(accepted){speech[i]=game.betting?L("再多押一点！","A little more!"):L("我来吸引他们注意。","I'll distract them.");reactionUntil[i]=Time.unscaledTime+1.5f;Save();}ev.Use();
+                if(ev.type==EventType.MouseDown&&ev.button==0&&ev.clickCount==2&&GUI.enabled&&CanInteract&&!replacing&&!qte.Active) {
+                    if (game.betting && game.Encourage(i))
+                    {
+                        GuestSpeech(i, L("再多押一点！", "A little more!"));
+                        Save();
+                        ev.Use();
+                    }
+                    else if (i == 0 && game.CanSignal && StartDiceSleight(L("内应掩护", "Ally cover"),
+                        QtePattern.Quick, false, () => {
+                            if (!game.Signal(true)) return false;
+                            GuestSpeech(0, L("我来吸引他们注意。", "I'll distract them."));
+                            return true;
+                        }))
+                    {
+                        ev.Use();
+                    }
                 }
             }
         }
         Chips(HouseMoney.x,HouseMoney.y,game.house);
     }
+    void GuestSpeech(int guest, string line)
+    {
+        speech[guest] = line;
+        reactionUntil[guest] = Time.unscaledTime + 1.5f;
+    }
+
     void DrawChipFlights()
     {
         foreach(var chip in flights) {
@@ -114,8 +133,8 @@ internal sealed partial class DiceTerminal
         for(int i=0;i<3;i++)if(Button(new Rect(265+i*240,150,225,35),titles[i]))rulesPage=i;
         string[] pages={
             L("你是赌场荷官，目标是让赌场获利，同时不暴露手法。\n\n顾客依次自行选择大／小和下注金额。双击尚未下注的顾客可劝注，方向和金额仍由顾客决定。\n\n三骰合计 4–10 为小、11–17 为大；豹子通杀大小。赢的顾客获得两倍下注，包含本金。赚得越多通常越敢下注；谨慎者连输三轮会离场，守财者连赢五轮才明显加码。\n\n顾客押完后，抓住骰盅左右摇，松手开盅。结果锁定并自动结算：筹码流向赢家或赌场，赢家欢呼，输家沮丧。\n\n结算动画结束后，下拉骰盅或按 ↓ 开始下一局。筹码数字只在悬停时显示；人物旁的条代表警觉。\n\n一局接待可包含多轮。赌场累计净赚 200、顾客离场或手法暴露才结束接待；升级奖励只在接待结束发放。", "You are the casino dealer. Earn money for the house without exposing your tricks.\n\nGuests choose their own Big / Small bets and stakes. Double-click a guest before they bet to encourage them.\n\nTotals 4–10 are Small; 11–17 are Big. Triples beat both. Winners receive 2x their stake, including principal.\n\nAfter all bets, grab the cup and shake sideways. Release to reveal. Results lock and settle automatically. Chips move to guests or house, with celebration or disappointment.\n\nAfter payout, pull the cup down or press Down for the next round. Hover over chips for numbers. Bars beside guests show suspicion.\n\nA reception spans multiple rolls. It ends at 200 net house profit, a guest departure or exposure. Upgrade rewards are awarded only at the end."),
-            L("桌上开始摆着三颗骰子。等顾客全部押完、尚未开摇时，按 Q 展开袖口的三颗备用骰。\n\n① 点击一颗备用骰。\n② 点击桌上要替换的骰子，也可以按住备用骰拖到目标上松手。\n③ 出现往返移动的指针后，点击或空格停针。\n\n绿色：低风险；橙色：警觉提高；红色：直接暴露，本轮下注退回且没有工资。每轮只可尝试一次。\n\n成功后，桌上骰与袖口骰真正交换。再次按 Q 收手。右键备用骰可以轮换已购买类型，悬停可看名称；黑市装备会放进袖口。", "Three dice start on the table. After every guest has bet, but before shaking, press Q to extend three reserve dice.\n\n1. Click a reserve die.\n2. Click the table die to replace, or drag the reserve onto it and release.\n3. When the marker moves, click or press Space to stop it.\n\nGreen: low risk. Orange: suspicion rises. Red: exposed; this round is cancelled, bets refunded and no wage paid. One attempt per round.\n\nThe dice exchange places on success. Q retracts the sleeve. Right-click a reserve to cycle owned types; hover for its name. Black-market equipment goes into the sleeve."),
-            L("普通骰：正常六面。\n重复面骰：只有 3、4、5 三种点数。\n配重骰：更容易投出 6。\n机械骰：开盅前可多次微调，每次增加警觉并扣除时间。\n数码骰：可传回点数；开盅前可多次设定，每次增加警觉并扣除时间。\n普通、配重等暗骰显示「?」；机械骰不带传感器，起点未知时是盲调。测试套装也不会透视。\n\n← → 选择桌上骰位，↑ ↓ 操作机械／数码骰。开盅后所有点数固定，不可再改。\n\n双击内应可以吸引旁人注意、降低警觉；内应不能替别人改下注。\n\nEsc 或右上角齿轮暂停，语言、黑市和返回大厅都在设置里。", "Normal: standard six faces.\nRepeated faces: only 3, 4 and 5.\nWeighted: favors 6.\nMechanical: repeat adjustments before reveal; each costs time and suspicion.\nDigital: transmits readings; repeat programming costs time and suspicion.\nHidden non-telemetry dice show ?. Mechanical adjustments are blind unless their setting is known. Test kits do not reveal hidden values.\n\nLeft / Right selects a table die; Up / Down controls mechanical / digital dice. All values lock after reveal.\n\nDouble-click the ally to distract observers and lower suspicion. The ally cannot rewrite guest bets.\n\nEsc or the top-right gear pauses. Language, black market and returning to the lobby are in settings.")};
+            L("桌上开始摆着三颗骰子。等顾客全部押完、尚未开摇时，按 Q 展开袖口的三颗备用骰。\n\n① 点击一颗备用骰。\n② 点击桌上要替换的骰子，也可以按住备用骰拖到目标上松手。\n③ 依次按亮起的 J、K、L。每个键的圆环烧完前要按下。\n\n按错或超时会增加警觉，骰子保持原样。每轮可尝试一次，成功后桌上骰与袖口骰真正交换。\n\n成功后，桌上骰与袖口骰真正交换。再次按 Q 收手。右键备用骰可以轮换已购买类型，悬停可看名称；黑市装备会放进袖口。", "Three dice start on the table. After every guest has bet, but before shaking, press Q to extend three reserve dice.\n\n1. Click a reserve die.\n2. Click the table die to replace, or drag the reserve onto it and release.\n3. Press J, K and L in order before each ring burns out.\n\nA wrong key or timeout raises suspicion and leaves the dice in place. One attempt per round.\n\nThe dice exchange places on success. Q retracts the sleeve. Right-click a reserve to cycle owned types; hover for its name. Black-market equipment goes into the sleeve."),
+            L("普通骰：正常六面。\n重复面骰：只有 3、4、5 三种点数。\n配重骰：更容易投出 6。\n机械骰：开盅前可多次微调，每次微调需完成两键操作，并增加警觉。\n数码骰：可传回点数；开盅前可多次设定，每次微调需完成两键操作，并增加警觉。\n普通、配重等暗骰显示「?」；机械骰不带传感器，起点未知时是盲调。测试套装也不会透视。\n\n← → 选择桌上骰位，↑ ↓ 操作机械／数码骰。开盅后所有点数固定，不可再改。\n\n押完后双击内应，通过两键操作可降低警觉；内应不能替别人改下注。\n\nEsc 或右上角齿轮暂停，语言、黑市和返回大厅都在设置里。", "Normal: standard six faces.\nRepeated faces: only 3, 4 and 5.\nWeighted: favors 6.\nMechanical: repeat adjustments before reveal; each requires a two-key sequence and raises suspicion.\nDigital: transmits readings; each adjustment requires a two-key sequence and raises suspicion.\nHidden non-telemetry dice show ?. Mechanical adjustments are blind unless their setting is known. Test kits do not reveal hidden values.\n\nLeft / Right selects a table die; Up / Down controls mechanical / digital dice. All values lock after reveal.\n\nAfter bets, double-click the ally and complete the two-key sequence to lower suspicion. The ally cannot rewrite guest bets.\n\nEsc or the top-right gear pauses. Language, black market and returning to the lobby are in settings.")};
         Text(new Rect(265,205,750,365),pages[rulesPage],17);
         if(Button(new Rect(825,600,180,35),L("返回设置","Back")))help=false;
     }
@@ -164,31 +183,31 @@ internal sealed partial class DiceTerminal
         if(selectedReserve>=0)for(int i=0;i<3;i++){
             var r=visual.DieRect(i,MiniatureArea);Fill(new Rect(r.x-3,r.y-3,r.width+6,3),new Color(.9f,.73f,.3f));
         }
-        if(timingSwap){
-            var bar=new Rect(460,596,400,20);Fill(bar,new Color(.7f,.12f,.1f));
-            Fill(new Rect(bar.x+bar.width*.18f,bar.y,bar.width*.64f,20),new Color(.9f,.5f,.1f));
-            Fill(new Rect(bar.x+bar.width*.36f,bar.y,bar.width*.28f,20),new Color(.15f,.7f,.32f));
-            Fill(new Rect(bar.x+ReplacementMarker*bar.width-3,bar.y-6,6,32),Color.white);
-        }
     }
-    bool HandleSleeveInput(EventType type,Vector2 pointer,int button,KeyCode key)
+
+    bool HandleSleeveInput(EventType type, Vector2 pointer, int button, KeyCode key)
     {
-        if(type==EventType.KeyDown&&key==KeyCode.Q&&CanSwap){replacing=!replacing;timingSwap=false;selectedReserve=-1;CancelDrag();return true;}
-        if(!replacing)return false;
-        if(timingSwap){
-            if((type==EventType.MouseDown&&button==0)||(type==EventType.KeyDown&&key==KeyCode.Space)){
-                if(CanSwap&&ledger.OwnsDice(game.sleeve[selectedReserve])&&game.SwapSleeve(selectedReserve,slot,ReplacementMarker)){if(game.settled)Commit();else Save();}
-                replacing=timingSwap=false;return true;
-            }
-            return type==EventType.MouseDrag||type==EventType.MouseUp;
+        if (type == EventType.KeyDown && key == KeyCode.Q && CanSwap)
+        {
+            replacing = !replacing;
+            selectedReserve = -1;
+            CancelDrag();
+            return true;
         }
+        if (!replacing) return false;
         if(type==EventType.MouseDown || (type==EventType.MouseUp && button==0 && selectedReserve>=0)){
             for(int i=0;i<3;i++)if(ReserveRect(i).Contains(pointer)){
                 if(type==EventType.MouseDown && button==1){for(int j=0;j<5;j++){int candidate=(game.sleeve[i]+1+j)%5;if(ledger.OwnsDice(candidate)&&game.SelectReserve(i,candidate))break;}Save();}
                 else if(button==0)selectedReserve=i;
                 return true;
             }
-            if(button==0&&selectedReserve>=0)for(int i=0;i<3;i++)if(visual.DieRect(i,MiniatureArea).Contains(pointer)){slot=i;timingSwap=true;replacementTime=0;return true;}
+            if (button == 0 && selectedReserve >= 0)
+                for (int i = 0; i < 3; i++)
+                    if (visual.DieRect(i, MiniatureArea).Contains(pointer))
+                    {
+                        TrySwapDice(selectedReserve, i);
+                        return true;
+                    }
         }
         return false;
     }

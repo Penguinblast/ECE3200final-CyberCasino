@@ -30,7 +30,7 @@ public sealed partial class PokerTableView {
             deckTop[i].Root.GetComponent<Image>().color=i<2?Gold:Edge;
             deckBottom[i].Root.GetComponent<Image>().color=i<2?Gold:Edge;
             ((RectTransform)deckTop[i].Root.transform).anchoredPosition=new Vector2(15+i*55,selectedDeck==i?-12:-30);
-            deckBottom[i].Root.GetComponent<Image>().color=state.ActiveOperation=="PeekBottom"&&i==0?Gold:Edge;
+            deckBottom[i].Root.GetComponent<Image>().color=i<2||(state.ActiveOperation=="PeekBottom"&&i==0)?Gold:Edge;
             topSlots[i].interactable=state.CanOperate && i<(state.TopDeck == null?0:state.TopDeck.Length);
 
         }
@@ -54,10 +54,15 @@ public sealed partial class PokerTableView {
     DealerCardPointer BindPointer(GameObject root,string id,bool draggable){
         var pointer=root.AddComponent<DealerCardPointer>();pointer.Id=id;pointer.Draggable=draggable;pointer.RegisterDropTarget();
         pointer.Context=()=>liveState?.HandId;
-        pointer.Allowed=()=>!IsPaused&&!pauseInput&&liveState!=null&&liveState.CanOperate&&(id!="stash"||WristVisible);
+        pointer.Allowed=()=>!IsPaused&&!pauseInput&&!TechniqueInProgress&&liveState!=null&&liveState.CanOperate&&(id!="stash"||WristVisible);
         pointer.Click=(key,right)=>{
-            if(key.StartsWith("top:")&&!right){selectedDeck=int.Parse(key.Substring(4));return;}
-            if(key.StartsWith("top:"))SkillRequested?.Invoke((right?"markAt:":"peekAt:")+key.Substring(4));
+            if (key.StartsWith("top:"))
+            {
+                int position = int.Parse(key.Substring(4));
+                if (!right) { selectedDeck = position; return; }
+                SkillRequested?.Invoke((At(liveState.TopDeck, position).Visibility == PokerCardVisibility.FaceUp ?
+                    "markAt:" : "peekAt:") + position);
+            }
             else if(key.StartsWith("hole:"))SkillRequested?.Invoke("peekHoleAt:"+key.Substring(5));
             else if(key=="stash")SkillRequested?.Invoke("peekStash");
             else if(key=="bottom:0")SkillRequested?.Invoke("peekBottom");
@@ -72,10 +77,25 @@ public sealed partial class PokerTableView {
             foreach(var item in layout.GetComponentsInChildren<DealerCardPointer>())if(item.Id==animationTarget&&item.CanBeDropTarget)to=(RectTransform)item.transform;
             Vector3 fromPosition=from.position,toPosition=to==null?fromPosition:to.position;
             bool ok=GestureRequested!=null&&GestureRequested(source,target,shake);
-            if(ok&&to!=null){var motion=to.GetComponent<DealerCardReveal>();if(motion==null)motion=to.gameObject.AddComponent<DealerCardReveal>();motion.SlideFrom(fromPosition);if(exchange){var back=from.GetComponent<DealerCardReveal>();if(back==null)back=from.gameObject.AddComponent<DealerCardReveal>();back.SlideFrom(toPosition);}}
+            if (ok && to != null)
+            {
+                void Animate()
+                {
+                    if (to && to.gameObject.activeInHierarchy) Slide(to, fromPosition);
+                    if (exchange && from && from.gameObject.activeInHierarchy) Slide(from, toPosition);
+                }
+                if (TechniqueQte == null) Animate();
+                else TechniqueQte.AfterSuccess(Animate);
+            }
             return ok;
         };
         return pointer;
+    }
+    static void Slide(RectTransform card, Vector3 from)
+    {
+        var motion = card.GetComponent<DealerCardReveal>();
+        if (motion == null) motion = card.gameObject.AddComponent<DealerCardReveal>();
+        motion.SlideFrom(from);
     }
     void BuildDeckWindow() {
         var panel=Panel(layout,"Live deck window",120,580,1040,142,Gold,PanelFill);deckPanel=panel;

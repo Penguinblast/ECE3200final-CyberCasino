@@ -37,7 +37,14 @@ public sealed class DealerGame {
  bool Dealing{get{return Phase==Phase.Hole||Phase==Phase.Flop||Phase==Phase.Turn||Phase==Phase.River;}}
  public bool HasValidCardInventory(){var all=deck.Concat(holes.SelectMany(h=>h)).Concat(board).Concat(burn).Concat(stash.HasValue?new[]{stash.Value}:new Card[0]).ToArray();return all.Length==52&&all.Select(card=>card.Id).Distinct().Count()==52;}
  public Snapshot GetSnapshot(){return new Snapshot{WindowOpen=preparing||windowOpen||(WholeHandClock&&Remaining>0),StageName=StageName(),StageHint=StageHint(),StageSequence=stageSequence,DistractionRemaining=distractionRemaining,CompletedActions=completedActions,Preparing=preparing,PreparationRemaining=prepRemaining,CoverRemaining=coverRemaining,PartnerSeat=partnerSeat,PartnerIntent=partnerIntent,Stash=stash.HasValue?new Slot{Position=0,CardId=known.Contains(stash.Value.Id)?(int?)stash.Value.Id:null}:null,Tracked=marked.Select(id=>new TrackedCard{CardId=id,DeckPosition=deck.FindIndex(c=>c.Id==id)}).ToArray(),VisibleHoles=holes.Select((h,seat)=>h.Select((c,i)=>new Slot{Position=i,CardId=known.Contains(c.Id)||(Phase==Phase.Finished&&board.Count==5&&!Bets.Folded[seat])?(int?)c.Id:null}).ToArray()).ToArray(),LastSkill=lastSkill,LastTimeCost=lastCost,ActionProgress=0,ActiveIndex=activeIndex,DistractionsLeft=distractionsLeft,Phase=Phase,Remaining=Remaining,ActionRemaining=0,Operation="Idle",Top=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>new Slot{Position=i,CardId=known.Contains(deck[i].Id)?(int?)deck[i].Id:null}).ToArray(),Bottom=Enumerable.Range(0,Math.Min(7,deck.Count)).Select(i=>{Card c=deck[deck.Count-1-i];return new Slot{Position=i,CardId=known.Contains(c.Id)?(int?)c.Id:null};}).ToArray(),Holes=holes.Select(h=>h.ToArray()).ToArray(),Board=board.ToArray(),NextSeat=Phase==Phase.Hole?NextSeat:-1,Inspecting=Inspecting,Stacks=(int[])Bets.Stacks.Clone()};}
- public bool TryStartAction(Command c,out string error){error=null;if(c==null){error="Missing command";return false;}if(Inspecting||Phase==Phase.Finished||Phase==Phase.Failed){error="Busy or stopped";return false;}bool normal=c.Skill==Skill.Deal||c.Skill==Skill.Advance;if(preparing&&(c.Skill==Skill.Deal||c.Skill==Skill.SecondDeal||c.Skill==Skill.BottomDeal||c.Skill==Skill.Advance)){error="Finish preparation first";return false;}if(expired&&!normal){error="Time expired";return false;}Action effect=null;float duration=0,exposure=0;int affected=c.Seat;
+ public bool TryStartAction(Command c,out string error){return TryAction(c,false,false,out error);}
+ internal bool CanPerformSleight(Command c,out string error){return TryAction(c,true,true,out error);}
+ internal bool CompleteSleight(Command c,out string error){return TryAction(c,true,false,out error);}
+ internal void ReportFailedSleight(Skill skill,float exposure){
+  if(!Inspecting&&Phase!=Phase.Finished&&Phase!=Phase.Failed)
+   Emit("CheatCompleted",-1,exposure*(coverRemaining>0?.3f:1),skill);
+ }
+ bool TryAction(Command c,bool realTime,bool validateOnly,out string error){error=null;if(c==null){error="Missing command";return false;}if(Inspecting||Phase==Phase.Finished||Phase==Phase.Failed){error="Busy or stopped";return false;}bool normal=c.Skill==Skill.Deal||c.Skill==Skill.Advance;if(preparing&&(c.Skill==Skill.Deal||c.Skill==Skill.SecondDeal||c.Skill==Skill.BottomDeal||c.Skill==Skill.Advance)){error="Finish preparation first";return false;}if(expired&&!normal){error="Time expired";return false;}Action effect=null;float duration=0,exposure=0;int affected=c.Seat;
  switch(c.Skill){
  case Skill.PeekBottomSeven:if(deck.Count<7||deck.Skip(deck.Count-7).All(x=>known.Contains(x.Id)))break;var bottomSeven=deck.Skip(deck.Count-7).Select(x=>x.Id).ToArray();duration=4;exposure=4;effect=()=>{foreach(int x in bottomSeven)known.Add(x);};break;
  case Skill.PeekOne:if(c.Index<0||c.Index>=Math.Min(7,deck.Count))break;int id=deck[c.Index].Id;if(known.Contains(id))break;duration=1.2f;exposure=1;effect=()=>known.Add(id);break;
@@ -74,9 +81,10 @@ public sealed class DealerGame {
  if(c.Skill==Skill.SwapHole&&betActed&&!WholeHandClock){error="Betting already started";return false;}
  
  bool wasPreparing=preparing;
- float cost=expired&&normal?0:duration*(IsPrecisionAction(c.Skill)?workMultiplier:1);
+ float cost=realTime||(expired&&normal)?0:duration*(IsPrecisionAction(c.Skill)?workMultiplier:1);
  float budget=wasPreparing?prepRemaining:Remaining;
- if(cost>budget+.00001f){error="Not enough time";return false;}
+ if(cost>budget+.00001f||(realTime&&budget<=0)){error="Not enough time";return false;}
+ if(validateOnly)return true;
  if(wasPreparing){prepRemaining=Math.Max(0,prepRemaining-cost);if(WholeHandClock)Remaining=Math.Max(0,Remaining-cost);}else Remaining=Math.Max(0,Remaining-cost);
  lastCost=cost;lastSkill=c.Skill.ToString();activeIndex=c.Index;actionSkill=c.Skill;
  effect();completedActions++;

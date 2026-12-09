@@ -74,7 +74,8 @@ internal static class CasinoLanguage
     }
 
     internal static string Operation(string value) =>
-        value.StartsWith("Executing ", StringComparison.Ordinal) ? F("Executing {0}", T(value.Substring(10))) : T(value);
+        !string.IsNullOrEmpty(value) && value.StartsWith("Executing ", StringComparison.Ordinal)
+            ? F("Executing {0}", T(value.Substring(10))) : T(value ?? string.Empty);
 
     internal static string Settlement(string value)
     {
@@ -249,7 +250,7 @@ internal static class CasinoLanguage
         ["Hand rankings"] = "牌型介绍",
         ["DECK"] = "牌顶七张",
         ["BOTTOM 7"] = "牌底七张",
-        ["TECHNIQUES_HELP"] = "发牌：从牌盒拖一张牌给高亮赌客；公共牌阶段拖到下一个空牌位。发完自动进入下注。\n查看：点击一张未知牌立即翻开；按住 A + D 查看前七张，松开收起。\n袖口：拖牌左右晃动两次藏入袖口；按住 Q 伸手，继续用鼠标点击或拖动袖口牌发牌、换牌。松开 Q 隐藏。\n换牌：拖牌到已发出的手牌进行交换，须在发手牌期间、赌客下注之前完成。\n控牌：拖动第二张、底牌发牌；交换前五张的位置，或拖选定牌到公共牌位。\n更多手法：牌盒的「更多手法」中可洗牌、保留前五张、切牌、沉底、顶底交换和分散注意。\n内应：报牌、掩护或发送跟注／加注／弃牌暗号；核查期间不能操作。\n计时：思考和拖动消耗真实时间；技能立即扣本阶段时间。发完或超时自动推进，下注时不计时。设置暂停全部牌局与任务计时。",
+        ["TECHNIQUES_HELP"] = "发牌：拖牌给高亮赌客，或拖到下一个公共牌位。发齐后自动下注。\n翻牌：A→D 翻前七张，D→A 翻后七张。点击赌客或袖口上一张暗牌可尝试窥牌。\n袖口：按住 Q 伸手。拖牌左右晃动两次可尝试藏牌；也可拖动袖口牌尝试换牌或发牌。\n控牌：选中牌后用 A / D 调整牌序；拖出可操作的第二张或尾牌可尝试控制发牌。\n手法：在圆环烧完前按下亮起的 J、K、L。提示长按时，按住该键；精准手法等圆环变绿再按。\n成功才生效；按错或超时增加警觉。手法使用牌局真实时间。设置可暂停倒计时。",
         ["HAND_RANKS_HELP"] = "牌型从大到小（七张牌中选五张组成最佳牌型）：\n同花顺：五张同花色连续牌，A K Q J 10 为皇家同花顺。\n四条：四张同点数牌，比较四条点数，再比较单张。\n葫芦：三条加一对，先比较三条点数。\n同花：五张同花色牌，逐张比较点数。\n顺子：五张连续牌；A 可组成 A 2 3 4 5，视作最小顺子。\n三条：三张同点数牌，再比较两张单牌。\n两对：先比较较大对子，再比较小对子、单牌。\n一对：比较对子，再从大到小比较三张单牌。\n高牌：没有以上组合，逐张比较五张牌。\n点数 A 最大、2 最小；花色不分大小。最佳五张完全相同则平分底池。弃牌者不能争夺底池。",
         ["Resume after inspection"] = "核查结束，继续本局",
         ["INSPECTION_PROTOTYPE_HELP"] = "赌客提出核查，当前牌局与计时已暂停。详细查牌玩法尚未接入；本试玩版可直接结束核查，或放弃本局。继续后保留原牌局和剩余时间。",

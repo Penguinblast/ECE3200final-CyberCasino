@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 namespace CyberCasino.Poker {
-// Visual proxies never own cards. Accepted skills commit immediately and deduct their time budget.
+// Visual proxies never own cards. The table controller owns the outcome of each gesture.
 public sealed class DealerCardPointer:MonoBehaviour,IPointerClickHandler,IBeginDragHandler,IDragHandler,IEndDragHandler {
  public string Id; public bool Draggable,CanBeDropTarget=true; public Func<bool> Allowed;public Func<string> Context;string dragContext;
  public Action<string,bool> Click;public Func<string,string,bool,bool> Drop;

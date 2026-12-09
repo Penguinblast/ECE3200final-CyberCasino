@@ -100,11 +100,11 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
         if (!PlayPaused) blackjack.Tick(Time.unscaledDeltaTime);
         if (focused) duckRace.Tick(Time.unscaledDeltaTime);
-        if (focused) dice?.Tick(Time.unscaledDeltaTime);
+        if (focused && !applicationPaused) dice?.Tick(Time.unscaledDeltaTime);
         if (poker != null) {
             poker.PartnerSeat = pokerPartnerSeat;
             poker.EscortSeat = pokerEscortSeat;
-            if (focused) poker.Tick(Time.deltaTime);
+            if (focused && !applicationPaused) poker.Tick(Time.deltaTime);
             poker.CoverWithReward(RewardVisible);
         }
         rewards.Update(RewardVisible, Session, claimedUpgrade, activeTable);

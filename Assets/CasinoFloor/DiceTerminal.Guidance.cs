@@ -2,7 +2,7 @@ using UnityEngine;
 
 internal sealed partial class DiceTerminal
 {
-    internal enum GuideStep { Hidden, Betting, Ready, ChooseReserve, ChooseTarget, StopMarker, Shake, Release, Reveal, Payout, NextRound }
+    internal enum GuideStep { Hidden, Betting, Ready, ChooseReserve, ChooseTarget, Technique, Shake, Release, Reveal, Payout, NextRound }
     internal GuideStep CurrentGuideStep {
         get {
             if(!open || menu || shop)return GuideStep.Hidden;
@@ -11,7 +11,7 @@ internal sealed partial class DiceTerminal
             if(game.settled)return GuideStep.NextRound;
             if(game.betting)return GuideStep.Betting;
             if(game.rolled)return GuideStep.Reveal;
-            if(timingSwap)return GuideStep.StopMarker;
+            if(qte.Active)return GuideStep.Technique;
             if(replacing)return selectedReserve<0?GuideStep.ChooseReserve:GuideStep.ChooseTarget;
             if(dragging)return shakeTriggered?GuideStep.Release:GuideStep.Shake;
             return GuideStep.Ready;
@@ -24,7 +24,7 @@ internal sealed partial class DiceTerminal
                 case GuideStep.Ready:return CanSwap ? L("拖住骰盅左右摇动 · Q 可换骰", "Drag the cup left and right · Q to swap dice (optional)") : L("拖住骰盅左右摇动", "Drag the cup left and right");
                 case GuideStep.ChooseReserve:return L("点击一颗袖口骰子 · Q 收手", "Click a sleeve die · Q to retract");
                 case GuideStep.ChooseTarget:return L("点击桌上要替换的骰子，也可以拖过去 · Q 收手", "Click a table die to replace, or drag onto it · Q to retract");
-                case GuideStep.StopMarker:return L("等指针进入绿色，点击或按空格停针", "Stop on green — click or press Space");
+                case GuideStep.Technique:return L("在圆环烧完前按下亮起的键", "Press each highlighted key before its ring runs out");
                 case GuideStep.Shake:return L("按住鼠标，带着骰盅左右摇动  ← →", "Keep holding the mouse and shake the cup  ← →");
                 case GuideStep.Release:return L("摇好了，松开鼠标开盅", "Ready — release the mouse to reveal");
                 case GuideStep.Reveal:return L("正在开盅，即将自动派彩", "Revealing — payout follows automatically");
@@ -46,8 +46,7 @@ internal sealed partial class DiceTerminal
         }else if(step==GuideStep.ChooseTarget){
             GuideCorners(ReserveRect(selectedReserve),gold);
             for(int i=0;i<3;i++)GuideCorners(visual.DieRect(i,MiniatureArea),gold);
-        }else if(step==GuideStep.StopMarker){
-            GuideCorners(new Rect(604,596,112,20),new Color(.25f,.9f,.45f,pulse));
+
         }else if(step==GuideStep.Ready||step==GuideStep.Shake||step==GuideStep.Release||step==GuideStep.NextRound){
             GuideCorners(visual.CupRect(MiniatureArea),gold);
             if(step==GuideStep.Ready||step==GuideStep.Shake){

@@ -104,14 +104,16 @@ namespace DealerPrototype
             return true;
         }
 
-        public bool Signal()
+        internal bool CanSignal { get { return !betting && !settled && !rolled && !allySignal && stakes[0] > 0; } }
+        public bool Signal() { return Signal(false); }
+
+        internal bool Signal(bool realTime)
         {
-            if (betting || settled || rolled || allySignal || stakes[0] == 0)
-                return false;
+            if (!CanSignal) return false;
             allySignal = true;
             // An ally can distract observers, never rewrite a locked wager.
             alert = Math.Max(0, alert - 6);
-            seconds = Math.Max(0, seconds - 1);
+            if (!realTime) seconds = Math.Max(0, seconds - 1);
             return true;
         }
 
@@ -146,23 +148,28 @@ namespace DealerPrototype
 
         void SampleDice()
         {
-            for (int i = 0; i < dice.Length; i++)
-            {
-                int type = equipment[i];
-                int face = Faces[type][random.Next(6)];
-                dice[i] = (type == 3 || type == 4) && programmed[i] > 0 ? programmed[i] : type == 2 && random.NextDouble() < .5 ? 6 : face;
-            }
+            for (int i = 0; i < dice.Length; i++) SampleDie(i);
+        }
+
+        void SampleDie(int index)
+        {
+            int type = equipment[index];
+            int face = Faces[type][random.Next(6)];
+            dice[index] = (type == 3 || type == 4) && programmed[index] > 0 ? programmed[index] :
+                type == 2 && random.NextDouble() < .5 ? 6 : face;
         }
 
         public const float MechanicalAdjustTime=2, DigitalAdjustTime=2;
         public const float MechanicalAdjustExposure=4, DigitalAdjustExposure=6;
-        public bool SetDigital(int slot, int value)
+        public bool SetDigital(int slot, int value) { return SetDigital(slot, value, false); }
+
+        internal bool SetDigital(int slot, int value, bool realTime)
         {
-            if (betting || settled || rolled || slot < 0 || slot > 2 || equipment[slot] != 4 || value < 1 || value > 6 || seconds < DigitalAdjustTime || dice[slot] == value)
+            if (betting || settled || rolled || slot < 0 || slot > 2 || equipment[slot] != 4 || value < 1 || value > 6 || seconds <= 0 || (!realTime && seconds < DigitalAdjustTime) || dice[slot] == value)
                 return false;
             dice[slot] = value;
             programmed[slot] = value;
-            seconds -= DigitalAdjustTime;
+            if (!realTime) seconds -= DigitalAdjustTime;
             alert += DigitalAdjustExposure * SkillExposureMultiplier;
             digitalChanges++;
             return true;
@@ -177,9 +184,11 @@ namespace DealerPrototype
             return true;
         }
 
-        public bool Nudge(int slot, int direction)
+        public bool Nudge(int slot, int direction) { return Nudge(slot, direction, false); }
+
+        internal bool Nudge(int slot, int direction, bool realTime)
         {
-            if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || direction == 0 || seconds < MechanicalAdjustTime)
+            if (rolled || betting || settled || slot < 0 || slot > 2 || equipment[slot] != 3 || direction == 0 || seconds <= 0 || (!realTime && seconds < MechanicalAdjustTime))
                 return false;
             int sign=Math.Sign(direction);
             int low=!cupCovered?dice[slot]:mechanicalMin[slot];
@@ -193,7 +202,7 @@ namespace DealerPrototype
             dice[slot] = next;
             programmed[slot] = next;
             nudges++;
-            seconds -= MechanicalAdjustTime;
+            if (!realTime) seconds -= MechanicalAdjustTime;
             alert += MechanicalAdjustExposure * SkillExposureMultiplier;
             return true;
         }
@@ -213,7 +222,7 @@ namespace DealerPrototype
             if (miss > .32f) { alert = 40; failed = true; visitEnd="caught"; message = "INSPECTION"; for(int i=0;i<stakes.Length;i++){cash[i]+=stakes[i];house-=stakes[i];stakes[i]=0;} net=0; settled=true; betting=false; return true; }
             equipment[slot] = type; programmed[slot] = 0; mechanicalMin[slot]=1;mechanicalMax[slot]=6;
             alert += (miss <= .14f ? 1 : 14) * SkillExposureMultiplier;
-            SampleDice(); return true;
+            SampleDie(slot); return true;
         }
 
         public bool SwapSleeve(int reserve, int target, float marker) {
@@ -222,6 +231,13 @@ namespace DealerPrototype
             if(!ReplaceDie(target,sleeve[reserve],marker))return false;
             if(!failed)sleeve[reserve]=previous;
             return true;
+        }
+
+        internal void ReportFailedSleight(float exposure, bool consumedSwap)
+        {
+            if (betting || rolled || settled) return;
+            if (consumedSwap) replacementUsed = true;
+            alert += exposure * SkillExposureMultiplier;
         }
 
         public void GrantTestKit(){

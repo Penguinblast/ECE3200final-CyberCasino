@@ -22,6 +22,7 @@ internal sealed class PokerTerminal
     readonly Dictionary<string, GuestTableSession> guestTables = new Dictionary<string, GuestTableSession>();
     readonly List<PokerTableReaction> reactions = new List<PokerTableReaction>();
     readonly PokerTableView view;
+    readonly DealerQte qte = new DealerQte();
     GuestTableSession guests;
     GameObject input;
     CasinoAnchor table;
@@ -58,6 +59,7 @@ internal sealed class PokerTerminal
         this.session = session;
         // Prepare the canvas and fonts at lobby startup instead of blocking the first connection.
         view = UnityEngine.Object.Instantiate(prefab, host);
+        view.TechniqueQte = qte;
         view.SkillRequested += RequestOperation;
         view.LanguageChanged += Render;
         view.GestureRequested = RequestGesture;view.ShortcutRequested=RequestShortcut;
@@ -83,6 +85,7 @@ internal sealed class PokerTerminal
     internal void Close()
     {
         if (!IsOpen) return;
+        qte.Reset();
         view.gameObject.SetActive(false);
         if (input)
         {
@@ -97,6 +100,7 @@ internal sealed class PokerTerminal
     internal void Prepare()
     {
         if (session.Run.HasOffer) return;
+        qte.Reset();
         if (!guestTables.TryGetValue(table.anchorId, out guests) ||
             guests.GetSnapshot().Failure != null || guests.GetSnapshot().Guests.Any(g=>g.HasLeft))
         {
@@ -125,7 +129,7 @@ internal sealed class PokerTerminal
 
     void RequestOperation(string id)
     {
-        if (hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return;
+        if (IsPaused || qte.Active || hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return;
         if (guests.GetSnapshot().PendingInspection != null)
         {
             if(id=="inspectContinue"){ResolveInspection(false);Render();return;}
@@ -140,6 +144,7 @@ internal sealed class PokerTerminal
         if(id.StartsWith("peekAt:")){StartCommand(new Command{Skill=Skill.PeekOne,Index=int.Parse(id.Substring(7))});return;}
         if(id.StartsWith("markAt:")){StartCommand(new Command{Skill=Skill.MarkCard,Index=int.Parse(id.Substring(7))});return;}
         if(id.StartsWith("peekHoleAt:")){var parts=id.Split(':');StartCommand(new Command{Skill=Skill.PeekHole,Seat=int.Parse(parts[1]),Index=int.Parse(parts[2])});return;}
+        if (id == "peekBottom") { StartCommand(new Command { Skill = Skill.PeekBottom }); return; }
         if (id == "peek") { peekSelected = true; operationMessage = "Click one of the first three top cards to reveal it."; Render(); return; }
         if (id == "peekHole") { peekHoleSelected = true; operationMessage = "Click a hidden hole card to peek at it."; Render(); return; }
         var command = new Command();
@@ -169,7 +174,6 @@ internal sealed class PokerTerminal
         else if (id == "exchange") command.Skill=Skill.ExchangeEnds;
         else if (id == "distract") command.Skill=Skill.Distract;
         else if (id == "peek3") command.Skill=Skill.PeekThree;
-        else if (id == "peekBottom") command.Skill=Skill.PeekBottom;
         else if (id == "cut") { command.Skill=Skill.Cut;command.Index=7; }
         else if (id == "continue") { AdvanceHand(); Render(); return; }
         else return;
@@ -182,9 +186,87 @@ internal sealed class PokerTerminal
         if(id!="wrist"&&(id=="bottom7"?hand.GetSnapshot().Bottom:hand.GetSnapshot().Top).All(slot=>slot.CardId.HasValue))return true;
         return StartCommand(new Command{Skill=id=="wrist"?Skill.PresentStash:id=="bottom7"?Skill.PeekBottomSeven:Skill.PeekSeven});
     }
-    bool StartCommand(Command command){string error=null;bool ok=hand!=null&&!session.Run.HasOffer&&string.IsNullOrEmpty(settlement)&&hand.TryStartAction(command,out error);operationMessage=ok?"Completed "+command.Skill:(error??"Action unavailable in this phase");Render();return ok;}
+    bool StartCommand(Command command)
+    {
+        if (qte.Active || hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return false;
+        if (command.Skill == Skill.Deal || command.Skill == Skill.StartHand ||
+            command.Skill == Skill.Advance || command.Skill == Skill.Shuffle)
+        {
+            bool performed = hand.TryStartAction(command, out var error);
+            operationMessage = performed ? "Completed " + command.Skill : error;
+            Render();
+            return performed;
+        }
+
+        if (!hand.CanPerformSleight(command, out var reason))
+        {
+            operationMessage = reason;
+            return false;
+        }
+        var targetHand = hand;
+        return qte.Start(SleightName(command.Skill), SleightPattern(command), session.Run.WorkMultiplier,
+            (result, steps) =>
+            {
+                if (hand != targetHand || result == QteResult.Interrupted) return false;
+                if (result == QteResult.Success)
+                {
+                    bool applied = hand.CompleteSleight(command, out var error);
+                    operationMessage = applied ? "Completed " + command.Skill : error;
+                    Render();
+                    return applied;
+                }
+
+                float suspicion = (command.Skill == Skill.SwapBoard ? 9 : 6) + steps * 2;
+                hand.ReportFailedSleight(command.Skill, suspicion + (result == QteResult.WrongKey ? 2 : 0));
+                Render();
+                return false;
+            });
+    }
+
+    static QtePattern SleightPattern(Command command)
+    {
+        switch (command.Skill)
+        {
+            case Skill.PeekOne: case Skill.PeekBottom: case Skill.PeekStash:
+            case Skill.PeekHole: case Skill.PartnerCover: case Skill.PartnerReport:
+            case Skill.PartnerSignal: case Skill.Distract: case Skill.MarkCard:
+                return QtePattern.Quick;
+            case Skill.PeekSeven: case Skill.PeekBottomSeven: case Skill.PeekThree:
+                return QtePattern.Glance;
+            case Skill.SecondDeal: case Skill.ControlledDeal: case Skill.ControlledCommunity:
+                return QtePattern.Precision;
+            case Skill.SwapBoard: case Skill.PreserveShuffle:
+                return QtePattern.Advanced;
+            default:
+                return QtePattern.Standard;
+        }
+    }
+
+    static string SleightName(Skill skill)
+    {
+        switch (skill)
+        {
+            case Skill.PeekSeven: return DealerQte.Local("翻开前七张", "Reveal top seven");
+            case Skill.PeekBottomSeven: return DealerQte.Local("翻开后七张", "Reveal bottom seven");
+            case Skill.PeekHole: return DealerQte.Local("查看赌客手牌", "Peek a hole card");
+            case Skill.PeekStash: return DealerQte.Local("翻开袖口牌", "Peek sleeve card");
+            case Skill.PeekOne: case Skill.PeekThree: case Skill.PeekBottom:
+                return DealerQte.Local("窥牌", "Peek at the deck");
+            case Skill.SortTop: case Skill.Cut: case Skill.BuryTop: case Skill.ExchangeEnds: case Skill.PreserveShuffle:
+                return DealerQte.Local("调整牌序", "Reorder the deck");
+            case Skill.StashTop: case Skill.SwapStashHole:
+                return DealerQte.Local("袖口换牌", "Sleeve exchange");
+            case Skill.SwapHole: case Skill.SwapBoard:
+                return DealerQte.Local("换牌", "Swap cards");
+            case Skill.SecondDeal: case Skill.BottomDeal: case Skill.DealStash:
+            case Skill.ControlledDeal: case Skill.ControlledCommunity:
+                return DealerQte.Local("控牌发牌", "Controlled deal");
+            case Skill.MarkCard: return DealerQte.Local("标记牌", "Mark card");
+            default: return DealerQte.Local("内应配合", "Ally technique");
+        }
+    }
     bool RequestGesture(string source,string target,bool shaken){
-        if(IsPaused||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
+        if(IsPaused||qte.Active||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
         if((source=="stash"||target=="stash")&&!view.WristVisible&&!(shaken&&target=="stash"&&source.StartsWith("top:")))return false;
         var snapshot=hand.GetSnapshot();
         if(snapshot.Preparing&&(target.StartsWith("seat:")||target.StartsWith("hole:"))){if(!StartCommand(new Command{Skill=Skill.StartHand}))return false;snapshot=hand.GetSnapshot();}
@@ -207,7 +289,7 @@ internal sealed class PokerTerminal
             command.Index=int.Parse(from[1]);command.Skill=command.Index==0&&from[0]=="top"?Skill.Deal:Skill.ControlledDeal;if(from[0]=="bottom")command.Index=hand.DeckCount-1-command.Index;
         }
         else return false;
-        bool result=StartCommand(command);if(result&&shaken)operationMessage="Sleight confirmed: "+command.Skill;return result;
+        return StartCommand(command);
     }
 
     void ResolveInspection(bool confirmed)
@@ -298,7 +380,16 @@ internal sealed class PokerTerminal
         if (hand != null && string.IsNullOrEmpty(settlement))
         {
             hand.SetPartner(EffectivePartnerSeat);
-            if(!payoutStarted)roundDriver.Tick(dt);
+            if (!payoutStarted && !session.Run.HasOffer)
+            {
+                roundDriver.Tick(dt, qte.Active);
+                if (qte.Active && (hand.Inspecting || hand.Remaining <= 0 ||
+                    hand.Phase == Phase.Finished || hand.Phase == Phase.Failed))
+                    qte.Interrupt();
+                else
+                    qte.Tick(dt);
+            }
+            else qte.Advance(dt, 0, 0);
             if (hand.Phase == Phase.Finished && !payoutStarted) FinishHand();
             if(payoutStarted){payoutElapsed=Math.Min(PayoutDuration,payoutElapsed+dt);if(payoutElapsed>=PayoutDuration)settlement=resultText;needsRender=true;}
             else if (hand.Phase == Phase.Failed) settlement = "FAILED: inspection confirmed tampering.";

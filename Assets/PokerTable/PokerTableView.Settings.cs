@@ -26,7 +26,12 @@ public sealed partial class PokerTableView {
         settingsOverlay.SetActive(false);
     }
     public void ToggleSettings(){EnsureLayout();SetPaused(!IsPaused);}
-    void ShowSettingsPage(string page){settingsPage=page;settingsBody.text=CasinoLanguage.T(page);}
+    void ShowSettingsPage(string page){settingsPage=page;settingsBody.text=SettingsText(page);}
+    static string SettingsText(string page)
+    {
+        if (page != "TECHNIQUES_HELP" || CasinoLanguage.Chinese) return CasinoLanguage.T(page);
+        return "Deal: drag the top card to the highlighted guest or the next community slot. Betting starts automatically.\nPeeking: A then D reveals the top seven; D then A reveals the bottom seven. Click a hidden hole or sleeve card to peek.\nSleeve: hold Q to extend your wrist. Shake a dragged card sideways twice to try storing it, or drag a sleeve card to swap or deal it.\nDeck: select a card and use A / D to reorder it. Drag a highlighted second or bottom card to attempt a controlled deal.\nTechniques: press the highlighted J, K or L before its ring drains. Hold when prompted. For precision, wait for green.\nOnly success applies the trick. Mistakes and timeouts raise suspicion. The hand clock runs during a technique.";
+    }
     void SetPaused(bool paused){
         if(IsPaused==paused)return;
         if(paused){priorTimeScale=Time.timeScale;IsPaused=true;Time.timeScale=0;ProcessDealerKeys(false,false,false);}

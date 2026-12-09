@@ -49,7 +49,7 @@ namespace CyberCasino.Poker
             foreach (var entry in localizedLabels)
                 entry.Label.text = T(entry.Key);
             languageLabel.text = SwitchLabel;
-            if(settingsBody!=null)settingsBody.text=T(settingsPage);
+            if(settingsBody!=null)settingsBody.text=SettingsText(settingsPage);
             if (exitToMenu)
             {
                 lobbyButton.GetComponentInChildren<Text>(true).text = Chinese ? "\u4e3b\u83dc\u5355" : "Menu";
@@ -86,8 +86,6 @@ namespace CyberCasino.Poker
             EnsureLayout();
             feltImage.sprite = PixelCasinoSkin.Art(vip ? "VipFelt" : "PokerFelt") ?? tableFelt;
             feltImage.enabled = feltImage.sprite != null;
-            if (deckDrawer) deckDrawer.SetActive(false);
-            if (sleeveDrawer) sleeveDrawer.SetActive(false);
             showTools = false;
         }
 

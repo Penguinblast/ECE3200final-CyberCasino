@@ -1,0 +1,92 @@
+using UnityEngine;
+
+internal static class DealerQteArt
+{
+    internal static readonly Color Green = new Color32(118, 232, 160, 255);
+    internal static readonly Color Gold = new Color32(255, 207, 110, 255);
+    internal static readonly Color Red = new Color32(255, 115, 110, 255);
+    internal static readonly Color Dim = new Color32(120, 145, 151, 255);
+    internal static readonly Color Track = new Color32(62, 84, 89, 255);
+    internal static readonly Color Disk = new Color32(16, 35, 42, 255);
+    const int Size = 96, Frames = 49;
+    static Texture2D disk, ring, sweep;
+    static Sprite diskSprite, ringSprite;
+    internal static Sprite DiskSprite => diskSprite ? diskSprite : diskSprite = ToSprite(DiskTexture);
+    internal static Sprite RingSprite => ringSprite ? ringSprite : ringSprite = ToSprite(RingTexture);
+    static Texture2D DiskTexture => disk ? disk : disk = DrawCircle(false, 1);
+    static Texture2D RingTexture => ring ? ring : ring = DrawCircle(true, 1);
+    static Texture2D SweepTexture => sweep ? sweep : sweep = DrawCircle(true, Frames);
+
+    internal static Color HintColor(DealerQte qte) => qte.Active ?
+        (qte.InWindow ? Green : Gold) :
+        qte.Result == QteResult.Success ? Green : qte.Result == QteResult.Interrupted ? Dim : Red;
+
+    internal static float Amount(DealerQte qte, int node) =>
+        qte.Active && node == qte.Index ? qte.Progress :
+        node < qte.Index || !qte.Active && node == qte.Index ? 1 : 0;
+
+    internal static Color NodeColor(DealerQte qte, int node) =>
+        node < qte.Index ? Green : node == qte.Index ? HintColor(qte) : Dim;
+
+    internal static void Draw(Rect card, DealerQte qte)
+    {
+        if (!qte.Visible || Event.current.type != EventType.Repaint) return;
+        PixelCasinoSkin.Frame(card, Disk);
+        var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19 };
+        GUI.Label(new Rect(card.x, card.y + 6, card.width, 28), qte.Title, style);
+        Color old = GUI.color;
+        int count = qte.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var rect = new Rect(card.center.x - (count - 1) * 38 - 32 + i * 76, card.y + 36, 64, 64);
+            GUI.color = Track;
+            GUI.DrawTexture(rect, DiskTexture);
+            GUI.color = Disk;
+            GUI.DrawTexture(new Rect(rect.x + 6, rect.y + 6, 52, 52), DiskTexture);
+            Color color = NodeColor(qte, i);
+            GUI.color = color;
+            int frame = Mathf.RoundToInt(Amount(qte, i) * (Frames - 1));
+            GUI.DrawTextureWithTexCoords(rect, SweepTexture, new Rect(frame / (float)Frames, 0, 1f / Frames, 1));
+            style.fontSize = 26;
+            GUI.Label(rect, qte.Key(i).ToString(), style);
+        }
+        style.fontSize = 16;
+        GUI.color = HintColor(qte);
+        GUI.Label(new Rect(card.x, card.y + 106, card.width, 25), qte.Hint, style);
+        GUI.color = old;
+        if (qte.Active && qte.NeedsHold && qte.HoldProgress > 0)
+            CasinoFeedOverlay.Fill(new Rect(card.center.x - 45, card.y + 134, 90 * qte.HoldProgress, 3), Gold);
+    }
+
+    static Sprite ToSprite(Texture2D texture) =>
+        Sprite.Create(texture, new Rect(0, 0, Size, Size), new Vector2(.5f, .5f));
+
+    static Texture2D DrawCircle(bool hollow, int frames)
+    {
+        var texture = new Texture2D(Size * frames, Size, TextureFormat.RGBA32, false)
+        {
+            name = "QTE countdown",
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        var pixels = new Color32[Size * Size * frames];
+        for (int y = 0; y < Size; y++)
+        for (int x = 0; x < Size; x++)
+        {
+            float dx = x + .5f - Size / 2f, dy = y + .5f - Size / 2f;
+            float radius = Mathf.Sqrt(dx * dx + dy * dy);
+            float alpha = Mathf.Clamp01(Size / 2f - 1 - radius);
+            if (hollow) alpha *= Mathf.Clamp01(radius - 38);
+            float angle = (Mathf.Atan2(dx, dy) / (2 * Mathf.PI) + 1) % 1;
+            for (int frame = 0; frame < frames; frame++)
+            {
+                if (frames != 1 && (frame == 0 || angle >= frame / (float)(frames - 1))) continue;
+                pixels[y * Size * frames + frame * Size + x] = new Color32(255, 255, 255, (byte)(alpha * 255));
+            }
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+}

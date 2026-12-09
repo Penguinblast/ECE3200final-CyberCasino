@@ -193,6 +193,7 @@ namespace CyberCasino.Poker
         {
             if (layout == null || IsPaused || pauseInput) return;
             UpdateDealerKeys();
+            DrawTechnique();
             AnimateTransfers();
 
             foreach (var seat in seats)

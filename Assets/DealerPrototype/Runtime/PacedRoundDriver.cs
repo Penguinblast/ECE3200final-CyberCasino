@@ -11,7 +11,8 @@ public sealed class PacedRoundDriver {
  public float DecisionDelay=1.5f,StreetGrace=3f;
  public event Action<BetActionNotice> BetActed;
  public PacedRoundDriver(DealerGame game,Func<BetContext,BetDecision> strategy){this.game=game;decide=strategy;game.AutoCompleteAfterTimeout=false;}
- public void Tick(float dt){
+ public void Tick(float dt){Tick(dt,false);}
+ internal void Tick(float dt,bool deferStreetAdvance){
   var before=game.GetSnapshot();game.Tick(dt);var snapshot=game.GetSnapshot();
   if(snapshot.Preparing||snapshot.Inspecting||snapshot.Phase==Phase.Finished||snapshot.Phase==Phase.Failed)return;
   // Expiry finishes only this dealing stage; betting remains paced one guest at a time.
@@ -24,7 +25,7 @@ public sealed class PacedRoundDriver {
   if(snapshot.Phase==Phase.Betting&&snapshot.WindowOpen&&!game.WholeHandClock){wait=DecisionDelay;return;}
   if(before.ActionRemaining>0||snapshot.ActionRemaining>0){wait=Math.Max(wait,DecisionDelay);return;}
   wait-=dt;if(wait>0)return;wait=DecisionDelay;
-  if(snapshot.Phase==Phase.Betting){if(game.Bets.Complete){string error;game.TryStartAction(new Command{Skill=Skill.Advance},out error);}else Act();}
+  if(snapshot.Phase==Phase.Betting){if(game.Bets.Complete){if(deferStreetAdvance)return;string error;game.TryStartAction(new Command{Skill=Skill.Advance},out error);}else Act();}
 
  }
  void Act(){var context=game.GetBetContext();var decision=decide==null?new BetDecision(BetKind.CheckCall):decide(context);
