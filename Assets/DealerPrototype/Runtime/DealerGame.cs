@@ -24,6 +24,8 @@ public sealed class DealerGame {
   workMultiplier = executionMultiplier;
   distractionCooldown = cooldownSeconds;
  }
+ public bool Preparing { get { return preparing; } }
+ public bool ShuffleDone { get { return shuffleDone; } }
  public Phase Phase{get;private set;} public float Remaining{get;private set;} public bool Inspecting{get;private set;} public Betting Bets{get;private set;} public int[] Awards{get;private set;} public int[] Winners{get;private set;}
  public event Action<GameEvent> Event;
  public DealerGame(int seed,int dealerSeat=0,int[] stacks=null,IEnumerable<int> fixedDeck=null,bool preparation=false){preparing=preparation;if(dealerSeat<0||dealerSeat>2)throw new ArgumentException("dealerSeat");dealer=dealerSeat;deck=(fixedDeck??Enumerable.Range(0,52)).Select(i=>new Card(i)).ToList();if(deck.Count!=52||deck.Select(c=>c.Id).Distinct().Count()!=52)throw new ArgumentException("Deck must be permutation 0..51");if(fixedDeck==null){var r=new Random(seed);for(int i=51;i>0;i--){int j=r.Next(i+1);Card c=deck[i];deck[i]=deck[j];deck[j]=c;}}Bets=new Betting(stacks??new[]{500,500,500});Remaining=75;Phase=Phase.Hole;}

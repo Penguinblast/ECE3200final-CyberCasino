@@ -93,7 +93,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.Escape)) ShowSavePicker();
             else prologue.Tick(Time.unscaledTime);
         }
-        else if (savePicker.Visible && Input.GetKeyDown(KeyCode.Escape)) ShowMainPage();
+        else if (savePicker.Visible && Input.GetKeyDown(KeyCode.Escape) && !savePicker.CancelIfConfirming()) ShowMainPage();
     }
 
     void ShowMainPage()

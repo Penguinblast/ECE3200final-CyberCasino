@@ -90,6 +90,7 @@ internal sealed partial class BlackjackTable
         game = null;
         pendingSkill = null;
         ResetCardPresentation();
+        showAllShoeSkills = false;
         roundNumber = 0;
         IsShowingResult = false;
     }
@@ -100,7 +101,7 @@ internal sealed partial class BlackjackTable
         if (snapshot == null || snapshot.Guests.All(guest => guest.HasLeft || MaximumWager(guest) < MinimumBet))
         {
             guests = new GuestTableSession(BlackjackGame.AnchorId, RouletteTable.Catalog, BlackjackGame.SeatCount,
-                Options, guestRandom.Next(), firstGuestName: wishGuestName);
+                Options, guestRandom.Next(), firstGuestName: session.SeatName(BlackjackGame.AnchorId));
             snapshot = guests.GetSnapshot();
         }
 
@@ -247,6 +248,7 @@ internal sealed partial class BlackjackTable
         guests.ObserveAction(roundId + "-skill-" + ++skillActionSerial,
             snapshot.Guests.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(), exposure);
         snapshot = guests.GetSnapshot();
+        if (HasInspection) session.NoteInspection();
         if (skill == BlackjackSkill.PeekShoe)
         {
             previewPhase = game.Phase;
@@ -280,19 +282,20 @@ internal sealed partial class BlackjackTable
         return true;
     }
 
+    BlackjackSeat NextRecipient()
+    {
+        if (game.PendingDeal != BlackjackDealRequest.Initial) return game.ActiveGuest;
+        int index = (BlackjackGame.DeckSize - game.CardsRemaining) % (game.Seats.Count + 1);
+        return index < game.Seats.Count ? game.Seats[index] : null;
+    }
+
     internal bool TryDealNext()
     {
         if (!CanDealNext) return false;
 
         BlackjackDealRequest request = game.PendingDeal;
-        BlackjackSeat seat = game.ActiveGuest;
-        BlackjackHand hand = game.ActiveHand;
-        if (request == BlackjackDealRequest.Initial)
-        {
-            int recipient = (BlackjackGame.DeckSize - game.CardsRemaining) % (game.Seats.Count + 1);
-            seat = recipient < game.Seats.Count ? game.Seats[recipient] : null;
-            hand = seat?.Hands[0];
-        }
+        BlackjackSeat seat = NextRecipient();
+        BlackjackHand hand = request == BlackjackDealRequest.Initial ? seat?.Hands[0] : game.ActiveHand;
         int handIndex = game.ActiveHandIndex ?? 0;
         int cardIndex = hand?.Cards.Count ?? game.DealerCardCount;
         if (!game.TryDealNext()) return false;

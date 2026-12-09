@@ -54,17 +54,17 @@ internal sealed class CasinoRewardView
         veil.rectTransform.offsetMin = Vector2.zero;
         veil.rectTransform.offsetMax = Vector2.zero;
         veil.raycastTarget = true;
-        var panel = Fill((RectTransform)host.transform, "Reward panel", 0, 0, 1000, 500, Ink).rectTransform;
+        var panel = Fill((RectTransform)host.transform, "Reward panel", 0, 0, 1000, 570, Ink).rectTransform;
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, .5f);
         panel.anchoredPosition = Vector2.zero;
         Fill(panel, "Panel accent", 0, 0, 1000, 4, Jade);
 
         status = Label(panel, "Table and run", 30, 19, 790, 25, 16, Jade);
         heading = Label(panel, "Reward heading", 30, 53, 780, 51, 34, Paper);
-        subtitle = Label(panel, "Round receipt", 32, 109, 936, 31, 18, Mist);
+        subtitle = Label(panel, "Round receipt", 32, 101, 936, 98, 17, Mist);
         MakeButton(panel, "Reward language", 840, 24, 130, 36, Slate, Paper, Toggle, out languageCaption);
 
-        var choiceLayout = Place(panel, "Award choices", 0, 0, 1000, 500);
+        var choiceLayout = Place(panel, "Award choices", 0, 60, 1000, 500);
         options = choiceLayout.gameObject;
         for (int i = 0; i < cards.Length; i++)
         {
@@ -85,8 +85,8 @@ internal sealed class CasinoRewardView
 
         rerollButton = MakeButton(choiceLayout, "Reroll upgrades", 30, 425, 208, 42, Slate, Paper, reroll, out _);
         rerollUsed = Label(choiceLayout, "Reroll status", 31, 425, 242, 42, 16, Mist);
-        timerNotice = Label(panel, "Paused timer", 405, 455, 565, 28, 15, Mist, TextAnchor.MiddleRight);
-        var nextLayout = Place(panel, "Choose where to play", 0, 0, 1000, 500);
+        timerNotice = Label(panel, "Paused timer", 405, 515, 565, 28, 15, Mist, TextAnchor.MiddleRight);
+        var nextLayout = Place(panel, "Choose where to play", 0, 60, 1000, 500);
         destinations = nextLayout.gameObject;
         var summary = Fill(nextLayout, "Selected upgrade", 30, 147, 940, 159, Slate).rectTransform;
         pickedAccent = Fill(summary, "Selected upgrade accent", 0, 0, 4, 159, Jade);
@@ -127,6 +127,7 @@ internal sealed class CasinoRewardView
         destinations.SetActive(claimed.HasValue);
         if (claimed.HasValue) RenderClaim(run, claimed.Value, canContinue);
         else RenderChoices(run);
+        subtitle.text = session.RoundReceipt;
     }
 
     void EnsureInput()
@@ -143,8 +144,6 @@ internal sealed class CasinoRewardView
     void RenderChoices(CasinoRun run)
     {
         heading.text = T("Choose your next upgrade");
-        subtitle.text = run.rewardCredits > 0 ? F("This round paid +{0} cr. Your upgrade starts next round.", run.rewardCredits)
-            : T("Round settled. Your upgrade starts next round.");
         rerollButton.gameObject.SetActive(run.CanReroll);
         Caption(rerollButton).text = T("Free reroll");
         rerollUsed.text = run.rerollUsed ? T("Free reroll used") : "";
@@ -165,7 +164,7 @@ internal sealed class CasinoRewardView
             card.Accent.color = card.Track.color = card.Pick.image.color = accent;
             card.Track.text = T(cash ? "One-time reward" : TrackLabel(upgrade.Track));
             card.Title.text = cash ? T("Spare credits") : F("{0}  {1}", T(upgrade.Title), RomanRank(rank + 1));
-            card.Scope.text = T(cash || upgrade.AllTables ? "All tables" : "Poker / VIP");
+            card.Scope.text = Scope(card.Id);
             card.Change.text = cash ? F("Gain {0} cr now", CasinoRun.CashAward) :
                 F("{0} → {1}", Effect(upgrade, rank), Effect(upgrade, rank + 1));
             Caption(card.Pick).text = T(cash ? "Collect" : "Choose");
@@ -175,7 +174,6 @@ internal sealed class CasinoRewardView
     void RenderClaim(CasinoRun run, UpgradeId id, bool canContinue)
     {
         heading.text = T("Upgrade chosen");
-        subtitle.text = "";
         bool cash = id == UpgradeId.Cash;
         var upgrade = cash ? null : CasinoRun.Upgrades[(int)id];
         int rank = cash ? 0 : run.Rank(id);
@@ -236,7 +234,21 @@ internal sealed class CasinoRewardView
     }
 
     static Text Caption(Button button) => button.GetComponentInChildren<Text>(true);
-    static string Effect(CasinoUpgrade upgrade, int rank) => upgrade.Id == UpgradeId.ProfitShare
+    static string Scope(UpgradeId id)
+    {
+        switch (id)
+        {
+            case UpgradeId.FastInjection: return T("Poker / VIP") + " / " + T("Blackjack");
+            case UpgradeId.CooldownCircuit: return T("Poker / VIP");
+            case UpgradeId.EmergencyPurge: return Chinese ? "扑克、VIP、二十一点、赛鸭、弹珠" : "Poker, VIP, Blackjack, Ducks, Pinball";
+            case UpgradeId.NoiseProtocol: return Chinese ? "有暴露风险的主动干预" : "Interventions with skill exposure";
+            case UpgradeId.MirrorTip: return T("Wishing mirror");
+            case UpgradeId.PerformanceBonus: return T("Manager's office");
+            default: return T("All tables");
+        }
+    }
+
+    internal static string Effect(CasinoUpgrade upgrade, int rank) => upgrade.Id == UpgradeId.ProfitShare
         ? F(upgrade.Format, upgrade.Value(rank), CasinoRun.ProfitCap(rank)) : F(upgrade.Format, upgrade.Value(rank));
     static string RomanRank(int rank) => rank == 1 ? "I" : rank == 2 ? "II" : "III";
     static string TrackLabel(UpgradeTrack track) => track == UpgradeTrack.Speed ? "Speed" :

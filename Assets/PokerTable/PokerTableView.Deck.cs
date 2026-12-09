@@ -34,7 +34,7 @@ public sealed partial class PokerTableView {
         deckHeading.text = T("DECK: click / drag / right-click");
         bottomHeading.text = T("BOTTOM 7: bottom card is left");
         sleeveHeading.text = T("SLEEVE");
-        gestureHelp.text = T(GestureInstructions);
+        gestureHelp.text = string.IsNullOrEmpty(state.TableTip) ? T(GestureInstructions) : state.TableTip + "\n" + T(GestureInstructions);
         trackingText.text = T("Right-click a known deck card: mark it") + "\n" + (state.Tracking ?? "");
         allyText.text = state.PartnerAvailable ? F("ALLY: {0} | cover {1}s", T(state.PartnerIntent), state.CoverSeconds.ToString("F1")) : T("No ally assigned");
         foreach(var b in allyButtons)b.interactable=state.CanOperate&&state.PartnerAvailable;
@@ -49,7 +49,7 @@ public sealed partial class PokerTableView {
             topSlots[i].interactable=state.CanOperate && i<(state.TopDeck == null?0:state.TopDeck.Length);
 
         }
-        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(showTools);pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || (state.DistractionsLeft>0 && state.DistractionRemaining<=0));}
+        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(showTools && ToolVisible(pair.Key, state));pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || (state.DistractionsLeft>0 && state.DistractionRemaining<=0));}
         gestureHelp.gameObject.SetActive(!showTools);
         operationText.text=state.Operation ?? "";
         bool active=!string.IsNullOrEmpty(state.ActiveOperation)&&state.ActiveOperation!="Idle";
@@ -60,6 +60,15 @@ public sealed partial class PokerTableView {
                 : F("READY | distractions: {0}", state.DistractionsLeft);
         operationFill.sizeDelta=new Vector2(282*Mathf.Clamp01(active?state.ActionProgress:0),6);
     }
+    static bool ToolVisible(string key, PokerTableState state)
+    {
+        if (!state.Guided) return true;
+        if (state.Preparing) return key == "peek3" || key == "cut";
+        if (state.NextDealSeat >= 0) return key == "peek3" || key == "second" || key == "bottom";
+        if (state.CommunityCards.Length == 0) return key == "peekHole" || key == "distract";
+        return true;
+    }
+
     static string DeckLabel(PokerCard card) {
         return card.Visibility==PokerCardVisibility.FaceDown?"??":string.IsNullOrEmpty(card.Rank)?"-":card.Rank+SuitSymbols[(int)card.Suit];
     }
@@ -102,7 +111,7 @@ public sealed partial class PokerTableView {
 
         }
         bottomHeading = Label(panel,"Bottom heading","BOTTOM 7: bottom card is left",6,71,282,20,13,Gold,TextAnchor.MiddleLeft);
-        MakeButton(panel,"Tools",228,0,60,18,()=>{showTools=!showTools;foreach(var tool in deckActions.Values)tool.gameObject.SetActive(showTools);gestureHelp.gameObject.SetActive(!showTools);});
+        MakeButton(panel,"Tools",228,0,60,18,()=>{showTools=!showTools;foreach(var tool in deckActions)tool.Value.gameObject.SetActive(showTools && (liveState == null || ToolVisible(tool.Key, liveState)));gestureHelp.gameObject.SetActive(!showTools);});
         gestureHelp=Label(panel,"Mouse controls",GestureInstructions,6,138,282,116,14,Muted,TextAnchor.UpperLeft);
         string[] ids={"peek3","peekBottom","second","bottom","cut","peek7","bury","exchange","peekHole","distract"};
         string[] names={"Peek top 3","Peek bottom","Deal second","Deal bottom","Cut at 7","Peek top 7","Bury top","Swap top/bottom","Peek hole card","Distract (-8)"};

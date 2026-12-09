@@ -35,7 +35,7 @@ namespace CyberCasino.GuestBehavior
         {
         }
 
-        private GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+        public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
             IReadOnlyList<BetOption> options, int? seed, int inspectionThreshold, string firstGuestName)
         {
             RequireId(tableId, nameof(tableId));

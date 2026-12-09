@@ -81,13 +81,27 @@ namespace CyberCasino.Poker
                 TestReactionA, TestReactionB, DealNext, DealNext, NewHand);
 #endif
             NewHand();
+            view.RulesRequested += OpenPracticeRules;
+            if (PlayerPrefs.GetInt("Casino.PracticeRules.Read", 0) == 0) OpenPracticeRules();
+        }
+
+        private void OpenPracticeRules()
+        {
+            if (pauseMenu.IsOpen || leaving) return;
+            pauseStarted = Time.unscaledTime;
+            view.SetPausedByMenu(true);
+            pauseMenu.OpenRules("table.poker-practice", () => {
+                PlayerPrefs.SetInt("Casino.PracticeRules.Read", 1);
+                PlayerPrefs.Save();
+            });
         }
 
         private void Update()
         {
             if (leaving || state == null) return;
 
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.F1) && !pauseMenu.IsOpen) { OpenPracticeRules(); return; }
+            if (Input.GetKeyDown(KeyCode.Escape) || (Input.GetKeyDown(KeyCode.F1) && pauseMenu.ShowingRules))
             {
                 if (pauseMenu.IsOpen)
                 {
@@ -119,7 +133,7 @@ namespace CyberCasino.Poker
         private void OnGUI()
         {
             if (!pauseMenu.IsOpen) return;
-            pauseMenu.Draw();
+            pauseMenu.Draw(leavePractice: ReturnToLobby);
             if (!pauseMenu.IsOpen) ResumePractice();
         }
 

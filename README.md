@@ -2,7 +2,7 @@
 
 Open the repository root in Tuanjie 1.8.5 (editor `2022.3.62t7`). Open `Assets/Startup/CasinoStartup.scene` and press **Play**. Builds open on this main menu, which features the bilingual CyberCasino2027 title and animated rain. Choose **Enter Casino** to select one of three local save slots. The first slot also recognizes progress from earlier builds.
 
-An empty slot opens the four-panel prologue in the selected language. Click to advance or wait six seconds for the next panel. Click after the fourth panel to create the save and enter the lobby. Existing slots show player credits, level, and the last save time, and open directly in the lobby.
+An empty slot opens the four-panel prologue in the selected language. Click to advance or wait six seconds for the next panel. Click after the fourth panel to create the save and enter the lobby. Existing slots show player credits, level, and the last save time, and open directly in the lobby. Use **Clear** on a slot and confirm its number to delete that slot and its recovery copy. A new save highlights Baccarat for the first wager, intervention, settlement and upgrade. The guide then points to the office or mirror. Skip it in the guide bar or replay it from the pause menu.
 
 The interface starts in Simplified Chinese. Use **English** or **简体中文** on the main menu or in the in-game top bar to change languages, including while connected to a table. The game remembers the choice on this device.
 
@@ -10,9 +10,9 @@ Choose **Poker Practice** from the main menu or lobby to try the dealer-window a
 
 The bundled UI font is a subset of Noto Sans SC, distributed under the [SIL Open Font License](Assets/FontLicenses/NotoSansSC-OFL.txt).
 
-- Move the cursor over any table or side room to select it. The rooms brighten on hover. Click to connect. In the lobby or at a game, **Esc** opens the pause menu. Use the table’s on-screen return button to leave a game.
+- Move the cursor over any table or side room to select it. The rooms brighten on hover. Click to connect. **Esc** opens the shared pause menu in the lobby, side rooms, games and upgrade screen. The menu explains when you can leave, shows your current operation and last settlement, and can save progress and return to the title.
 - Connect to the restroom mirror and accept an offering. The footer tracks the visitor's table and desired result. Deliver that result at the indicated table to earn their trust.
-- Connect to Ichiro's office computer and accept a contract. House profit and guest payouts share the same ledger. Successful contracts pay credits and experience, and levels shorten the round lockout. Expired contracts charge a fine.
+- Connect to Ichiro's office computer and select one of three contracts. House profit and guest payouts share the same ledger. Successful contracts pay credits and experience, and levels shorten the round lockout. Expired contracts charge a fine.
 - At Texas Hold'em and VIP Poker, choose a remote operation and watch the actual hand play out. Take larger risks to rig a rare result. Alarmed guests can request an inspection. Purging the trace costs 4 credits. Aborting discards the hand without ledger progress.
 
 Mirror trust, credits, contract progress, and the remaining contract time are saved automatically. The timer runs while the game is active.
@@ -28,13 +28,13 @@ Mirror trust, credits, contract progress, and the remaining contract time are sa
 | Collector | Moves to another table after each fulfilled wish to collect its signature result |
 | High roller | Returns to VIP Poker, asks for royal flushes and raises offerings faster after trusting |
 
-Contracts cover net casino profit, four distinct tables, rare results at two tables, two fulfilled wishes, roulette-only profit, and three consecutive house wins.
+Contracts cover net casino profit, four distinct tables, rare results at two tables, two fulfilled wishes, roulette-only profit, three consecutive house wins, profit at both arcade devices, and completing a monitored round without triggering an inspection.
 
-The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack uses live guest betting, manual dealing, and the shoe controls from `develop`. Baccarat uses compact outcome controls. Roulette opens its live wheel.
+The local demo combines the poker view and CC0 Kenney audio from `poker-table`, the deal and showdown code from `codex/dealer-prototype`, and the betting, suspicion and inspection logic from `feature/guest-behavior`. Poker uses that combined flow for Texas Hold'em and VIP Poker. Blackjack uses live guest betting, manual dealing, and the shoe controls from `develop`. At Baccarat, choose a 20-chip wager for the guest, deal the opening pair, optionally exchange the next two cards, then reveal and apply the third-card rules. The receipt separates the guest wager from the casino net and the hacker’s earnings. Roulette opens its live wheel.
 
-The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. Successful rounds offer the shared run upgrade. After settlement, select **Black Market / Equipment** at the top of the dice table to equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
+The Three-Dice Table replaces the old Sic Bo controls. Choose Big or Small for each guest, shake the cup sideways twice and release to reveal, then press **Space** or drag the cup up to settle. The **Reveal dice** and **Settle bets** buttons also support mouse-only play. Successful rounds offer the shared run upgrade. After settlement, select **Black Market / Equipment** at the top of the dice table to equip special dice, or press **↓** at the table to start the next round. Leaving the table saves its current round.
 
-The south arcade contains the Duck Race, Pinball, and Slot Machine from `develop`. The back door at the northwest end of the main hall opens the Black Market street. Select the merchant in sunglasses to open the buy and sell interface. Press **Esc** or use the marked door to return to the lobby. The street merchant starts with an empty catalog.
+The south arcade contains the Duck Race, Pinball, and Slot Machine from `develop`. The back door at the northwest end of the main hall opens the Black Market street. Select the merchant in sunglasses to open the buy and sell interface. Use the marked door or choose **Return to lobby** in the pause menu. The slot machine runs in the background. Visit its terminal to claim one upgrade after a 12-spin operating cycle. The street merchant starts with an empty catalog.
 
 ### Later design note
 

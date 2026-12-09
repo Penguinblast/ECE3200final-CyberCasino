@@ -78,6 +78,9 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         while (network.IsConnecting && Time.realtimeSinceStartup < deadline) yield return null;
         Require(network.Panel == BlackjackTable.PanelId, "Clicking the existing anchor should open live Blackjack");
         yield return null;
+        Require(Field<CasinoPauseMenu>(network, "pauseMenu").ShowingRules, "First entry displays table rules");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        Require(!session.NeedsRules(BlackjackGame.AnchorId), "Dismissing rules saves acknowledgement");
         CheckLanguages();
         CheckTableArea();
 
@@ -181,8 +184,12 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         while (network.IsConnecting && Time.realtimeSinceStartup < deadline) yield return null;
         var activeTable = Field<CasinoAnchor>(network, "activeTable");
         var console = Field<CasinoConsole>(network, "console");
-        Require(network.Panel == "table" && activeTable.anchorId == "table.baccarat" &&
-            console.PlayCompactRound(session, activeTable.anchorId, 0), "Baccarat still opens and uses its existing outcome controls");
+        Require(network.Panel == "table" && activeTable.anchorId == "table.baccarat", "Baccarat opens");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        var baccarat = new BaccaratRound(new System.Random(9));
+        Require(baccarat.LockBet(BaccaratSide.Player) && baccarat.Swap() && baccarat.Reveal(), "Baccarat wager and reveal");
+        if (baccarat.Step == BaccaratStep.Draw) baccarat.DrawThird();
+        Require(baccarat.Settle(session) && !baccarat.Settle(session), "Baccarat pays once");
         Debug.Log("BLACKJACK_BACCARAT_REGRESSION_PASS");
     }
 

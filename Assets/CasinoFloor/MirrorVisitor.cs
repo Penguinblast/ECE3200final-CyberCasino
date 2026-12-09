@@ -3,56 +3,24 @@ using UnityEngine;
 
 internal sealed class MirrorVisitor
 {
-    readonly SpriteRenderer guest;
-    static readonly CasinoCharacterArt.Look[] appearances =
-    {
-        CasinoCharacterArt.Look.HoodieVisitor, CasinoCharacterArt.Look.BandanaGuest,
-        CasinoCharacterArt.Look.GreyHairedVisitor, CasinoCharacterArt.Look.NeonHair,
-        CasinoCharacterArt.Look.TechHoodie, CasinoCharacterArt.Look.CorporateGuest
-    };
+    SpriteRenderer guest;
     readonly Vector2 mirror;
-    readonly Vector2 doorway = new Vector2(7.7f, -8.86f);
-    Vector2 start;
-    int index = -1;
-    float arrival, toss;
+    float toss = 1f;
     bool wasAccepted;
 
-    internal MirrorVisitor(Transform controller, Dictionary<string, CasinoAnchor> nodes)
-    {
-        mirror = nodes["device.mirror"].transform.position;
-        var patron = new GameObject("Visiting patron");
-        patron.transform.SetParent(controller, false);
-        guest = patron.AddComponent<SpriteRenderer>();
-        guest.sharedMaterial = nodes["npc.guest1"].GetComponent<SpriteRenderer>().sharedMaterial;
-    }
+    internal MirrorVisitor(Vector2 mirror) { this.mirror = mirror; }
 
-    internal void Update(int nextIndex, bool accepted, float dt)
+    internal void Update(SpriteRenderer visitor, bool accepted, float dt)
     {
-        if (index != nextIndex)
-        {
-            index = nextIndex;
-            start = doorway;
-            arrival = 0f;
-            toss = 1f;
-        }
-        float before = arrival;
-        arrival = Mathf.MoveTowards(arrival, 1f, dt * 0.52f);
-        Vector2 stop = mirror + Vector2.down * 1.12f;
-        Vector2 corner = new Vector2(stop.x, doorway.y);
-        Vector2 position = arrival < 0.70f
-            ? Vector2.Lerp(start, corner, arrival / 0.70f)
-            : Vector2.Lerp(corner, stop, (arrival - 0.70f) / 0.30f);
-        CasinoCharacterArt.Face(guest, appearances[index % appearances.Length],
-            arrival < .70f ? corner - start : stop - corner);
-        CasinoCrowd.Place(guest, position, arrival < 1f ? Mathf.Abs(Mathf.Sin(arrival * 46f)) * .045f : 0f);
-        if ((before < 1f && arrival >= 1f) || (accepted && !wasAccepted)) toss = 0f;
+        if (visitor && (visitor != guest || accepted && !wasAccepted)) toss = 0f;
+        guest = visitor;
         wasAccepted = accepted;
         toss = Mathf.MoveTowards(toss, 1f, dt / 1.1f);
     }
 
     internal void DrawCoins(Camera camera)
     {
-        if (toss >= 1f || !guest.sprite) return;
+        if (toss >= 1f || !guest || !guest.sprite) return;
         for (int i = 0; i < 3; i++)
         {
             float t = (toss - i * 0.12f) / 0.74f;

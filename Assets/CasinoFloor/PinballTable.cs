@@ -74,10 +74,11 @@ internal sealed partial class PinballTable
         if (snapshot == null || snapshot.Failure != null ||
             snapshot.Guests.All(guest => guest.HasLeft || guest.Chips < PinballGame.MinimumBet))
         {
-            guests = SeatGuests(random.Next());
+            guests = SeatGuests(random.Next(), session.SeatName(PinballGame.AnchorId));
             snapshot = guests.GetSnapshot();
         }
 
+        selectedTool = null;
         game = TakeBets(guests, snapshot, random);
         roundId = "pinball-" + Guid.NewGuid().ToString("N");
         roundNumber++;
@@ -87,8 +88,8 @@ internal sealed partial class PinballTable
         Array.Clear(alertnessChanges, 0, alertnessChanges.Length);
     }
 
-    internal static GuestTableSession SeatGuests(int seed) => new GuestTableSession(PinballGame.AnchorId,
-        RouletteTable.Catalog, PinballGame.SeatCount, Options, seed);
+    internal static GuestTableSession SeatGuests(int seed, string name = null) => new GuestTableSession(PinballGame.AnchorId,
+        RouletteTable.Catalog, PinballGame.SeatCount, Options, seed, name);
 
     internal static PinballGame TakeBets(GuestTableSession guests, GuestTableSnapshot snapshot, System.Random random)
     {
@@ -140,6 +141,7 @@ internal sealed partial class PinballTable
         guests.ObserveAction(roundId + "-skill", snapshot.Guests.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(),
             SkillExposure(skill, session.Run));
         RefreshAlertness();
+        if (HasInspection) session.NoteInspection();
     }
 
     void RefreshAlertness()

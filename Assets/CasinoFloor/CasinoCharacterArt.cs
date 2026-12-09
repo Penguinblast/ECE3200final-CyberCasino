@@ -10,6 +10,10 @@ internal static class CasinoCharacterArt
         TechHoodie, RedJacket, StreetRegular, Ichiro, BandanaGuest
     }
 
+    static readonly Look[] patronLooks = { Look.HoodieVisitor, Look.BandanaGuest, Look.GreyHairedVisitor,
+        Look.NeonHair, Look.TechHoodie, Look.CorporateGuest };
+    internal static Look PatronLook(int index) => patronLooks[index];
+
     internal enum Facing { Front, Right, Back }
 
     const int CellWidth = 78;

@@ -175,7 +175,8 @@ namespace CyberCasino.Poker
             Block(layout, "Wall trim", 0, 234, 1280, 2, Rgb(0x304244));
             Block(layout, "Title rule", 58, 76, 1164, 1, Edge);
             Block(layout, "Title accent", 58, 27, 4, 35, Gold);
-            titleText = Label(layout, "Table title", "", 74, 19, 420, 48, 33, Ink, TextAnchor.MiddleLeft, true);
+            titleText = Label(layout, "Table title", "", 74, 19, 283, 48, 30, Ink, TextAnchor.MiddleLeft, true);
+            rulesButton = MakeButton(layout, "Rules F1", 365, 26, 116, 34, () => RulesRequested?.Invoke(), true);
             windowButton = MakeButton(layout, "Dealer window", 493, 26, 186, 34, () => windowAction?.Invoke(), true);
             windowButtonLabel = windowButton.GetComponentInChildren<Text>();
             windowButton.gameObject.SetActive(false);
