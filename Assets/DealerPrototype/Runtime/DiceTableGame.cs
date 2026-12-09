@@ -308,7 +308,7 @@ namespace DealerPrototype
             }
         }
 
-        bool GuestWon(int guest)
+        internal bool GuestWon(int guest)
         {
             return stakes[guest] > 0 && !Triple && big[guest] == (Total >= 11);
         }

@@ -2,23 +2,35 @@ using UnityEngine;
 
 internal sealed class CasinoPauseMenu
 {
-    enum Page { Closed, Main, Audio, Rules }
+    enum Page { Closed, Main, Audio, Rules, Operation, Leave, Save }
 
     Page page;
     string gameId;
     string customRules;
-    System.Action leaveTable;
     Vector2 rulesScroll;
     GUIStyle text;
     GUIStyle button;
 
+    System.Action dismissRules;
+    bool directRules;
+    internal bool ShowingRules => page == Page.Rules;
+
+    internal void OpenRules(string tableId, System.Action dismiss = null)
+    {
+        Open(tableId);
+        directRules = true;
+        dismissRules = dismiss;
+        page = Page.Rules;
+    }
+
     internal bool IsOpen => page != Page.Closed;
 
-    internal void Open(string tableId, string rules = null, System.Action leaveTable = null)
+    internal void Open(string tableId, string rules = null)
     {
+        directRules = false;
+        dismissRules = null;
         gameId = tableId;
         customRules = rules;
-        this.leaveTable = leaveTable;
         rulesScroll = Vector2.zero;
         page = Page.Main;
     }
@@ -26,6 +38,13 @@ internal sealed class CasinoPauseMenu
     internal void Back()
     {
         if (!IsOpen) return;
+        if (directRules && ShowingRules)
+        {
+            var action = dismissRules;
+            Close();
+            action?.Invoke();
+            return;
+        }
         if (page == Page.Audio) CasinoAudioSettings.Save();
         page = page == Page.Main ? Page.Closed : Page.Main;
         GUIUtility.hotControl = 0;
@@ -37,12 +56,12 @@ internal sealed class CasinoPauseMenu
         page = Page.Closed;
     }
 
-    internal void Draw()
+    internal void Draw(CasinoNetwork network = null, System.Action leavePractice = null)
     {
         if (!IsOpen) return;
         if (text == null)
         {
-            Font font = Resources.Load<Font>("CasinoMenuUI") ?? CasinoLanguage.UiFont;
+            Font font = CasinoLanguage.UiFont;
             text = new GUIStyle(GUI.skin.label) { font = font, fontSize = 20, wordWrap = true };
             text.normal.textColor = PixelCasinoSkin.Paper;
             button = PixelCasinoSkin.Button(20);
@@ -59,14 +78,14 @@ internal sealed class CasinoPauseMenu
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.matrix = previous * Matrix4x4.TRS(
-                new Vector3((Screen.width - 640 * scale) / 2, (Screen.height - 390 * scale) / 2, 0),
+                new Vector3((Screen.width - 640 * scale) / 2, (Screen.height - 530 * scale) / 2, 0),
                 Quaternion.identity, new Vector3(scale, scale, 1));
-            PixelCasinoSkin.Frame(new Rect(0, 0, 640, 390), PixelCasinoSkin.Slate);
+            PixelCasinoSkin.Frame(new Rect(0, 0, 640, 530), PixelCasinoSkin.Slate);
 
             switch (page)
             {
                 case Page.Main:
-                    DrawMain();
+                    DrawMain(network, leavePractice);
                     break;
                 case Page.Audio:
                     GUI.Label(new Rect(42, 28, 556, 43), Localize("Audio settings", "音效设置"), text);
@@ -75,13 +94,27 @@ internal sealed class CasinoPauseMenu
                     DrawBack();
                     break;
                 case Page.Rules:
-                    GUI.Label(new Rect(42, 28, 556, 43), Localize("How to play", "玩法介绍"), text);
-                    var content = new GUIContent(customRules ?? Rules(gameId));
-                    float height = Mathf.Max(205, text.CalcHeight(content, 525));
-                    rulesScroll = GUI.BeginScrollView(new Rect(42, 86, 556, 205), rulesScroll,
-                        new Rect(0, 0, 525, height));
-                    GUI.Label(new Rect(0, 0, 525, height), content, text);
-                    GUI.EndScrollView();
+                    DrawText(Localize("How to play", "玩法说明"), customRules ?? Rules(gameId));
+                    if (directRules)
+                    {
+                        if (GUI.Button(new Rect(42, 446, 556, 48), Localize("Continue to table", "进入赌桌"), CasinoControls.Button(20, CasinoControls.Kind.Primary))) Back();
+                    }
+                    else DrawBack();
+                    break;
+                case Page.Operation:
+                    DrawText(Localize("Current operation", "本次行动"), network.Session.RunOverview + "\n\n" + network.Session.RoundReceipt);
+                    DrawBack();
+                    break;
+                case Page.Leave:
+                case Page.Save:
+                    bool save = page == Page.Save;
+                    DrawText(save ? Localize("Save and return to title?", "保存并返回主菜单？") :
+                        Localize("Leave the table?", "离开赌桌？"), network?.ExitNote(save) ?? Localize("The practice hand will end.", "当前练习将结束。"));
+                    if (GUI.Button(new Rect(42, 386, 556, 48), Localize("Confirm", "确认"), button))
+                    {
+                        if (network != null) network.MenuExit(save);
+                        else { Close(); leavePractice?.Invoke(); }
+                    }
                     DrawBack();
                     break;
             }
@@ -94,28 +127,53 @@ internal sealed class CasinoPauseMenu
         }
     }
 
-    void DrawMain()
+    void DrawText(string title, string body)
     {
-        GUI.Label(new Rect(42, 28, 556, 43), Localize("Paused", "已暂停"), text);
-        if (GUI.Button(new Rect(42, 78, 556, 44), Localize("Resume", "继续"), button))
-            Back();
-        if (gameId != null && GUI.Button(new Rect(42, 135, 556, 44), Localize("How to play", "玩法介绍"), button))
-            page = Page.Rules;
-        if (GUI.Button(new Rect(42, 192, 556, 44), Localize("Audio settings", "音效设置"), button))
-            page = Page.Audio;
-        if (GUI.Button(new Rect(42, 249, 556, 44), CasinoLanguage.SwitchLabel, button))
-            CasinoLanguage.Toggle();
-        if (leaveTable != null && GUI.Button(new Rect(42, 306, 556, 44), Localize("Return to lobby", "返回大厅"), button))
+        GUI.Label(new Rect(42, 22, 556, 48), title, text);
+        var content = new GUIContent(body);
+        float height = Mathf.Max(280, text.CalcHeight(content, 525));
+        rulesScroll = GUI.BeginScrollView(new Rect(42, 80, 556, 280), rulesScroll, new Rect(0, 0, 525, height));
+        GUI.Label(new Rect(0, 0, 525, height), content, text);
+        GUI.EndScrollView();
+    }
+
+    void DrawMain(CasinoNetwork network, System.Action leavePractice)
+    {
+        GUI.Label(new Rect(42, 20, 556, 42), Localize("Paused", "已暂停"), text);
+        if (GUI.Button(new Rect(42, 70, 556, 48), Localize("Continue", "继续游戏"), CasinoControls.Button(20, CasinoControls.Kind.Primary))) Back();
+        if (GUI.Button(new Rect(42, 134, 270, 45), Localize("How to play", "玩法说明"), button)) page = Page.Rules;
+        if (GUI.Button(new Rect(328, 134, 270, 45), CasinoLanguage.SwitchLabel, button)) CasinoLanguage.Toggle();
+        if (GUI.Button(new Rect(42, 191, 270, 45), Localize("Audio settings", "音量设置"), button)) page = Page.Audio;
+        if (network == null)
         {
-            var leave = leaveTable;
-            Close();
-            leave();
+            if (leavePractice != null && GUI.Button(new Rect(328, 191, 270, 45), Localize("Leave practice", "离开练习"), button)) page = Page.Leave;
+            return;
         }
+        if (GUI.Button(new Rect(328, 191, 270, 45), Localize("Current operation", "本次行动"), button)) page = Page.Operation;
+        if (GUI.Button(new Rect(42, 249, 556, 45), Localize("Replay first-round guide", "重看首局引导"), button))
+        {
+            network.Session.SetTutorialStage(CasinoSession.TutorialTable);
+            Back();
+        }
+        bool enabled = GUI.enabled;
+        GUI.enabled = enabled && network.CanMenuExit(false);
+        if (GUI.Button(new Rect(42, 308, 270, 45), Localize("Return to lobby", "返回大厅"), button)) page = Page.Leave;
+        GUI.enabled = enabled && network.CanMenuExit(true);
+        if (GUI.Button(new Rect(328, 308, 270, 45), Localize("Save and return to title", "保存并返回主菜单"), button)) page = Page.Save;
+        GUI.enabled = enabled;
+        float noteTop = 370;
+        if (network.CanOpenDiceTools)
+        {
+            if (GUI.Button(new Rect(42, 365, 556, 44), Localize("Dice tools & equipment", "骰桌工具与装备"), button))
+                network.OpenDiceTools();
+            noteTop = 423;
+        }
+        GUI.Label(new Rect(42, noteTop, 556, 96), network.ExitNote(false), text);
     }
 
     void DrawBack()
     {
-        if (GUI.Button(new Rect(42, 306, 556, 48), Localize("Back", "返回"), button))
+        if (GUI.Button(new Rect(42, 446, 556, 48), Localize("Back", "返回"), button))
             Back();
     }
 
@@ -133,17 +191,15 @@ internal sealed class CasinoPauseMenu
         {
             case "table.poker":
             case "table.vip":
-                return Localize("Deal hole cards and community cards in order. Guests bet between streets. At showdown, the best five-card hand wins. Use the dealer controls before the timer expires.",
-                    "按顺序发手牌和公共牌。每轮发牌之间由赌客下注，摊牌时最佳五张牌获胜。请在计时结束前使用荷官操作。");
             case "table.poker-practice":
-                return Localize("Use the deal controls to reveal hole cards and community cards, then progress to showdown. Practice uses sample hands and does not affect the casino ledger.",
-                    "用发牌控件依次翻开手牌和公共牌，练习到摊牌。练习使用示例牌局，不影响赌场账本。");
+                return CyberCasino.Poker.PokerTableView.SettingsText("TECHNIQUES_HELP") + "\n\n" +
+                    CyberCasino.Poker.PokerTableView.SettingsText("HAND_RANKS_HELP");
             case "table.roulette":
                 return Localize("Let the guests place their wagers, then spin the wheel. The pocket where the ball lands determines which bets pay out.",
                     "等待赌客下注，然后转动轮盘。小球落入的号码决定各项下注的输赢。");
             case "table.sicbo":
-                return Localize("Guests place their own Big or Small wagers. Drag the cup side to side, then release to reveal and settle. Press Down to start the next round. Double-click an ally to distract the other guests.",
-                    "赌客自行押大或押小。左右拖动骰盅，松手开盅并自动结算。按下方向键开始下一轮，双击内应可分散注意。");
+                return Localize("Guests place their own Big or Small wagers. After bets, press Q to select a reserve and a table die. Complete the J/K/L sequence to swap. Drag the cup side to side, then release to reveal and pay out. Press Down to start the next round.",
+                    "赌客自行押大或押小。押完后按 Q，选中袖口骰和桌面骰，再完成 J/K/L 快速按键以换骰。左右拖动骰盅，松手开盅并自动结算。按下方向键开启下一轮。");
             case "table.duckrace":
                 return Localize("Lock the wagers and start the race. Select a lane to target an intervention. The first duck to cross the finish line determines the payout.",
                     "锁定下注后开始比赛。选中赛道可对对应的鸭子使用干预。第一只越过终点的鸭子决定赔付。");
@@ -153,12 +209,12 @@ internal sealed class CasinoPauseMenu
             case "table.slots":
                 return Localize("Guests play automatically while the machine is active. Adjust the house edge and use unlocked skills from the machine panel.",
                     "机器营业时，赌客会自动游玩。可在机器面板调节赌场优势，并使用已解锁的技能。");
+            case "table.baccarat":
+                return Localize("Choose Player, Banker or Tie and lock the wager. The side closest to 9 wins. You can swap the next two cards once before revealing. Deal any third cards required by the rules, then settle.",
+                    "选择闲、庄或和并锁定下注。点数只取个位，更接近九点的一方获胜。开牌前可交换牌靴顶端的两张牌一次。按规则补牌后结算。");
             case "table.blackjack":
                 return Localize("Aim for a hand closer to 21 than the dealer without going over. Follow the available actions shown at the table.",
                     "点数尽量接近 21 且不能超过，胜负取决于与荷官的点数比较。可用操作会显示在桌内。");
-            case "table.baccarat":
-                return Localize("The side with a total closer to nine wins. Only the last digit of the card total counts. Use the on-table controls to play the round.",
-                    "总点数更接近 9 的一方获胜，牌面总和只取个位数。使用桌内控件完成本轮。");
             default:
                 return Localize("Follow the controls and round status shown at this table.", "按赌桌上的控件和回合提示操作。");
         }

@@ -23,6 +23,7 @@ public sealed class RouletteGame
     };
     public static IReadOnlyList<BetOption> Options { get; } = CreateOptions();
 
+    readonly string reservedName;
     readonly Random random;
     readonly GuestCatalog catalog;
     GuestTableSession session;
@@ -38,6 +39,7 @@ public sealed class RouletteGame
     public bool BetweenSpins { get; private set; }
     public bool SeriesComplete => CompletedSpins == SpinsPerRound;
     public int? LastNumber { get; private set; }
+    public IReadOnlyList<BetDecision> SettledBets { get; private set; } = Array.Empty<BetDecision>();
     public IReadOnlyList<BetDecision> ConfirmedBets { get; }
     public IReadOnlyList<RoundSettlement> LastSettlements { get; private set; } = Array.Empty<RoundSettlement>();
     public IReadOnlyList<GuestReaction> Reactions { get; private set; } = Array.Empty<GuestReaction>();
@@ -47,8 +49,9 @@ public sealed class RouletteGame
     public bool CanSpin => AcceptingBets && nextSeat == Snapshot.Guests.Count && confirmedBets.Count > 0;
     public bool NeedsGuests => AcceptingBets && !CanConfirmBet && !CanSpin;
 
-    public RouletteGame(GuestCatalog catalog, int? seed = null, int previouslySettled = 0)
+    public RouletteGame(GuestCatalog catalog, int? seed = null, int previouslySettled = 0, string reservedName = null)
     {
+        this.reservedName = reservedName;
         this.catalog = catalog;
         random = new Random(seed ?? Guid.NewGuid().GetHashCode());
         CompletedSpins = Math.Max(0, Math.Min(SpinsPerRound - 1, previouslySettled));
@@ -100,6 +103,7 @@ public sealed class RouletteGame
         Snapshot = session.GetSnapshot();
         LastNumber = number;
         LastSettlements = settlements.AsReadOnly();
+        SettledBets = confirmedBets.ToArray();
         confirmedBets.Clear();
         publicBets.Clear();
         WheelMoving = false;
@@ -112,6 +116,7 @@ public sealed class RouletteGame
         if (!BetweenSpins || !CanAct) return false;
         if (SeriesComplete) CompletedSpins = 0;
         BetweenSpins = false;
+        SettledBets = Array.Empty<BetDecision>();
         LastNumber = null;
         LastSettlements = Array.Empty<RoundSettlement>();
         Reactions = Array.Empty<GuestReaction>();
@@ -211,7 +216,7 @@ public sealed class RouletteGame
 
     void SeatGuests()
     {
-        session = new GuestTableSession(AnchorId, catalog, SeatCount, Options, random.Next());
+        session = new GuestTableSession(AnchorId, catalog, SeatCount, Options, random.Next(), reservedName);
         Snapshot = session.GetSnapshot();
         nextSeat = 0;encouragements=0;
         AdvanceToActiveSeat();

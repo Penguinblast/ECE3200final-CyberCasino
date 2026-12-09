@@ -6,23 +6,11 @@ using Look = CasinoCharacterArt.Look;
 internal sealed class CasinoCrowd
 {
     // Routes stay in aisles and on the two sidewalks. Ambient actors do not take map input.
-    static readonly Vector2[][] floorRoutes =
-    {
-        new[] { new Vector2(8.7f, -5.6f), new Vector2(15.7f, -5.6f), new Vector2(15.7f, -1.6f), new Vector2(8.7f, -1.6f) },
-        new[] { new Vector2(24.2f, -6.4f), new Vector2(31.4f, -6.4f), new Vector2(31.4f, -1.7f), new Vector2(24.2f, -1.7f) },
-        new[] { new Vector2(8.7f, -10.9f), new Vector2(15.9f, -10.9f), new Vector2(15.9f, -16.5f), new Vector2(8.7f, -16.5f) },
-        new[] { new Vector2(24.1f, -16.85f), new Vector2(31.25f, -16.85f), new Vector2(31.25f, -21.1f), new Vector2(24.1f, -21.1f) },
-    };
     static readonly Vector2[][] streetRoutes =
     {
         new[] { new Vector2(1.4f, 1.1f), new Vector2(6.7f, 1.1f), new Vector2(6.7f, 2.15f), new Vector2(1.4f, 2.15f) },
         new[] { new Vector2(14.5f, 1.1f), new Vector2(37.8f, 1.1f), new Vector2(37.8f, 2.15f), new Vector2(14.5f, 2.15f) },
         new[] { new Vector2(3.9f, 6.8f), new Vector2(35.5f, 6.8f), new Vector2(35.5f, 7.3f), new Vector2(3.9f, 7.3f) },
-    };
-    static readonly Look[] floorLooks =
-    {
-        Look.OfficeClerk, Look.HoodieVisitor, Look.GreyHairedVisitor, Look.CorporateAide, Look.NeonHair,
-        Look.CyberMechanic, Look.CorporateGuest, Look.PinkPunk, Look.TechHoodie, Look.RedJacket, Look.BandanaGuest
     };
     static readonly Look[] streetLooks =
     {
@@ -32,23 +20,19 @@ internal sealed class CasinoCrowd
     readonly System.Random random = new System.Random(Guid.NewGuid().GetHashCode());
     readonly List<Walker> walkers = new List<Walker>(7);
 
-    internal CasinoCrowd(Transform host, IReadOnlyDictionary<string, CasinoAnchor> nodes)
+    internal readonly CasinoVisits visits;
+
+    internal CasinoCrowd(Transform host, IReadOnlyDictionary<string, CasinoAnchor> nodes, CasinoSession session)
     {
         var material = nodes["npc.guest1"].GetComponent<SpriteRenderer>().sharedMaterial;
         SetStationary(nodes["npc.ichiro"], Look.Ichiro);
         SetStationary(nodes["npc.guard1"], Look.HelmetGuard);
         SetStationary(nodes["npc.guard2"], Look.HelmetGuard);
 
-        var positions = PickUnique(floorLooks);
-        int floorCount = random.Next(3, 5);
-        for (int i = 0; i < floorCount; i++)
-        {
-            var renderer = i < 3 ? nodes[$"npc.guest{i + 1}"].GetComponent<SpriteRenderer>()
-                : MakeActor(host, material, "Casino passerby");
-            walkers.Add(new Walker(renderer, floorRoutes[i], positions[i], random));
-        }
-
-        positions = PickUnique(streetLooks);
+        visits = new CasinoVisits(session, nodes, random, new[] {
+            nodes["npc.guest1"].GetComponent<SpriteRenderer>(), nodes["npc.guest2"].GetComponent<SpriteRenderer>(),
+            nodes["npc.guest3"].GetComponent<SpriteRenderer>() });
+        var positions = PickUnique(streetLooks);
         int streetCount = random.Next(2, 4);
         for (int i = 0; i < streetCount; i++)
             walkers.Add(new Walker(MakeActor(host, material, $"Black Market passerby {i + 1}"),
@@ -63,8 +47,9 @@ internal sealed class CasinoCrowd
         }
     }
 
-    internal void Tick(float dt)
+    internal void Tick(float dt, bool readingMirror)
     {
+        visits.Tick(dt, readingMirror);
         foreach (var walker in walkers) walker.Tick(dt);
     }
 

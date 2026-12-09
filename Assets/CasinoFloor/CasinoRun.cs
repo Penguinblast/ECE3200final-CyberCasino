@@ -154,6 +154,21 @@ internal sealed class CasinoRun
         Array.Clear(ranks, 0, ranks.Length);
     }
 
+    internal static bool FitsTable(UpgradeId id, string table)
+    {
+        if (id == UpgradeId.FieldCommission || id == UpgradeId.ProfitShare) return true;
+        bool poker = table == "table.poker" || table == "table.vip";
+        bool live = poker || table == "table.blackjack" || table == "table.duckrace" || table == "table.pinball";
+        switch (id)
+        {
+            case UpgradeId.FastInjection: return poker || table == "table.blackjack";
+            case UpgradeId.CooldownCircuit: return poker;
+            case UpgradeId.EmergencyPurge: return live;
+            case UpgradeId.NoiseProtocol: return live || table == "table.sicbo" || table == "table.roulette";
+            default: return false;
+        }
+    }
+
     UpgradeId[] Roll(int attempt)
     {
         var pool = Upgrades.Where(upgrade => Rank(upgrade.Id) < MaxRank).ToList();
@@ -169,13 +184,16 @@ internal sealed class CasinoRun
             picked.Add(choice);
         }
 
-        if (offerWish) Pick(upgrade => upgrade.Id == UpgradeId.MirrorTip);
-        if (offerContract) Pick(upgrade => upgrade.Id == UpgradeId.PerformanceBonus);
-        if (!picked.Any(upgrade => upgrade.AllTables)) Pick(upgrade => upgrade.AllTables);
-        if (picked.Count > 0 && picked.All(upgrade => upgrade.Track == picked[0].Track))
-            Pick(upgrade => upgrade.Track != picked[0].Track);
-        int cardSlots = picked.Any(upgrade => upgrade.AllTables) ? 3 : 2;
-        while (picked.Count < cardSlots && pool.Count > 0) Pick(upgrade => true);
+        Pick(u => u.Id == UpgradeId.FieldCommission || u.Id == UpgradeId.ProfitShare);
+        if (picked.Count == 0) Pick(u => u.AllTables);
+        int universalCount = picked.Count;
+        Pick(u => u.Track != UpgradeTrack.Income && FitsTable(u.Id, rewardTable));
+        if (picked.Count == universalCount) Pick(u => FitsTable(u.Id, rewardTable));
+        if (picked.Count == universalCount) Pick(u => u.Track != UpgradeTrack.Income);
+        if (offerWish) Pick(u => u.Id == UpgradeId.MirrorTip);
+        else if (offerContract) Pick(u => u.Id == UpgradeId.PerformanceBonus);
+        if (picked.Count < 3) Pick(u => picked.All(other => other.Track != u.Track));
+        while (picked.Count < 3 && pool.Count > 0) Pick(u => true);
 
         var result = picked.Select(upgrade => upgrade.Id).ToList();
         if (result.Count < 3) result.Add(UpgradeId.Cash);

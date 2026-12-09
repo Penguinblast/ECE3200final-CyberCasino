@@ -19,11 +19,10 @@ public sealed partial class PokerTableView {
     void RenderDeckWindow(PokerTableState state) {
         liveState=state;
         if (operationText == null) BuildDeckWindow();
-        bool firstDeal = state.CanOperate && !TechniqueInProgress && state.Seats != null &&
-            System.Array.TrueForAll(state.Seats, seat => seat?.HoleCards == null || seat.HoleCards.Length == 0);
-        firstDealHint.gameObject.SetActive(firstDeal);
-        if (firstDeal) firstDealHint.text = CasinoLanguage.Chinese
-            ? "从左侧牌堆拖出第一张，发给亮起的座位" : "Drag the first card from the left deck to the highlighted seat";
+        bool showTip = state.CanOperate && !TechniqueInProgress && !string.IsNullOrEmpty(state.TableTip)
+            && (state.Guided || state.Preparing || state.NextDealSeat >= 0);
+        firstDealHint.gameObject.SetActive(showTip);
+        if (showTip) firstDealHint.text = state.TableTip;
         trackingText.text=CasinoLanguage.Dynamic(state.Tracking??"");
         allyText.text=state.PartnerAvailable?CasinoLanguage.F("Ally: {0} | cover {1}s",CasinoLanguage.T(state.PartnerIntent),state.CoverSeconds.ToString("F1")):CasinoLanguage.T("No ally at this table");
         foreach(var b in allyButtons)b.interactable=state.CanOperate&&state.PartnerAvailable;

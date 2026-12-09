@@ -197,6 +197,7 @@ namespace CyberCasino.Poker
             Block(layout, "Title accent", 58, 27, 4, 35, Gold);
             titleText = Label(layout, "Table title", "", 0, 0, 1, 1, 10, Ink, TextAnchor.MiddleLeft);
             titleText.gameObject.SetActive(false);
+            rulesButton = MakeButton(layout, "Rules F1", 365, 26, 116, 34, () => RulesRequested?.Invoke(), true);
             handButton = MakeButton(layout, "Hand action", 838, 26, 201, 34, () => handAction?.Invoke(), true);
             handButtonLabel = handButton.GetComponentInChildren<Text>();
             handButton.gameObject.SetActive(false);

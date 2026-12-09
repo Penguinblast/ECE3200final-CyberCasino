@@ -25,6 +25,8 @@ internal sealed partial class RouletteWheelMotion
     internal float WheelAngle { get; private set; }
     internal Vector2 BallPosition { get; private set; }
     internal int? Target => target;
+    internal float UntilSteer => Mathf.Max(0f, duration * .17f - elapsed);
+    internal float SteerRemaining => Mathf.Max(0f, duration * .61f - elapsed);
     internal bool CanSteer => Running && !target.HasValue && Progress >= .17f && Progress <= .61f;
     internal float SecondsRemaining => Mathf.Max(0f, duration - elapsed);
 

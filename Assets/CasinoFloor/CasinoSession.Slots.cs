@@ -53,13 +53,31 @@ public sealed partial class CasinoSession
         return new SlotInfo(SlotState.Saved, ledger.credits, 1 + ledger.experience / ExperiencePerLevel, updated);
     }
 
+    internal static bool TryClearSlot(int slot)
+    {
+        string primary = SlotPath(slot);
+        try
+        {
+            // Remove the recovery copy first so an emptied slot cannot reappear on reload.
+            File.Delete(primary + ".bak");
+            File.Delete(primary);
+            return InspectSlot(slot).State == SlotState.Empty;
+        }
+        catch (DirectoryNotFoundException) { return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     internal static bool TryOpenSlot(int slot, bool createIfEmpty)
     {
         SlotState status = InspectSlot(slot).State;
         if (status == SlotState.Unreadable) return false;
         if (status == SlotState.Empty)
         {
-            if (!createIfEmpty || !new CasinoSession(SlotPath(slot)).WriteSave(createOnly: true)) return false;
+            if (!createIfEmpty) return false;
+            var session = new CasinoSession(SlotPath(slot));
+            session.state.tutorialStage = 1;
+            if (!session.WriteSave(createOnly: true)) return false;
         }
         activeSlot = slot;
         return true;

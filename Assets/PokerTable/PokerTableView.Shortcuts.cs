@@ -53,6 +53,8 @@ public sealed partial class PokerTableView {
         if(showFan)for(int i=0;i<7;i++)RenderCard(fanCards[i],At(liveState.TopDeck,i));
     }
     void UpdateDealerKeys(){
+        if (liveState != null && liveState.Preparing && liveState.CanOperate && !TechniqueInProgress && Input.GetKeyDown(KeyCode.R))
+            SkillRequested?.Invoke("shuffle");
         bool a=Input.GetKey(KeyCode.A),d=Input.GetKey(KeyCode.D);
         if (selectedDeck >= 0 && firstKey != 0 && Time.unscaledTime - keyStart > .6f && !a && !d)
         {

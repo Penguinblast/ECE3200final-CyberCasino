@@ -14,6 +14,8 @@ internal sealed partial class DiceTerminal
     readonly DiceTableGame game;
     readonly Sprite felt;
     readonly Sprite[] people;
+    internal System.Action RulesRequested;
+    internal System.Action SettingsRequested;
     bool open, shop;
     int slot;
     DiceTableVisual visual;
@@ -58,6 +60,7 @@ internal sealed partial class DiceTerminal
 
     internal void ContinueAfterReward(){if(game.ReceptionEnded){game.NewReception();BeginBetting();}}
     void Save() => ledger.CheckpointDice(game);
+    internal void CheckpointForMenu() => Save();
     internal void Open()
     {
         if (open)
@@ -117,6 +120,7 @@ internal sealed partial class DiceTerminal
     {
         CancelDrag();
         notice = "";
+        if (game.failed) ledger.NoteInspection();
         if (ledger.RecordDiceRound(game)) { StartPayout(); resultVisibleUntil = Time.unscaledTime + 3.5f; }
     }
 
@@ -140,7 +144,7 @@ internal sealed partial class DiceTerminal
     void Text(Rect r, string text, int size = 20)
     {
         var style = new GUIStyle(GUI.skin.label)
-        {fontSize = size, wordWrap = true, normal = { textColor = PixelCasinoSkin.Paper }};
+        {font = CasinoLanguage.UiFont, fontSize = size, wordWrap = true, normal = { textColor = PixelCasinoSkin.Paper }};
         GUI.Label(r, DiceText.T(text), style);
     }
 
@@ -175,12 +179,17 @@ internal sealed partial class DiceTerminal
 
         Fill(new Rect(0, 0, 1280, 67), PixelCasinoSkin.Slate);
         Fill(new Rect(0, 66, 1280, 2), PixelCasinoSkin.Rule);
+        if (!shop && !menu && Button(new Rect(1015, 18, 154, 44), L("规则  F1", "Rules  F1")))
+            RulesRequested?.Invoke();
         if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
-            ToggleMenu();
+        {
+            if (menu || shop || SettingsRequested == null) ToggleMenu();
+            else SettingsRequested.Invoke();
+        }
         if (shop)
         {
             DrawShop();
-            if (Button(new Rect(991, 18, 180, 44), "返回赌桌")) CloseShop();
+            if (Button(new Rect(823, 18, 176, 44), "返回赌桌")) CloseShop();
             Text(new Rect(80, 635, 1090, 45), notice, 17);
             return;
         }

@@ -22,7 +22,7 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
     public static void Run()
     {
         Require(IsIsolated, "Use a BlackjackValidation-* project copy with separate save data");
-        EditorSceneManager.OpenScene("Assets/CasinoFloor/CasinoLobby.scene");
+        EditorSceneManager.OpenScene("Assets/CasinoFloor/CasinoLobby.unity");
         EditorApplication.EnterPlaymode();
     }
 
@@ -78,6 +78,9 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         while (network.IsConnecting && Time.realtimeSinceStartup < deadline) yield return null;
         Require(network.Panel == BlackjackTable.PanelId, "Clicking the existing anchor should open live Blackjack");
         yield return null;
+        Require(Field<CasinoPauseMenu>(network, "pauseMenu").ShowingRules, "First entry displays table rules");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        Require(!session.NeedsRules(BlackjackGame.AnchorId), "Dismissing rules saves acknowledgement");
         CheckLanguages();
         CheckTableArea();
 
@@ -95,8 +98,11 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
             Require(game.TryPlaceBet(seat.Seat, seat.GuestId, seat.Wager, before[seat.Seat].Chips), "Replay the live guest bets");
         typeof(BlackjackTable).GetField("game", PrivateInstance).SetValue(table, game);
         Require(table.LockBets() && !table.LockBets() && !table.CanLeave, "Locking wagers starts the deal and blocks departure");
+        var pause = Field<CasinoPauseMenu>(network, "pauseMenu");
         network.HandleFloorInput(Vector2.zero, false, true);
-        Require(network.Panel == BlackjackTable.PanelId, "Escape cannot leave a locked round");
+        Require(pause.IsOpen && network.Panel == BlackjackTable.PanelId, "Escape pauses a locked round without leaving the table");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        Require(!pause.IsOpen, "Escape resumes the current round");
         network.SendMessage("OnApplicationFocus", false);
         yield return null;
         Require(game.CardsRemaining == BlackjackGame.DeckSize, "The unfocused table must wait before dealing");
@@ -104,6 +110,14 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
         DealInitial(table, game);
         Require(table.VisibleDealerCount == 1 && game.DealerCardCount == 2 && game.VisibleDealerCards.Count == 1,
             "Only the upcard is public during the first guest's decision");
+        network.SendMessage("OnApplicationFocus", true);
+        network.HandleFloorInput(Vector2.zero, false, true);
+        int remaining = game.CardsRemaining;
+        var pending = game.PendingDeal;
+        yield return new WaitForSecondsRealtime(BlackjackTable.ActionInterval + .2f);
+        Require(pause.IsOpen && game.CardsRemaining == remaining && game.PendingDeal == pending,
+            "Pausing freezes guest decisions and preserves the shoe");
+        network.HandleFloorInput(Vector2.zero, false, true);
         table.Tick(10f);
         Require(game.PendingDeal == BlackjackDealRequest.GuestHit && table.CanDealNext && game.CardsRemaining == 44 &&
             game.Seats[0].Value.Total == 12 && !table.CanRequestDealerHit && !table.CanStandDealer,
@@ -156,15 +170,26 @@ public sealed class BlackjackLobbySmoke : MonoBehaviour
             nextGuests.Select(guest => (guest.Id, guest.Chips)).SequenceEqual(after.Select(guest => (guest.Id, guest.Chips))),
             "Continuation starts a fresh deck on the same table and carries guest wallets forward");
         network.HandleFloorInput(Vector2.zero, false, true);
-        Require(network.Zone == "lobby" && network.Panel == "", "Escape can return to the lobby before locking the new round");
+        Require(pause.IsOpen && network.Panel == BlackjackTable.PanelId, "Escape opens the shared pause menu between rounds");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        network.Back();
+        Require(!pause.IsOpen && network.Zone == "lobby" && network.Panel == "",
+            "The table's leave action returns to the lobby before locking the new round");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        Require(pause.IsOpen, "The same pause menu opens in the lobby");
+        network.HandleFloorInput(Vector2.zero, false, true);
 
         ClickAnchor(network, "table.baccarat");
         deadline = Time.realtimeSinceStartup + 6f;
         while (network.IsConnecting && Time.realtimeSinceStartup < deadline) yield return null;
         var activeTable = Field<CasinoAnchor>(network, "activeTable");
         var console = Field<CasinoConsole>(network, "console");
-        Require(network.Panel == "table" && activeTable.anchorId == "table.baccarat" &&
-            console.PlayCompactRound(session, activeTable.anchorId, 0), "Baccarat still opens and uses its existing outcome controls");
+        Require(network.Panel == "table" && activeTable.anchorId == "table.baccarat", "Baccarat opens");
+        network.HandleFloorInput(Vector2.zero, false, true);
+        var baccarat = new BaccaratRound(new System.Random(9));
+        Require(baccarat.LockBet(BaccaratSide.Player) && baccarat.Swap() && baccarat.Reveal(), "Baccarat wager and reveal");
+        if (baccarat.Step == BaccaratStep.Draw) baccarat.DrawThird();
+        Require(baccarat.Settle(session) && !baccarat.Settle(session), "Baccarat pays once");
         Debug.Log("BLACKJACK_BACCARAT_REGRESSION_PASS");
     }
 

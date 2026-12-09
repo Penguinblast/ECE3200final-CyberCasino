@@ -12,6 +12,8 @@ namespace CyberCasino.Poker
     {
         public event Action<string> SkillRequested;
         internal event Action LanguageChanged;
+        internal event Action RulesRequested;
+        Button rulesButton;
         internal event Action<PokerSkillRequest> ContextualSkillRequested;
 
         private static readonly string[] SuitSymbols = { "♣", "♦", "♥", "♠" };
@@ -108,6 +110,7 @@ namespace CyberCasino.Poker
                 settlementText.text = state.Settlement;
                 settlementOverlay.transform.SetAsLastSibling();
             }
+            rulesButton.GetComponentInChildren<Text>().text = Chinese ? "规则  F1" : "Rules  F1";
             inspectionControls.SetActive(false);
             RenderInspection(state.Street=="INSPECTION REQUESTED");
             settingsButton.transform.SetAsLastSibling();

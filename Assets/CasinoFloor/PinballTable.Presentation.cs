@@ -19,6 +19,7 @@ internal sealed partial class PinballTable
     static readonly Color[] RegionColors = { Mint, Gold, new Color32(144, 184, 247, 255) };
 
     GUIStyle title, heading, body, button, slotLabel;
+    PinballSkill? selectedTool;
 
     internal readonly struct Layout
     {
@@ -133,8 +134,7 @@ internal sealed partial class PinballTable
             Fill(card, landed ? Color.Lerp(Slate, accent, .19f) : Slate);
             Fill(new Rect(card.x, card.y, 3, card.height), accent);
             GUI.Label(new Rect(card.x + 12, card.y + 4, card.width - 24, 23), F("{0} · {1}× return", RegionName(region), PinballGame.PayoutNumerator(region) / 10m), heading);
-            if (game.Phase != PinballPhase.Betting)
-                GUI.Label(new Rect(card.x + 12, card.y + 27, card.width - 24, 23),
+            GUI.Label(new Rect(card.x + 12, card.y + 27, card.width - 24, 23),
                     F("House net if hit: {0}", Signed(game.GetProjectedHouseNet(region))), body);
         }
     }
@@ -147,7 +147,9 @@ internal sealed partial class PinballTable
             Rect card = layout.Guest(i);
             float x = card.x + 12, y = card.y, width = card.width - 24;
             Fill(card, Slate);
-            CasinoCharacterArt.DrawGuestPortrait(new Rect(x, y + 5, 44, 51), guest.IdentityId);
+            var portrait = new Rect(x, y + 5, 44, 51);
+            if (guest.Name == session.SeatName(PinballGame.AnchorId)) CasinoCharacterArt.DrawPortrait(portrait, CasinoCharacterArt.SpriteFor(session.SeatLook), true);
+            else CasinoCharacterArt.DrawGuestPortrait(portrait, guest.IdentityId);
             GUI.Label(new Rect(x + 48, y + 7, width - 48, 23), guest.Name, heading);
             GUI.Label(new Rect(x + 48, y + 32, width - 48, 21), F("Chip balance: {0}", guest.Chips), body);
             PinballBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
@@ -193,8 +195,7 @@ internal sealed partial class PinballTable
                 break;
             case PinballPhase.BallInPlay:
                 DrawSkillStatus(layout.ActionStatus);
-                DrawSkillChoice(layout, PinballSkill.Deflector);
-                DrawSkillChoice(layout, PinballSkill.Magnet);
+                if (!SkillUsed) DrawIntervention(layout);
                 break;
             case PinballPhase.Settled:
                 GUI.Label(layout.ActionStatus, F("House net: {0} chips", Signed(game.HouseNetChips)), heading);
@@ -215,13 +216,24 @@ internal sealed partial class PinballTable
         GUI.Label(area, status, heading);
     }
 
-    void DrawSkillChoice(Layout layout, PinballSkill skill)
+    void DrawIntervention(Layout layout)
     {
-        Rect left = layout.SkillButton(skill, PinballSide.Left);
-        float labelX = layout.Action.x;
-        GUI.Label(new Rect(labelX, left.y + 5, left.x - labelX - 8, 28), F("{0} · exposure +{1}", T(SkillName(skill)), SkillExposure(skill, session.Run)), body);
-        if (DrawButton(left, "Left", !SkillUsed)) TryUseSkill(skill, PinballSide.Left);
-        if (DrawButton(layout.SkillButton(skill, PinballSide.Right), "Right", !SkillUsed)) TryUseSkill(skill, PinballSide.Right);
+        var row = layout.Action;
+        row.width = (row.width - 10) * .5f;
+        var second = new Rect(row.xMax + 10, row.y, row.width, row.height);
+        if (selectedTool == null)
+        {
+            if (DrawButton(row, SkillName(PinballSkill.Deflector))) selectedTool = PinballSkill.Deflector;
+            if (DrawButton(second, SkillName(PinballSkill.Magnet))) selectedTool = PinballSkill.Magnet;
+            return;
+        }
+
+        var skill = selectedTool.Value;
+        var tool = new Rect(row.x, row.y - 44, row.width * 2 + 10, 36);
+        string name = T(SkillName(skill)) + F(" · exposure +{0}", SkillExposure(skill, session.Run));
+        if (DrawButton(tool, name + (Chinese ? "  ·  更换" : "  ·  Change"))) selectedTool = null;
+        if (DrawButton(row, "Left")) TryUseSkill(skill, PinballSide.Left);
+        if (DrawButton(second, "Right")) TryUseSkill(skill, PinballSide.Right);
     }
 
     static string SkillName(PinballSkill skill) => skill == PinballSkill.Deflector ? "Deflector" : "Magnet pulse";
@@ -240,7 +252,7 @@ internal sealed partial class PinballTable
             Rect mouth = SlotMouth(slot, field, scale);
             Fill(mouth, Color.Lerp(Slate, accent, game.LandedSlot == slot ? .65f : .16f));
             Fill(new Rect(mouth.x, mouth.yMax - 3, mouth.width, 3), accent);
-            GUI.Label(new Rect(mouth.x, mouth.yMax - 25, mouth.width, 22), slot.ToString(), slotLabel);
+            GUI.Label(new Rect(mouth.x, mouth.yMax - 25, mouth.width, 22), (game.LandedSlot == slot ? "▸" : "") + slot + " · " + (PinballGame.PayoutNumerator(PinballGame.RegionForSlot(slot)) / 10m).ToString("0.0") + "×", slotLabel);
         }
 
         foreach (BoxCollider2D rail in board.Rails)
@@ -319,7 +331,10 @@ internal sealed partial class PinballTable
     {
         bool previous = GUI.enabled;
         GUI.enabled = previous && enabled;
-        bool clicked = GUI.Button(area, T(label), button);
+        var kind = label == "Return to lobby" ? CasinoControls.Kind.Back :
+            label == "Confirm tampering" ? CasinoControls.Kind.Danger :
+            label == "Lock wagers" || label == "Launch ball" || label == "Choose an upgrade" ? CasinoControls.Kind.Primary : CasinoControls.Kind.Normal;
+        bool clicked = GUI.Button(area, T(label), CasinoControls.Button(16, kind));
         GUI.enabled = previous;
         return clicked;
     }

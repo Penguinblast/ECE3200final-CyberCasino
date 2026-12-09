@@ -70,8 +70,12 @@ internal sealed partial class DiceTerminal
             float leaving=game.left[i]&&game.settled?Mathf.Clamp01((Time.unscaledTime-(payoutUntil-3.5f)-2f)/1.5f):0;
             var portrait=new Rect(x-55+leaving*65,90-y,110,173);
             var previous=GUI.color;GUI.color=CasinoGuestFeedback.Tint(false,lose);var faded=GUI.color;faded.a*=1-leaving;GUI.color=faded;
-            if(people!=null&&i<people.Length)SpriteAt(people[i],portrait);
+            string patron = i == 0 ? ledger.SeatName(AnchorId) : null;
+            if (patron != null) SpriteAt(CasinoCharacterArt.SpriteFor(ledger.SeatLook), portrait);
+            else if (people != null && i < people.Length) SpriteAt(people[i], portrait);
             GUI.color=previous;
+            if (i == 0 && ledger.Tracks(AnchorId) && portrait.Contains(Event.current.mousePosition))
+                Text(new Rect(x - 120, 68, 240, 26), ledger.TrackedLabel, 18);
             if(win) {Fill(new Rect(x-35,263,70,3),new Color(.9f,.72f,.3f));}
             Fill(new Rect(x+65,110,7,85),new Color(.12f,.16f,.18f));
             float height=85*Mathf.Clamp01(displayedAlert[i]/100f);

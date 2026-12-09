@@ -28,7 +28,7 @@ internal sealed class PokerTerminal
     CasinoAnchor table;
     DealerGame hand;
     readonly string visitId=Guid.NewGuid().ToString("N");
-    string handId, settlement, wishGuest;
+    string handId, settlement;
     int serial, dealSounds, targetSeat, eventNumber,dealerSeat;
     PacedRoundDriver roundDriver;
     readonly Dictionary<string,bool[]> reserveFlags=new Dictionary<string,bool[]>();
@@ -40,12 +40,15 @@ internal sealed class PokerTerminal
     float nextRender;
     bool needsRender;
 
+    internal event Action RulesRequested;
+    internal Action SettingsRequested;
     internal int PartnerSeat = -1;
     internal int EscortSeat = -1;
     int EffectivePartnerSeat => PartnerSeat>=0 && PartnerSeat<3 && (PartnerSeat==2 || !UsesReserve(guests.GetSnapshot().Guests[PartnerSeat])) ? PartnerSeat : -1;
     internal bool IsPaused=>IsOpen&&view.IsPaused;
     internal void ToggleSettings(){view.ToggleSettings();}
     internal bool IsOpen => view.gameObject.activeSelf;
+    internal bool HasLiveHand => IsOpen && hand != null && !hand.Preparing && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed;
     internal bool IsShowingPayout => IsOpen && payoutStarted && payoutElapsed < PayoutDuration;
     internal bool HasInspection => IsOpen && hand != null && hand.Inspecting;
 
@@ -61,6 +64,8 @@ internal sealed class PokerTerminal
         view = session.IsPractice ? prefab : UnityEngine.Object.Instantiate(prefab, host);
         view.TechniqueQte = qte;
         view.SkillRequested += RequestOperation;
+        view.RulesRequested += () => RulesRequested?.Invoke();
+        view.SettingsRequested = () => { if (SettingsRequested == null) ToggleSettings(); else SettingsRequested(); };
         view.LanguageChanged += Render;
         view.GestureRequested = RequestGesture;view.ShortcutRequested=RequestShortcut;
         view.SetLobbyAction(back, session.IsPractice && CasinoStartupMenu.PracticeOpenedFromMenu);
@@ -117,10 +122,9 @@ internal sealed class PokerTerminal
         hand = null;
         handId = table.anchorId + "-" + visitId + "-" + ++serial;
         settlement = "";resultText="";payoutStarted=false;payoutElapsed=0;actionHistory.Clear();Array.Clear(lastActions,0,3);
-        wishGuest = session.WishActive && session.WishTable == table.anchorId ? session.VisitorName : "";
         blindsPosted=false;
         dealSounds = 0;
-        targetSeat = wishGuest == "Dex" ? 1 : 0;
+        targetSeat = UsesReserve(seatedGuests[0]) && !UsesReserve(seatedGuests[1]) ? 1 : 0;
         delayExposure = 0; peekSelected = peekHoleSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
         reactions.Clear();
         BeginHand();
@@ -366,13 +370,13 @@ internal sealed class PokerTerminal
         }
         if ((change.Kind == "CheatCompleted" || change.Kind == "Delay") && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed)
         {
-            delayExposure += change.Exposure * session.Run.ExposureMultiplier(change.Kind == "CheatCompleted");
+            delayExposure += change.Exposure * (table.anchorId == "table.vip" ? 1.35f : 1f) * session.Run.ExposureMultiplier(change.Kind == "CheatCompleted");
             int risk = (int)delayExposure;
             if (risk > 0) {
                 delayExposure -= risk;
                 var observation = guests.ObserveAction(handId + "-action-" + ++eventNumber, Enumerable.Range(0, 2).Where(i => !reserveInHand[i]).Select(i => seatIds[i]).ToArray(), risk);
                 foreach (var reaction in observation.Reactions) QueueReaction(reaction);
-                if (observation.NewInspection != null) hand.RequestInspection();
+                if (observation.NewInspection != null) { session.NoteInspection(); hand.RequestInspection(); }
             }
         }
         if(change.Kind == "DistractionCompleted") { guests.CalmObservers(8); operationMessage="Distraction complete: alertness -8."; }
@@ -498,7 +502,7 @@ internal sealed class PokerTerminal
             seats[i] = new PokerSeatState
             {
                 Id = seatIds[i],
-                Name = name, PositionLabel=i==dealerSeat?"D":i==(dealerSeat+1)%3?"SB":"BB",
+                Name = i == targetSeat && session.Tracks(table.anchorId) ? session.TrackedLabel : name, PositionLabel=i==dealerSeat?"D":i==(dealerSeat+1)%3?"SB":"BB",
                 Folded=hand.Bets.Folded[i], LastAction=BetAction(lastActions[i]),
                 IsWinner=payoutStarted&&(hand.Winners.Contains(i)||hand.Bets.Stacks[i]>startingStacks[i]),
                 SplitWinner=payoutStarted&&hand.Winners.Length>1&&hand.Winners.Contains(i),
@@ -511,6 +515,7 @@ internal sealed class PokerTerminal
                 IsPartner = !vacant && i == PartnerSeat,
                 IsEscortTarget = !vacant && i == EscortSeat,
                 Portrait = i == 2 ? CasinoCharacterArt.SpriteFor(CasinoCharacterArt.Look.CasinoDealer) :
+                    i == targetSeat && session.SeatName(table.anchorId) != null ? CasinoCharacterArt.SpriteFor(session.SeatLook) :
                     vacant ? CasinoCharacterArt.SpriteFor(i == 0 ? CasinoCharacterArt.Look.RedJacket : CasinoCharacterArt.Look.TechHoodie) :
                     CasinoCharacterArt.Guest(tableGuests.Guests[i].IdentityId),
                 Stack = snapshot.Stacks[i] - (payoutStarted?hand.Awards[i]-visibleAwards[i]:0),
@@ -530,6 +535,8 @@ internal sealed class PokerTerminal
         {
             StageName=snapshot.StageName,StageHint=snapshot.StageHint,TimerRunning=active&&!inspection&&!payoutStarted,LastSkill=snapshot.LastSkill,LastTimeCost=snapshot.LastTimeCost,
             HandId = handId,
+            Guided = !session.HasSettledTable(table.anchorId),
+            TableTip = PokerTip(snapshot),
             Resolving=payoutStarted,PayoutProgress=PayoutProgress,PayoutAwards=payoutStarted?(int[])hand.Awards.Clone():new int[3],
             ActionLog=string.Join("\n",actionHistory.Select(BetAction).ToArray()),
             ResultTitle=payoutStarted?string.Join(" / ",Enumerable.Range(0,3).Where(i=>hand.Awards[i]>0).Select(i=>T(SeatName(i))+" +"+hand.Awards[i]).ToArray()):"",
@@ -555,8 +562,7 @@ internal sealed class PokerTerminal
             RemainingSeconds = Mathf.CeilToInt(snapshot.Remaining),
             Skills = finished || payoutStarted ? Array.Empty<PokerSkillState>() : inspection ?
                 new[] { Option("purge", F("Purge trace ({0} cr)", PurgeCost), session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
-                snapshot.Preparing ? new[] { Option("shuffle", "Shuffle", snapshot.ActionRemaining <= 0), Option("preserve", "Keep top 5", snapshot.ActionRemaining <= 0), Option("start", "Start dealing", snapshot.ActionRemaining <= 0) } :
-                new[] { Option("deal", "Deal next", snapshot.ActionRemaining <= 0), Option("continue", "Next stage", snapshot.ActionRemaining <= 0 && hand.Phase == Phase.Betting && hand.Bets.Complete), Option("peek", "Reveal one", snapshot.ActionRemaining <= 0) },
+                MainActions(snapshot),
             Settlement = Settlement(settlement)
         });
         foreach (var reaction in reactions) view.PlayReaction(reaction);
@@ -565,12 +571,47 @@ internal sealed class PokerTerminal
         needsRender = false;
     }
 
+    PokerSkillState[] MainActions(Snapshot s)
+    {
+        bool ready = s.ActionRemaining <= 0;
+        string wait = Chinese ? "操作中" : "In progress";
+        if (s.Preparing)
+            return new[] {
+                Option("shuffle", "Shuffle", ready, wait),
+                Option("preserve", "Keep top 5", ready, wait),
+                Option("start", "Start dealing", ready && hand.ShuffleDone, hand.ShuffleDone ? wait : T("Shuffle")) };
+        if (s.Phase == Phase.Betting)
+            return new[] { Option("continue", "Next stage", ready && hand.Bets.Complete,
+                hand.Bets.Complete ? wait : (Chinese ? "等待下注" : "Waiting for bets")), Option("peek", "Reveal one", ready, wait) };
+        return new[] { Option("deal", "Deal next", ready, wait), Option("peek", "Reveal one", ready, wait) };
+    }
+
+    string PokerTip(Snapshot s)
+    {
+        if (s.Preparing)
+        {
+            string tip = hand.ShuffleDone
+                ? (Chinese ? "拖出左侧第一张牌，发给亮起的座位" : "Drag the top card to the highlighted seat")
+                : (Chinese ? "按 R 洗牌，或拖出第一张牌开始发牌" : "Press R to shuffle, or drag the top card to deal");
+            if (table.anchorId == "table.vip") tip += Chinese ? " VIP 暴露 ×1.35，工资 +2。" : " VIP exposure ×1.35, payout +2 cr.";
+            return tip;
+        }
+        if (s.Phase == Phase.Hole && s.NextSeat >= 0)
+            return (Chinese ? "下一张发给 " : "Deal next to ") + T(SeatName(s.NextSeat));
+        if (s.Phase == Phase.Betting)
+            return hand.Bets.Complete ? (Chinese ? "下注完成，即将继续发牌。" : "Bets are in. Dealing resumes shortly.") :
+                (Chinese ? "赌客正在下注，请等回应。" : "Guests are betting. Wait for their decisions.");
+        if (s.Phase == Phase.Flop || s.Phase == Phase.Turn || s.Phase == Phase.River)
+            return Chinese ? "把牌拖到下一个公共牌位" : "Drag a card to the next community slot";
+        return "";
+    }
+
     float PayoutProgress => !payoutStarted?0:Mathf.Clamp01(payoutElapsed/PayoutDuration);
     string SeatName(int seat)
     {
         if (seat == 2) return "House";
+        if (seat == targetSeat && session.SeatName(table.anchorId) != null) return session.SeatName(table.anchorId);
         if (reserveInHand[seat]) return "Reserve " + (seat + 1);
-        if (wishGuest.Length != 0 && seat == targetSeat) return wishGuest;
         return guests.GetSnapshot().Guests[seat].Name;
     }
     static string Street(Snapshot snapshot)

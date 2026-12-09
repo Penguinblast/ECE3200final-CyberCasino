@@ -46,6 +46,12 @@ internal sealed partial class BlackjackTable
 
             string status = actionGuest == null ? T(actionKey) : actionHandIndex.HasValue
                 ? F(actionKey, T(actionGuest), actionHandIndex.Value + 1) : F(actionKey, T(actionGuest));
+            if (CanDealNext)
+            {
+                var recipient = NextRecipient();
+                string name = recipient == null ? T("Dealer") : T(snapshot.Guests[recipient.Seat].Name);
+                status = (Chinese ? "下一张发给 " : "Deal next to ") + name;
+            }
             GUI.Label(new Rect(24, 51, 425, 29), status, accent);
             GUI.Label(new Rect(right - 424, 51, 310, 29), T("Natural pays 3:2"), body);
             GUI.Label(new Rect(right - 97, 51, 97, 29), F("Round {0}", roundNumber), accent);
@@ -94,9 +100,15 @@ internal sealed partial class BlackjackTable
         }
 
         float controlsY = area.yMax - 46;
-        if (Button(new Rect(area.xMax - 333, controlsY, 101, 34), "Deal", CanDealNext)) TryDealNext();
-        else if (Button(new Rect(area.xMax - 224, controlsY, 101, 34), "Hit", CanRequestDealerHit)) TryRequestDealerHit();
-        else if (Button(new Rect(area.xMax - 115, controlsY, 101, 34), "Stand", CanStandDealer)) TryStandDealer();
+        if (CanDealNext)
+        {
+            if (Button(new Rect(area.xMax - 176, controlsY, 162, 34), "Deal")) TryDealNext();
+        }
+        else if (CanStandDealer)
+        {
+            if (CanRequestDealerHit && Button(new Rect(area.xMax - 224, controlsY, 101, 34), "Hit")) TryRequestDealerHit();
+            else if (Button(new Rect(area.xMax - 115, controlsY, 101, 34), "Stand")) TryStandDealer();
+        }
     }
 
     static Rect ShoeCardSlot(Rect dealerArea) => new Rect(dealerArea.xMax - 113, dealerArea.y + 48, 48, 64);
@@ -123,8 +135,8 @@ internal sealed partial class BlackjackTable
     void DrawGuest(GuestState guest, Rect area, ref Rect? flightTarget)
     {
         int seatIndex = guest.Seat - 1;
-        bool active = (game.ActiveGuest?.Seat ?? highlightedSeat) == seatIndex;
-        bool isWishGuest = guest.Id == wishGuestId;
+        bool active = (CanDealNext ? NextRecipient()?.Seat : game.ActiveGuest?.Seat ?? highlightedSeat) == seatIndex;
+        bool isWishGuest = guest.Id == wishGuestId && session.Tracks(BlackjackGame.AnchorId);
         Fill(area, active ? Color.Lerp(Slate, Felt, .65f) : Slate);
         Fill(new Rect(area.x, area.y, area.width, 2), active ? Jade : isWishGuest ? Gold : Rule);
         var seat = game.Seats.FirstOrDefault(entry => entry.Seat == seatIndex);
@@ -132,6 +144,9 @@ internal sealed partial class BlackjackTable
         float x = area.x + 12, w = area.width - 24;
         string name = T(guest.Name);
         if (isWishGuest) name += " · " + T("Wish guest");
+        if (guest.Name == session.SeatName(BlackjackGame.AnchorId))
+            CasinoCharacterArt.DrawPortrait(new Rect(area.xMax - 42, area.y + 5, 34, 40),
+                CasinoCharacterArt.SpriteFor(session.SeatLook), true);
         GUI.Label(new Rect(x, area.y + 9, w, 24), name, accent);
         GUI.Label(new Rect(x, area.y + 33, w, 22), GuestTraits(guest.Personality), body);
         GUI.Label(new Rect(x, area.y + 54, w, 23), F("Chip balance: {0}", guest.Chips), body);
@@ -254,13 +269,33 @@ internal sealed partial class BlackjackTable
             GUI.Label(new Rect(24, height - 53, action.x - 36, 31), Receipt(session.LastResult), accent);
     }
 
+    bool showAllShoeSkills;
+
     void DrawShoeControls(Rect area)
     {
         Fill(area, Slate);
         float x = area.x + 14;
-        DrawSkillButton(x, area.y + 12, BlackjackSkill.PeekShoe, "Peek at shoe ({0})", game.PeeksLeft);
-        DrawSkillButton(x, area.y + 62, BlackjackSkill.DivertHit, "Divert hit ({0})", game.InterventionsLeft);
-        DrawSkillButton(x, area.y + 112, BlackjackSkill.BuryTop, "Bury top card ({0})", game.InterventionsLeft);
+        if (game.Phase == BlackjackPhase.Betting || recorded || HasInspection)
+        {
+            GUI.Label(new Rect(x, area.y + 25, 194, 115), game.Phase == BlackjackPhase.Betting
+                ? (Chinese ? "赌客已经下注。先锁定下注，再发第一张牌。" : "Wagers are in. Lock them to begin the deal.")
+                : HasInspection ? T("Inspection pending") : T("Choose an upgrade"), body);
+        }
+        else
+        {
+            if (Button(new Rect(x, area.y + 10, 192, 29), showAllShoeSkills
+                ? (Chinese ? "收起牌靴工具" : "Hide shoe tools")
+                : (Chinese ? "牌靴工具" : "Shoe tools"))) showAllShoeSkills = !showAllShoeSkills;
+            if (showAllShoeSkills)
+            {
+                DrawSkillButton(x, area.y + 43, BlackjackSkill.PeekShoe, "Peek at shoe ({0})", game.PeeksLeft);
+                var intervention = game.Phase == BlackjackPhase.DealerTurn ? BlackjackSkill.BuryTop : BlackjackSkill.DivertHit;
+                DrawSkillButton(x, area.y + 99, intervention, intervention == BlackjackSkill.BuryTop
+                    ? "Bury top card ({0})" : "Divert hit ({0})", game.InterventionsLeft);
+            }
+            else GUI.Label(new Rect(x, area.y + 55, 192, 90),
+                Chinese ? "需要看牌或改变下一张牌时，展开工具。" : "Open tools to inspect or change the next card.", body);
+        }
 
         Fill(new Rect(area.x + 220, area.y + 12, 1, 142), Rule);
         float previewX = area.x + 230;
@@ -315,7 +350,10 @@ internal sealed partial class BlackjackTable
     {
         bool previous = GUI.enabled;
         GUI.enabled = previous && enabled;
-        bool pressed = GUI.Button(area, T(key), button);
+        var kind = key == "Return to lobby" ? CasinoControls.Kind.Back :
+            key == "Confirm tampering" ? CasinoControls.Kind.Danger :
+            key == "Deal" || key == "Lock wagers" || key == "Choose an upgrade" ? CasinoControls.Kind.Primary : CasinoControls.Kind.Normal;
+        bool pressed = GUI.Button(area, T(key), CasinoControls.Button(16, kind));
         GUI.enabled = previous;
         return pressed;
     }
@@ -352,6 +390,6 @@ internal sealed partial class BlackjackTable
         centered = new GUIStyle(accent) { alignment = TextAnchor.MiddleCenter };
         cardFace = new GUIStyle(body) { fontStyle = FontStyle.Bold, padding = new RectOffset() };
         smallCardFace = new GUIStyle(cardFace) { fontSize = 12 };
-        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 15 };
+        button = CasinoControls.Button(15);
     }
 }

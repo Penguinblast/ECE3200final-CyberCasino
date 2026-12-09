@@ -40,7 +40,8 @@ internal sealed partial class RouletteTable
         ResetTablePresentation();
         try
         {
-            game = new RouletteGame(Catalog, previouslySettled: ledger.RouletteSpinsCompleted);
+            game = new RouletteGame(Catalog, previouslySettled: ledger.RouletteSpinsCompleted,
+                reservedName: ledger.SeatName(RouletteGame.AnchorId));
             motion.ParkBall();
             dial.UpdateRotor(motion.WheelAngle);
             tableDial.UpdateRotor(motion.WheelAngle);
@@ -94,8 +95,13 @@ internal sealed partial class RouletteTable
         if (!game.SettleSpin(pocket.Value)) return;
         long net = -game.LastSettlements.Sum(result => (long)result.ChipDelta);
         int houseNet = (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, net));
+        var patron = session.Tracks(RouletteGame.AnchorId)
+            ? game.Snapshot.Guests.FirstOrDefault(g => g.Name == session.VisitorName) : null;
+        var patronResult = game.LastSettlements.FirstOrDefault(r => patron != null && r.GuestId == patron.Id);
         session.RecordRouletteSpin(visitId + "-" + spinId, houseNet,
-            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), pocket.Value,game.Snapshot.Guests.Count(g=>g.HasLeft)>previousLeft);
+            game.LastSettlements.Any(result => result.Outcome == GuestRoundOutcome.Win), pocket.Value,
+            guestLeft: game.Snapshot.Guests.Count(g => g.HasLeft) > previousLeft,
+            targetPlayed: patronResult != null, targetWon: patronResult?.Outcome == GuestRoundOutcome.Win);
         BeginTablePayout(houseNet);
         resultVisibleUntil = Time.unscaledTime + 3.5f;
     }

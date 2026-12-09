@@ -77,6 +77,12 @@ internal sealed class CasinoFeedOverlay
         Caption(r, T(node.displayName).ToUpperInvariant(), color);
     }
 
+    internal void DrawPatron(Camera camera, SpriteRenderer actor, string name)
+    {
+        Vector3 pos = camera.WorldToScreenPoint(actor.bounds.center + Vector3.up * actor.bounds.extents.y);
+        Caption(new Rect(pos.x - 2, Screen.height - pos.y, 4, 4), name, new Color32(255, 205, 108, 255));
+    }
+
     void Caption(Rect target, string title, Color color)
     {
         float s = Scale;
