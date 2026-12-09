@@ -47,7 +47,7 @@ internal sealed class DiceTableVisual {
   int k=0;for(int i=0;i<n;i++)foreach(var pair in new[]{new[]{0,2},new[]{3,1},new[]{1,0},new[]{2,3}}){int a=i*4+pair[0],b=i*4+pair[1],c=(i+1)*4+pair[0],d=(i+1)*4+pair[1];triangles[k++]=a;triangles[k++]=b;triangles[k++]=c;triangles[k++]=c;triangles[k++]=b;triangles[k++]=d;}var mesh=new Mesh();mesh.vertices=vertices;mesh.triangles=triangles;mesh.RecalculateNormals();return mesh;}
  internal void Update(DiceTableGame game,float dt,bool dragging,Vector2 offset,bool shaking){
   if(game.rolled&&!wasRolled)rollTime=.6f;wasRolled=game.rolled;rollTime=Mathf.Max(0,rollTime-dt);if(dragging)motion+=dt;cup.GetComponentInChildren<MeshRenderer>().sharedMaterial.color=game.cupStyle==0?new Color(.19f,.065f,.035f):new Color(.55f,.32f,.1f);
-  soundWait-=dt;if(Application.isPlaying&&dragging&&soundWait<=0){audio.PlayOneShot(clack);soundWait=.13f;}
+  soundWait-=dt;if(Application.isPlaying&&dragging&&soundWait<=0){audio.PlayOneShot(clack, CasinoAudioSettings.Effects);soundWait=.13f;}
   bool tumbling=dragging;cup.gameObject.SetActive(true);cup.localPosition=Vector3.Lerp(cup.localPosition,new Vector3((game.rolled?-4.3f:0)+offset.x*.012f,dragging?.15f:0,offset.y*-.008f),1-Mathf.Exp(-14*dt));cup.localRotation=Quaternion.Euler(dragging?Mathf.Sin(motion*28)*8:0,0,dragging?Mathf.Cos(motion*24)*10:0);
   for(int i=0;i<3;i++){if(shownTypes[i]!=game.equipment[i]){BuildFaces(dice[i],game.equipment[i]);shownTypes[i]=game.equipment[i];}
    dice[i].localPosition=tumbling?new Vector3(Mathf.Sin(motion*19+i*2)*.8f,.65f+Mathf.Abs(Mathf.Cos(motion*23+i))*.6f,Mathf.Cos(motion*17+i*2)*.8f):new Vector3((i-1)*(game.rolled?1.65f:.6f),.55f,0);

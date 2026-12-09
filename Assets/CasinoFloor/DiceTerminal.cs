@@ -29,13 +29,21 @@ internal sealed partial class DiceTerminal
     internal bool IsPaused => open && (menu || shop);
     internal bool IsShowingResult => open && Time.unscaledTime < resultVisibleUntil;
     bool CanInteract => !menu && !shop && !ledger.Run.HasOffer;
+
     internal void ToggleMenu()
     {
-        menu = !shop && !menu;
-        shop = false;
-        help = false;
+        menu = !menu;
+        shop = help = false;
         notice = "";
         CancelDrag();
+    }
+
+    internal bool CloseShop()
+    {
+        if (!shop) return false;
+        shop = false;
+        notice = "";
+        return true;
     }
 
     internal DiceTerminal(CasinoSession session, System.Action exit, Sprite table, Sprite[] guests)
@@ -190,26 +198,33 @@ internal sealed partial class DiceTerminal
             ToggleMenu();
         if (Button(new Rect(405, 310, 470, 45), "黑市 / 装备"))
         {
-            if (game.settled)
-            {
-                shop = true;
-                menu = false;
-            }
-            else
-                notice = "结算后才可换装";
+            if (Button(new Rect(991, 18, 180, 44), "返回赌桌")) CloseShop();
+            else DrawShop();
         }
 
         if (Button(new Rect(405, 370, 470, 45), L("玩法介绍", "How to play")))
             help = !help;
         if (Button(new Rect(405, 490, 470, 45), "更换骰盅：" + (game.cupStyle == 0 ? "皮革盅" : "铜色盅")))
         {
-            if (game.settled || game.betting)
+            if (game.settled && Button(new Rect(515, 18, 155, 44), "黑市 / 装备"))
+            {
+                CancelDrag();
+                shop = true;
+                notice = "";
+                return;
+            }
+            if ((game.settled || game.betting) &&
+                Button(new Rect(679, 18, 304, 44), "更换骰盅：" + (game.cupStyle == 0 ? "皮革盅" : "铜色盅")))
             {
                 game.cupStyle = 1 - game.cupStyle;
                 Save();
             }
-            else
-                notice = "请在押注前或结算后换盅";
+            if (Button(new Rect(991, 18, 180, 44), "返回大厅"))
+            {
+                back();
+                return;
+            }
+            DrawTable();
         }
 
         if (Button(new Rect(405, 430, 470, 45), "返回大厅"))
@@ -253,7 +268,7 @@ internal sealed partial class DiceTerminal
     {
         PixelCasinoSkin.Frame(new Rect(54, 85, 1168, 542), PixelCasinoSkin.Slate);
         Text(new Rect(80, 95, 1050, 45), (ledger.DiceTestKit?L("测试骰子套装｜", "Test dice kit | "):"黑市｜")+"个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
-        if (Event.current.type == EventType.KeyDown)
+        if (GUI.enabled && Event.current.type == EventType.KeyDown)
         {
             if (Event.current.keyCode == KeyCode.LeftArrow)
                 slot = (slot + 2) % 3;
@@ -297,7 +312,7 @@ internal sealed partial class DiceTerminal
         }
 
         var input = Event.current;
-        if (CanInteract && HandleTableInput(input.type, input.mousePosition, input.button, input.keyCode))
+        if (GUI.enabled && CanInteract && HandleTableInput(input.type, input.mousePosition, input.button, input.keyCode))
             input.Use();
         DrawChipFlights();
     }

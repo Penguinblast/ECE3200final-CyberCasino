@@ -48,7 +48,6 @@ namespace CyberCasino.Poker
             foreach (var entry in localizedLabels)
                 entry.Label.text = T(entry.Key);
             languageLabel.text = SwitchLabel;
-            if(settingsBody!=null)settingsBody.text=T(settingsPage);
             if (reactionNotice.activeSelf) RenderLatestReaction();
         }
 
@@ -108,7 +107,7 @@ namespace CyberCasino.Poker
         {
             if (layout != null) return;
 
-            var canvas = new GameObject("Dealer View UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = new GameObject("Dealer View UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             canvas.transform.SetParent(transform, false);
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvas.GetComponent<CanvasScaler>();
@@ -251,7 +250,7 @@ namespace CyberCasino.Poker
             var money = Place(root, "Personal chip stacks", 132, 144, 104, 53);
             var chips = new GameObject[30];
             for (int i=0;i<chips.Length;i++) {
-                var chip = Panel(money, "Chip " + i, (i/10)*31, 45-(i%10)*4, 28, 5, Gold, i/10==0?RedSuit:Rgb(0x477C79));
+                var chip = Panel(money, "Chip " + i, (i/10)*31, 45-(i%10)*4, 28, 5, Gold, i / 10 == 0 ? RedSuit : (Color)Rgb(0x477C79));
                 chips[i]=chip.parent.gameObject;
             }
             var moneyInfo = Panel(root, "Chip hover amount", 122, 104, 123, 38, Edge, PanelFill);
@@ -277,7 +276,7 @@ namespace CyberCasino.Poker
                 Mathf.RoundToInt(29 * scale), DarkSuit, TextAnchor.MiddleLeft, true);
             var suit = Label(card, "Suit", "", 21 * scale, 32 * scale, 45 * scale, 52 * scale,
                 Mathf.RoundToInt(44 * scale), DarkSuit, TextAnchor.MiddleCenter);
-            var back = Block(card, "Card back", 0, 0, width - 2, height - 2, cardBack ? Color.white : Rgb(0x314E6A));
+            var back = Block(card, "Card back", 0, 0, width - 2, height - 2, cardBack ? Color.white : (Color)Rgb(0x314E6A));
             back.sprite = cardBack;
             GameObject slotMark = null;
             if (showSlot)

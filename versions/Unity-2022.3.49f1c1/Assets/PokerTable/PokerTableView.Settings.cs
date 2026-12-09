@@ -2,39 +2,48 @@ using UnityEngine;
 using UnityEngine.UI;
 namespace CyberCasino.Poker {
 public sealed partial class PokerTableView {
-    public bool IsPaused { get; private set; }
-    GameObject settingsOverlay,inspectionControls;
-    Button settingsButton;Text settingsBody;
-    string settingsPage="TECHNIQUES_HELP";float priorTimeScale=1;
-    void BuildSettings(){
-        settingsButton=MakeButton(layout,"",1178,18,44,44,ToggleSettings,true);
-        var icon=Block((RectTransform)settingsButton.transform,"Gear icon",7,7,30,30,Color.white);icon.sprite=CasinoGear.Icon;
-        var shade=Block(layout,"Pause overlay",0,0,1280,720,new Color(0,0,0,.82f));
-        shade.raycastTarget=true;settingsOverlay=shade.gameObject;
-        var box=Panel(shade.rectTransform,"Settings menu",120,85,1040,550,Gold,PanelFill);
-        Label(box,"Paused heading","PAUSED",26,15,500,40,27,Gold,TextAnchor.MiddleLeft,true);
-        MakeButton(box,"Resume",818,20,190,36,()=>SetPaused(false),true);
-        languageButton.transform.SetParent(box,false);
-        ((RectTransform)languageButton.transform).anchoredPosition=new Vector2(26,-73);
-        lobbyButton.transform.SetParent(box,false);
-        ((RectTransform)lobbyButton.transform).anchoredPosition=new Vector2(817,-73);
-        lobbyButton.onClick.RemoveAllListeners();
-        lobbyButton.onClick.AddListener(()=>{SetPaused(false);lobbyAction?.Invoke();});
-        MakeButton(box,"Techniques",26,129,250,37,()=>ShowSettingsPage("TECHNIQUES_HELP"));
-        MakeButton(box,"Hand rankings",291,129,250,37,()=>ShowSettingsPage("HAND_RANKS_HELP"));
-        settingsBody=Label(box,"Help content","",27,182,980,348,19,Ink,TextAnchor.UpperLeft);
-        settingsOverlay.SetActive(false);
+    readonly CasinoPauseMenu pauseMenu = new CasinoPauseMenu();
+    public bool IsPaused => pauseMenu.IsOpen;
+    Button settingsButton;
+
+    void BuildSettings()
+    {
+        settingsButton = MakeButton(layout, "", 1178, 18, 44, 44, ToggleSettings, true);
+        var icon = Block((RectTransform)settingsButton.transform, "Gear icon", 7, 7, 30, 30, Color.white);
+        icon.sprite = CasinoGear.Icon;
     }
-    public void ToggleSettings(){EnsureLayout();SetPaused(!IsPaused);}
-    void ShowSettingsPage(string page){settingsPage=page;settingsBody.text=CasinoLanguage.T(page);}
-    void SetPaused(bool paused){
-        if(IsPaused==paused)return;
-        if(paused){priorTimeScale=Time.timeScale;IsPaused=true;Time.timeScale=0;ProcessDealerKeys(false,false,false);}
-        else{IsPaused=false;Time.timeScale=priorTimeScale;}
-        settingsOverlay.SetActive(paused);
-        if(paused){ShowSettingsPage(settingsPage);settingsOverlay.transform.SetAsLastSibling();}
+
+    public void ToggleSettings()
+    {
+        EnsureLayout();
+        if (IsPaused) pauseMenu.Back();
+        else
+        {
+            ProcessDealerKeys(false, false, false);
+            pauseMenu.Open("table.poker", CasinoLanguage.T("TECHNIQUES_HELP") + "\n\n" +
+                CasinoLanguage.T("HAND_RANKS_HELP"));
+        }
+        UpdatePauseInput();
     }
-    GameObject inspectionDialog;
+
+    void OnGUI()
+    {
+        if (!IsPaused) return;
+        pauseMenu.Draw();
+        if (!IsPaused) UpdatePauseInput();
+    }
+
+    void UpdatePauseInput()
+    {
+        if (layout == null) return;
+        var group = layout.parent.GetComponent<CanvasGroup>();
+        group.interactable = !IsPaused;
+        group.blocksRaycasts = !IsPaused;
+        if (IsPaused && UnityEngine.EventSystems.EventSystem.current)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+    }
+
+    GameObject inspectionDialog, inspectionControls;
     void RenderInspection(bool active){
         if(inspectionDialog==null){
             var shade=Block(layout,"Inspection overlay",0,0,1280,720,new Color(0,0,0,.8f));shade.raycastTarget=true;
@@ -48,6 +57,10 @@ public sealed partial class PokerTableView {
         inspectionDialog.SetActive(active);
         if(active){ProcessDealerKeys(false,false,false);inspectionDialog.transform.SetAsLastSibling();settingsButton.transform.SetAsLastSibling();}
     }
-    void OnDisable(){if(IsPaused){IsPaused=false;Time.timeScale=priorTimeScale;}if(settingsOverlay)settingsOverlay.SetActive(false);}
+    void OnDisable()
+    {
+        pauseMenu.Close();
+        UpdatePauseInput();
+    }
 }
 }

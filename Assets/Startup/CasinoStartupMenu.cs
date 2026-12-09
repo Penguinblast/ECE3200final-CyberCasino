@@ -49,7 +49,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
 
         var background = Place(backdrop, "Casino exterior", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
         background.texture = exterior;
-        background.color = exterior ? Color.white : new Color32(21, 19, 31, 255);
+        background.color = exterior ? Color.white : (Color)new Color32(21, 19, 31, 255);
         background.raycastTarget = false;
         if (exterior)
         {

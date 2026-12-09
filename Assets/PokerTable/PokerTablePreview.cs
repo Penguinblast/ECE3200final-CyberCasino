@@ -26,12 +26,14 @@ namespace CyberCasino.Poker
         [SerializeField] private string lobbyScenePath;
         [SerializeField] private bool useFixedDeckOrder;
 
+        private readonly CasinoPauseMenu pauseMenu = new CasinoPauseMenu();
         private PokerTableView view;
         private PokerTableState state;
         private PokerHand hand;
         private float remaining;
         private float pausedSeatSeconds;
         private float advanceAfter;
+        private float pauseStarted;
         private int handNumber;
         private int windowNumber;
         private int actorIndex;
@@ -49,6 +51,7 @@ namespace CyberCasino.Poker
                 new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
 
             view = GetComponent<PokerTableView>();
+            CasinoAudioSettings.StartMusic(gameObject);
             if (!string.IsNullOrEmpty(lobbyScenePath))
                 view.SetLobbyAction(ReturnToLobby, CasinoStartupMenu.PracticeOpenedFromMenu);
 
@@ -84,11 +87,22 @@ namespace CyberCasino.Poker
         {
             if (leaving || state == null) return;
 
-            if (Input.GetKeyDown(KeyCode.Escape) && !string.IsNullOrEmpty(lobbyScenePath))
+            if (Input.GetKeyDown(KeyCode.Escape))
             {
-                ReturnToLobby();
+                if (pauseMenu.IsOpen)
+                {
+                    pauseMenu.Back();
+                    if (!pauseMenu.IsOpen) ResumePractice();
+                }
+                else
+                {
+                    pauseStarted = Time.unscaledTime;
+                    pauseMenu.Open("table.poker-practice");
+                    view.SetPausedByMenu(true);
+                }
                 return;
             }
+            if (pauseMenu.IsOpen) return;
 
             if (state.TimerTarget == PokerTimerTarget.None) return;
             if (remaining > 0)
@@ -100,6 +114,19 @@ namespace CyberCasino.Poker
             if (Time.unscaledTime < advanceAfter) return;
             if (DealerWindowOpen) CloseDealerWindow();
             else NextActor();
+        }
+
+        private void OnGUI()
+        {
+            if (!pauseMenu.IsOpen) return;
+            pauseMenu.Draw();
+            if (!pauseMenu.IsOpen) ResumePractice();
+        }
+
+        private void ResumePractice()
+        {
+            if (advanceAfter > pauseStarted) advanceAfter += Time.unscaledTime - pauseStarted;
+            view.SetPausedByMenu(false);
         }
 
         private void SetTime(float seconds)

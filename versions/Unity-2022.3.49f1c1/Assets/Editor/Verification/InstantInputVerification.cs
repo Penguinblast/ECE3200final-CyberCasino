@@ -33,8 +33,8 @@ public static class InstantInputVerification {
   var sleeve=root.GetComponentsInChildren<DealerCardPointer>(true).First(x=>x.Id=="stash"&&x.Draggable);Require(sleeve.Allowed(),"Visible sleeve cannot exchange");
   view.ProcessDealerKeys(false,false,false);Require(!view.WristVisible&&!sleeve.gameObject.activeSelf&&!sleeve.Allowed(),"Released sleeve remains usable");
   Require(sleeve.GetComponentsInChildren<UnityEngine.UI.Image>(true).Any(x=>x.raycastTarget),"Sleeve card has no mouse hit surface");
-  float scale=Time.timeScale;view.ToggleSettings();Require(view.IsPaused&&Time.timeScale==0&&!pointer.Allowed(),"Settings must pause and block table input");
-  view.ToggleSettings();Require(!view.IsPaused&&Time.timeScale==scale,"Resume did not restore time scale");
+  view.ToggleSettings();Require(view.IsPaused&&!pointer.Allowed(),"Settings must pause and block table input");
+  view.ToggleSettings();Require(!view.IsPaused&&pointer.Allowed(),"Resume did not restore table input");
   Require(!root.GetComponentsInChildren<Transform>().Any(t=>t.name=="Dealer console"||t.name=="Title rule"),"Old console or header border remains");
   Require(game.TryStartAction(new Command{Skill=Skill.DealStash},out error),"Empty sleeve fixture");view.Render(State(game));
   view.ShortcutRequested=id=>id=="wrist";before=game.Remaining;view.ProcessDealerKeys(true,false,false);

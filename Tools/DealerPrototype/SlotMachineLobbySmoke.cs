@@ -214,11 +214,18 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
         Require(session.Credits == credits - 3 && session.SlotMachine.ActiveSkill == SlotMachineSkill.PayoutSkim,
             "Repeated and overlapping skill clicks leave credits and the active effect intact");
         network.HandleFloorInput(cabinetPointer, primaryDown: false, escapeDown: true);
+        double pausedProgress = session.SlotMachine.BetProgress;
+        yield return new WaitForSecondsRealtime(0.25f);
+        Require(network.Panel == CasinoNetwork.SlotPanelId && session.SlotMachine.BetProgress == pausedProgress,
+            "Escape pauses the machine without disconnecting it");
+        network.HandleFloorInput(cabinetPointer, primaryDown: false, escapeDown: true);
+        Require(network.Panel == CasinoNetwork.SlotPanelId, "A second Escape resumes the same machine");
+        network.Back();
         int afterExit = session.SlotMachine.Capture().spinsSettled;
         yield return new WaitForSecondsRealtime(1.5f);
         Require(network.Panel == "" && network.Zone == "lobby" && !session.Run.active &&
             session.SlotMachine.Capture().spinsSettled > afterExit && session.SlotMachine.RecentPayoutCount > 0,
-            "Escape returns to the map while settlement and its recent payout list continue");
+            "Leaving the machine returns to the map while settlement and its recent payout list continue");
 
         network.SendMessage("OnApplicationFocus", false);
         double progress = session.SlotMachine.BetProgress;
@@ -255,12 +262,11 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
         Require(network.Panel == DiceTerminal.PanelId && session.SlotMachine.ActiveSkill == SlotMachineSkill.PayoutSkim &&
             session.SlotMachine.EffectSecondsRemaining < restored.SlotMachine.EffectSecondsRemaining,
             "The effect continues with the same duration while another live table is open");
-        var dice = Field<DiceTerminal>(network, "dice");
-        dice.ToggleMenu();
+        network.HandleFloorInput(Vector2.zero, primaryDown: false, escapeDown: true);
         progress = session.SlotMachine.BetProgress;
         yield return new WaitForSecondsRealtime(0.25f);
         Require(session.SlotMachine.BetProgress == progress, "The dice pause menu freezes slot operation");
-        dice.ToggleMenu();
+        network.HandleFloorInput(Vector2.zero, primaryDown: false, escapeDown: true);
         network.Back();
 
         network.Connect(Anchor(RouletteGame.AnchorId));

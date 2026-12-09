@@ -50,6 +50,11 @@ namespace CyberCasino.Poker
                 entry.Label.text = T(entry.Key);
             languageLabel.text = SwitchLabel;
             if(settingsBody!=null)settingsBody.text=T(settingsPage);
+            if (exitToMenu)
+            {
+                lobbyButton.GetComponentInChildren<Text>(true).text = Chinese ? "\u4e3b\u83dc\u5355" : "Menu";
+                settlementReturn.GetComponentInChildren<Text>(true).text = Chinese ? "\u8fd4\u56de\u4e3b\u83dc\u5355" : "Return to main menu";
+            }
             if (reactionNotice.activeSelf) RenderLatestReaction();
         }
 
@@ -142,14 +147,28 @@ namespace CyberCasino.Poker
             MakeButton(tools, "Test B (Seat 03)", 879, 3, 155, 28, reactionB);
             return (dealButton, nextStreetButton);
         }
-        internal void SetLobbyAction(Action exit,bool menu){SetLobbyAction(exit);}
+        bool exitToMenu;
+        internal void SetLobbyAction(Action exit, bool menu) { exitToMenu = menu; SetLobbyAction(exit); RefreshLanguage(); }
         private Button practiceWindowButton;
         internal void SetDealerWindowAction(string label,Action action){EnsureLayout();if(practiceWindowButton==null)practiceWindowButton=MakeButton(layout,"",58,620,220,32);practiceWindowButton.onClick.RemoveAllListeners();if(action!=null)practiceWindowButton.onClick.AddListener(()=>action());practiceWindowButton.GetComponentInChildren<Text>().text=T(label);practiceWindowButton.gameObject.SetActive(action!=null);}
+        bool pauseInput;
+
+        internal void SetPausedByMenu(bool paused)
+        {
+            pauseInput = paused;
+            if (layout == null) return;
+            var group = layout.parent.GetComponent<CanvasGroup>();
+            group.interactable = !paused;
+            group.blocksRaycasts = !paused;
+            if (paused && UnityEngine.EventSystems.EventSystem.current)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        }
+
         private void EnsureLayout()
         {
             if (layout != null) return;
 
-            var canvas = new GameObject("Dealer View UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = new GameObject("Dealer View UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             canvas.transform.SetParent(transform, false);
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvas.GetComponent<CanvasScaler>();
