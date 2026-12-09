@@ -80,7 +80,13 @@ namespace CyberCasino.Poker
                 bool available = skill?.Available ?? false;
                 display.Button.interactable = available;
                 display.Label.text = T(skill?.Label) ?? string.Empty;
-                display.Label.color = available ? Ink : Muted;
+                bool primary = available && (skill.Id == "start" || skill.Id == "deal" || skill.Id == "continue");
+                var colors = display.Button.colors;
+                colors.normalColor = primary ? (Color)Gold : Rgb(0x41333A);
+                colors.highlightedColor = primary ? Rgb(0xF3CF8C) : Rgb(0x634640);
+                colors.selectedColor = colors.highlightedColor;
+                display.Button.colors = colors;
+                display.Label.color = primary ? PixelCasinoSkin.TicketInk : available ? Ink : Muted;
                 display.DisabledReason.text = available ? string.Empty : T(skill?.DisabledReason) ?? string.Empty;
             }
 
@@ -257,12 +263,15 @@ namespace CyberCasino.Poker
             bool faceDown = card.Visibility == PokerCardVisibility.FaceDown;
             bool hasCard = faceUp || faceDown;
             display.Root.SetActive(hasCard || display.SlotMark != null);
-            display.Face.color = hasCard ? Paper : EmptyCard;
+            Sprite art = faceUp ? PixelCasinoSkin.Card(card.Rank, (int)card.Suit) : null;
+            display.Face.sprite = art;
+            display.FaceTint = art ? Color.white : hasCard ? Paper : EmptyCard;
+            display.Face.color = display.FaceTint;
             display.Back.SetActive(faceDown);
             var red = card.Suit == PokerSuit.Diamonds || card.Suit == PokerSuit.Hearts;
             display.Rank.color = display.Suit.color = red ? RedSuit : DarkSuit;
-            display.Rank.text = faceUp ? card.Rank : string.Empty;
-            display.Suit.text = faceUp ? At(SuitSymbols, (int)card.Suit) ?? string.Empty : string.Empty;
+            display.Rank.text = faceUp && !art ? card.Rank : string.Empty;
+            display.Suit.text = faceUp && !art ? At(SuitSymbols, (int)card.Suit) ?? string.Empty : string.Empty;
             if (display.SlotMark != null) display.SlotMark.SetActive(!hasCard);
         }
 
@@ -288,7 +297,8 @@ namespace CyberCasino.Poker
         private sealed class CardDisplay
         {
             public GameObject Root;
-            public Image Face;
+            public Image Face, BackGraphic;
+            public Color FaceTint;
             public GameObject Back;
             public Text Rank;
             public Text Suit;

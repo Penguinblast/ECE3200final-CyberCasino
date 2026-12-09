@@ -68,6 +68,7 @@ internal sealed class PokerTerminal
     {
         Close();
         table = anchor;
+        view.SetVipFelt(anchor.anchorId == "table.vip");
         if (EventSystem.current == null)
         {
             input = new GameObject("Poker input", typeof(EventSystem), typeof(StandaloneInputModule));

@@ -6,7 +6,8 @@ internal sealed partial class DiceTerminal
     internal const string AnchorId = "table.sicbo";
     internal const string PanelId = "dice";
     static readonly Rect MiniatureArea = new Rect(140, 255, 1000, 360);
-    static readonly Color Background = new Color(.047f, .09f, .106f);
+    static readonly Color Background = PixelCasinoSkin.Ink;
+    GUIStyle button;
     static readonly string[] Names = {"普通骰", "重复面骰 345345", "配重骰（偏向 6）", "机械骰", "数码骰"};
     readonly CasinoSession ledger;
     readonly System.Action back;
@@ -122,7 +123,8 @@ internal sealed partial class DiceTerminal
 
     bool Button(Rect r, string text)
     {
-        return GUI.Button(r, DiceText.T(text));
+        if (button == null) button = PixelCasinoSkin.Button(17);
+        return GUI.Button(r, DiceText.T(text), button);
     }
 
     void Text(Rect r, string text, int size = 20)
@@ -161,6 +163,8 @@ internal sealed partial class DiceTerminal
     {
         Fill(new Rect(0, 81, 1280, 271), new Color(.078f, .14f, .16f));
 
+        Fill(new Rect(0, 0, 1280, 67), PixelCasinoSkin.Slate);
+        Fill(new Rect(0, 66, 1280, 2), PixelCasinoSkin.Rule);
         if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
             ToggleMenu();
         if (shop)
@@ -180,7 +184,7 @@ internal sealed partial class DiceTerminal
     {
         Fill(new Rect(0, 0, 1280, 720), new Color(0, 0, 0, .85f));
         if(help){DrawRules();return;}
-        GUI.Box(new Rect(350, 130, 580, 500), "");
+        PixelCasinoSkin.Frame(new Rect(350, 130, 580, help ? 566 : 478), PixelCasinoSkin.Slate);
         Text(new Rect(390, 185, 500, 40), "已暂停", 26);
         if (Button(new Rect(405, 250, 470, 45), "继续"))
             ToggleMenu();
@@ -218,7 +222,7 @@ internal sealed partial class DiceTerminal
     static void Fill(Rect rect, Color color)
     {
         var old = GUI.color;
-        GUI.color = color;
+        GUI.color = PixelCasinoSkin.Tint(color);
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = old;
     }
@@ -247,6 +251,7 @@ internal sealed partial class DiceTerminal
 
     void DrawShop()
     {
+        PixelCasinoSkin.Frame(new Rect(54, 85, 1168, 542), PixelCasinoSkin.Slate);
         Text(new Rect(80, 95, 1050, 45), (ledger.DiceTestKit?L("测试骰子套装｜", "Test dice kit | "):"黑市｜")+"个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
         if (Event.current.type == EventType.KeyDown)
         {
@@ -259,7 +264,9 @@ internal sealed partial class DiceTerminal
         for (int t = 0; t < DiceTableGame.Price.Count; t++)
         {
             int y = 180 + t * 75;
-            Text(new Rect(85, y, 530, 45), Names[t] + "  " + (ledger.DiceTestKit ? (t==0?L("普通骰不限量", "Standard dice unlimited"):L("可用库存 ", "Available stock ")+game.reserveStock[t]) : DiceTableGame.Price[t]+" 筹码"));
+            Fill(new Rect(77, y - 4, 1100, 51), t % 2 == 0 ? (Color)PixelCasinoSkin.Ink : PixelCasinoSkin.Slate);
+            PixelCasinoSkin.DrawDie(new Rect(94, y + 1, 36, 38), 3 + t % 3, t);
+            Text(new Rect(148, y, 530, 45), Names[t] + "  " + (ledger.DiceTestKit ? (t==0?L("普通骰不限量", "Standard dice unlimited"):L("可用库存 ", "Available stock ")+game.reserveStock[t]) : DiceTableGame.Price[t]+" 筹码"));
             if (Button(new Rect(710, y, 330, 42), ledger.OwnsDice(t) ? L("放入袖口位置 ", "Reserve slot ") + (slot + 1) : "购买"))
             {
                 if (ledger.OwnsDice(t))
@@ -276,8 +283,9 @@ internal sealed partial class DiceTerminal
 
     void DrawTable()
     {
-        if (felt)
-            SpriteAt(felt, new Rect(35, 220, 1210, 420));
+        var feltArt = PixelCasinoSkin.Art("SicBoFelt") ?? felt;
+        if (feltArt)
+            SpriteAt(feltArt, new Rect(35, 220, 1210, 420));
         else
             Fill(new Rect(35, 220, 1210, 420), new Color(.04f, .22f, .18f));
         DrawGuests();

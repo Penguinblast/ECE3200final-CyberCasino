@@ -4,8 +4,8 @@ using static CasinoLanguage;
 // Draw in screen pixels so that brackets stay crisp at both camera magnifications.
 internal sealed class CasinoFeedOverlay
 {
-    static readonly Color Mint = new Color32(124, 246, 211, 255);
-    static readonly Color Amber = new Color32(255, 196, 113, 255);
+    static readonly Color Mint = PixelCasinoSkin.Mint;
+    static readonly Color Amber = PixelCasinoSkin.Gold;
     GUIStyle label;
 
     static float Scale => Mathf.Max(0.5f, Mathf.Min(Screen.width / 1280f, Screen.height / 720f));
@@ -17,7 +17,7 @@ internal sealed class CasinoFeedOverlay
     {
         if (area.width <= 0 || area.height <= 0) return;
         var original = GUI.color;
-        GUI.color = color;
+        GUI.color = PixelCasinoSkin.Tint(color);
         GUI.DrawTexture(area, Texture2D.whiteTexture);
         GUI.color = original;
     }
@@ -87,7 +87,7 @@ internal sealed class CasinoFeedOverlay
         float y = target.yMin - h - 5f * s;
         if (y < 60f * s) y = target.yMax + 5 * s;
         var box = new Rect(Mathf.Clamp(target.center.x - w / 2f, 0f, Screen.width - w), y, w, h);
-        Fill(box, new Color32(9, 22, 30, 247));
+        Fill(box, new Color32(34, 27, 33, 247));
         Fill(new Rect(box.x, box.y, 2f * s, h), color);
         GUI.Label(box, title, label);
     }
@@ -99,7 +99,7 @@ internal sealed class CasinoFeedOverlay
         Rect viewport = camera.pixelRect;
         viewport.y = Screen.height - viewport.yMax;
         float wave = Mathf.Sin(Mathf.PI * t);
-        Fill(viewport, new Color(0.015f, 0.055f, 0.066f, wave * 0.50f));
+        Fill(viewport, new Color(0.11f, 0.065f, 0.072f, wave * 0.35f));
         float y = viewport.yMin + t * viewport.height;
         Fill(new Rect(viewport.x, y, viewport.width, Mathf.Max(2f, Scale * 3f)),
              new Color(color.r, color.g, color.b, wave * 0.65f));
@@ -107,8 +107,13 @@ internal sealed class CasinoFeedOverlay
             new Rect(viewport.center.x - 72 * Scale, viewport.center.y - 32 * Scale, 144 * Scale, 64 * Scale);
         Brackets(target, color);
         float barY = target.center.y;
-        Fill(new Rect(target.xMin, barY, target.width, 4f * Scale), new Color32(8, 26, 32, 224));
-        Fill(new Rect(target.xMin, barY, target.width * t, 4f * Scale), color);
+        Fill(new Rect(target.xMin, barY, target.width, 4f * Scale), new Color32(36, 27, 34, 224));
+        for (int step = 0; step < 12; step++)
+        {
+            float width = target.width / 12f;
+            float fill = Mathf.Clamp01(t * 12 - step) * width;
+            Fill(new Rect(target.xMin + step * width, barY, fill - Scale, 4f * Scale), color);
+        }
         Caption(target, node ? F("CONNECTING  {0}%", Mathf.FloorToInt(t * 100)) : T("FLOOR FEED"), color);
     }
 }

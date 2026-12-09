@@ -15,12 +15,12 @@ internal sealed partial class DuckRaceTable
 
     static readonly BetOption[] Options = Enumerable.Range(1, DuckRaceGame.DuckCount)
         .Select(duck => new BetOption("duck-" + duck, BetRisk.Standard)).ToArray();
-    static readonly Color Ink = new Color32(11, 20, 29, 255);
-    static readonly Color Slate = new Color32(20, 33, 44, 255);
-    static readonly Color Rule = new Color32(61, 82, 92, 255);
-    static readonly Color Paper = new Color32(236, 238, 220, 255);
-    static readonly Color Mint = new Color32(105, 231, 193, 255);
-    static readonly Color Gold = new Color32(255, 204, 106, 255);
+    static readonly Color Ink = PixelCasinoSkin.Ink;
+    static readonly Color Slate = PixelCasinoSkin.Slate;
+    static readonly Color Rule = PixelCasinoSkin.Rule;
+    static readonly Color Paper = PixelCasinoSkin.Paper;
+    static readonly Color Mint = PixelCasinoSkin.Mint;
+    static readonly Color Gold = PixelCasinoSkin.Gold;
 
     readonly System.Random random = new System.Random(Guid.NewGuid().GetHashCode());
     readonly decimal[] latestExposure = new decimal[SeatCount];
@@ -33,7 +33,6 @@ internal sealed partial class DuckRaceTable
     float countdownRemaining, resultElapsed;
     double accumulatedSeconds;
     bool recorded, inspectionCleared;
-    Texture2D duck;
     GUIStyle title, body, accent, button;
 
     internal bool IsShowingResult { get; private set; }
@@ -47,7 +46,6 @@ internal sealed partial class DuckRaceTable
     {
         Close();
         session = ledger;
-        duck = Resources.Load<Texture2D>("DuckRaceDuck");
         try { OpenBetting(); }
         catch (Exception error) when (error is ArgumentException || error is InvalidOperationException)
         {
@@ -211,7 +209,7 @@ internal sealed partial class DuckRaceTable
         GUI.BeginGroup(area);
         try
         {
-            Fill(new Rect(0, 0, area.width, area.height), Ink);
+            PixelCasinoSkin.Frame(new Rect(0, 0, area.width - 4, area.height - 5), Ink);
             Fill(new Rect(0, 0, area.width, 2), Gold);
             GUI.Label(new Rect(24, 16, 340, 38), T("Duck Race"), title);
             bool enabled = GUI.enabled;
@@ -290,7 +288,8 @@ internal sealed partial class DuckRaceTable
 
         const float trackStart = 58, finish = 609;
         Color checkpoint = winner ? Color.Lerp(Paper, Gold, .6f + FinishPulse * .4f) : Paper;
-        Fill(new Rect(40, y + 27, 592, 43), Ink);
+        var water = new Rect(40, y + 27, 592, 43);
+        PixelCasinoSkin.Draw(water, number % 2 == 0 ? "RaceLaneAlternate" : "RaceLane", ScaleMode.StretchToFill);
         Fill(new Rect(trackStart, y + 62, finish - trackStart, 1), Rule);
         Fill(new Rect(trackStart, y + 32, 1, 31), Rule);
         for (int tile = 0; tile < 6; tile++)
@@ -398,6 +397,6 @@ internal sealed partial class DuckRaceTable
         title = new GUIStyle(body) { fontSize = 27, fontStyle = FontStyle.Bold };
         accent = new GUIStyle(body) { fontStyle = FontStyle.Bold };
         accent.normal.textColor = Mint;
-        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 15 };
+        button = PixelCasinoSkin.Button(15);
     }
 }

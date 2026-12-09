@@ -103,6 +103,7 @@ internal sealed partial class RouletteTable
     internal void Draw(Rect area, Action leave)
     {
         EnsureStyles();
+        PixelCasinoSkin.Frame(area, PixelCasinoSkin.Ink);
         GUI.BeginGroup(area);
         try {
             CasinoFeedOverlay.Fill(new Rect(0,0,area.width,area.height),new Color(.035f,.065f,.08f,.98f));
@@ -161,11 +162,11 @@ internal sealed partial class RouletteTable
     {
         if (title != null) return;
         body = new GUIStyle(GUI.skin.label) { font = UiFont, wordWrap = true, fontSize = 15, richText = false };
-        body.normal.textColor = new Color32(221, 225, 221, 255);
+        body.normal.textColor = PixelCasinoSkin.Paper;
         title = new GUIStyle(body) { fontSize = 23, fontStyle = FontStyle.Bold };
         accent = new GUIStyle(body) { fontStyle = FontStyle.Bold };
-        accent.normal.textColor = new Color32(117, 231, 209, 255);
-        button = new GUIStyle(GUI.skin.button) { font = UiFont, fontSize = 15 };
+        accent.normal.textColor = PixelCasinoSkin.Mint;
+        button = PixelCasinoSkin.Button(15);
     }
 
     static string OptionName(string option)
