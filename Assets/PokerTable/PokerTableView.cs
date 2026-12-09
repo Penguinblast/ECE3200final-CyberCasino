@@ -62,7 +62,7 @@ namespace CyberCasino.Poker
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = At(state.Seats, i);
-                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (!state.Preparing && state.NextDealSeat==i);
+                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (state.NextDealSeat==i);
                 RenderSeat(seats[i], seat, acting, newHand);
                 if (acting) actor = "SEAT " + (i+1).ToString("00");
             }
@@ -99,7 +99,6 @@ namespace CyberCasino.Poker
             potText.gameObject.SetActive(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)potText.transform.parent,Input.mousePosition,null));
             for(int c=0;c<cards.Length;c++)cards[c].Root.transform.localRotation=Quaternion.Euler(48,0,-5+c*2);
             actorText.gameObject.SetActive(false);timerHeading.gameObject.SetActive(false);
-            secondsText.rectTransform.anchoredPosition=new Vector2(58,-20);
             actorText.text = T(state.StageName ?? "Waiting");
             RenderTimer(state);
             bool settled = !string.IsNullOrEmpty(state.Settlement);

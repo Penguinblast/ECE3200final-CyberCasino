@@ -133,14 +133,14 @@ internal sealed partial class DiceTerminal
 
     bool Button(Rect r, string text)
     {
-        if (button == null) button = PixelCasinoSkin.Button(17);
+        if (button == null) button = PixelCasinoSkin.Button(20);
         return GUI.Button(r, DiceText.T(text), button);
     }
 
     void Text(Rect r, string text, int size = 20)
     {
         var style = new GUIStyle(GUI.skin.label)
-        {fontSize = size, wordWrap = true};
+        {fontSize = size, wordWrap = true, normal = { textColor = PixelCasinoSkin.Paper }};
         GUI.Label(r, DiceText.T(text), style);
     }
 
@@ -178,57 +178,54 @@ internal sealed partial class DiceTerminal
         if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
             ToggleMenu();
         if (shop)
+        {
             DrawShop();
-        else
-            DrawTable();
-        if (replacing && !menu && !shop) DrawReplacement();
-        DrawDiceController();
-        DrawActionGuide();
-        if (!menu && !shop) DealerQteArt.Draw(new Rect(445, 455, 390, 145), qte);
-        if(game.ReceptionEnded && Time.unscaledTime>=payoutUntil && !ledger.Run.HasOffer && !menu && !shop)DrawReceptionEnd();
-        if (menu)
-            DrawMenu();
-        if(menu || shop) Text(new Rect(40, 680, 1200, 30), notice, 15);
+            if (Button(new Rect(991, 18, 180, 44), "返回赌桌")) CloseShop();
+            Text(new Rect(80, 635, 1090, 45), notice, 17);
+            return;
+        }
+
+        bool tableEnabled = GUI.enabled;
+        GUI.enabled = tableEnabled && !menu;
+        DrawTable();
+        if (replacing && !menu) DrawReplacement();
+        if (!menu)
+        {
+            DrawDiceController();
+            DrawActionGuide();
+            DealerQteArt.Draw(new Rect(445, 455, 390, 145), qte);
+            if (game.ReceptionEnded && Time.unscaledTime >= payoutUntil && !ledger.Run.HasOffer) DrawReceptionEnd();
+        }
+        GUI.enabled = tableEnabled;
+        if (menu) DrawMenu();
     }
 
     void DrawMenu()
     {
         Fill(new Rect(0, 0, 1280, 720), new Color(0, 0, 0, .85f));
         if(help){DrawRules();return;}
-        PixelCasinoSkin.Frame(new Rect(350, 130, 580, help ? 566 : 478), PixelCasinoSkin.Slate);
+        PixelCasinoSkin.Frame(new Rect(350, 130, 580, 478), PixelCasinoSkin.Slate);
         Text(new Rect(390, 185, 500, 40), "已暂停", 26);
         if (Button(new Rect(405, 250, 470, 45), "继续"))
             ToggleMenu();
         if (Button(new Rect(405, 310, 470, 45), "黑市 / 装备"))
         {
-            if (Button(new Rect(991, 18, 180, 44), "返回赌桌")) CloseShop();
-            else DrawShop();
+            menu = false;
+            shop = true;
+            notice = "";
+            return;
         }
 
         if (Button(new Rect(405, 370, 470, 45), L("玩法介绍", "How to play")))
-            help = !help;
+            help = true;
+        bool previousEnabled = GUI.enabled;
+        GUI.enabled = previousEnabled && (game.settled || game.betting);
         if (Button(new Rect(405, 490, 470, 45), "更换骰盅：" + (game.cupStyle == 0 ? "皮革盅" : "铜色盅")))
         {
-            if (game.settled && Button(new Rect(515, 18, 155, 44), "黑市 / 装备"))
-            {
-                CancelDrag();
-                shop = true;
-                notice = "";
-                return;
-            }
-            if ((game.settled || game.betting) &&
-                Button(new Rect(679, 18, 304, 44), "更换骰盅：" + (game.cupStyle == 0 ? "皮革盅" : "铜色盅")))
-            {
-                game.cupStyle = 1 - game.cupStyle;
-                Save();
-            }
-            if (Button(new Rect(991, 18, 180, 44), "返回大厅"))
-            {
-                back();
-                return;
-            }
-            DrawTable();
+            game.cupStyle = 1 - game.cupStyle;
+            Save();
         }
+        GUI.enabled = previousEnabled;
 
         if (Button(new Rect(405, 430, 470, 45), "返回大厅"))
             back();
@@ -270,13 +267,14 @@ internal sealed partial class DiceTerminal
     void DrawShop()
     {
         PixelCasinoSkin.Frame(new Rect(54, 85, 1168, 542), PixelCasinoSkin.Slate);
-        Text(new Rect(80, 95, 1050, 45), (ledger.DiceTestKit?L("测试骰子套装｜", "Test dice kit | "):"黑市｜")+"个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
+        Text(new Rect(80, 95, 1050, 45), (ledger.DiceTestKit?L("备用骰｜", "Reserve dice | "):"黑市｜")+"个人资金 " + ledger.Credits + "｜装备位置 " + (slot + 1), 23);
         if (GUI.enabled && Event.current.type == EventType.KeyDown)
         {
-            if (Event.current.keyCode == KeyCode.LeftArrow)
-                slot = (slot + 2) % 3;
-            if (Event.current.keyCode == KeyCode.RightArrow)
-                slot = (slot + 1) % 3;
+            if (Event.current.keyCode == KeyCode.LeftArrow || Event.current.keyCode == KeyCode.RightArrow)
+            {
+                slot = (slot + (Event.current.keyCode == KeyCode.LeftArrow ? 2 : 1)) % 3;
+                Event.current.Use();
+            }
         }
 
         for (int t = 0; t < DiceTableGame.Price.Count; t++)

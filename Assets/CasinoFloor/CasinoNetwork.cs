@@ -156,7 +156,13 @@ public sealed class CasinoNetwork : MonoBehaviour
         roulette.CancelSpinPress();
         dice?.CancelDrag();
         poker?.SetPausedByMenu(true);
-        pauseMenu.Open(activeTable ? activeTable.anchorId : null);
+        pauseMenu.Open(activeTable ? activeTable.anchorId : null, leaveTable: activeTable ? (System.Action)Back : null);
+    }
+
+    void OpenCurrentSettings()
+    {
+        if (Panel == "roulette") roulette.ToggleMenu();
+        else OpenPauseMenu();
     }
 
     void ResumeOrGoBack()
@@ -374,7 +380,7 @@ public sealed class CasinoNetwork : MonoBehaviour
                 overlay.DrawBeacon(feed, Zone == Lobby ? nodes[MarketDoor] : ZoneDevice(Zone));
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice,
+        console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
             DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);

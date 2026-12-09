@@ -117,7 +117,6 @@ internal sealed partial class RouletteTable
             if(!menu&&!HasInspection&&!session.Run.HasOffer&&HandleTableGesture(input.type,input.mousePosition,input.button,input.keyCode,wheel))input.Use();
             DrawTrickPanel(area.height);
             GUI.Label(new Rect(25,area.height-44,940,34),TableHint(),accent);
-            if(CasinoGear.Button(new Rect(940,10,38,38)))ToggleMenu();
             if(HasInspection)DrawInspectionPrompt(leave);
             else if(game.Snapshot.Failure!=null){GUI.Box(new Rect(260,150,480,170),"");GUI.Label(new Rect(290,177,420,45),L("手法被发现，接待结束","Tampering exposed — reception ended"),title);if(GUI.Button(new Rect(330,245,340,38),T("Return to lobby"),button))leave();}
             else if(receptionEnded && Time.unscaledTime>=payoutUntil && !session.Run.HasOffer)DrawReceptionPrompt(leave);

@@ -146,7 +146,13 @@ namespace CyberCasino.Poker
             return (dealButton, nextStreetButton);
         }
         bool exitToMenu;
-        internal void SetLobbyAction(Action exit, bool menu) { exitToMenu = menu; SetLobbyAction(exit); RefreshLanguage(); }
+        internal void SetLobbyAction(Action exit, bool menu)
+        {
+            exitToMenu = menu;
+            SetLobbyAction(exit);
+            displayedChinese = null;
+            RefreshLanguage();
+        }
         private Button practiceWindowButton;
         internal void SetDealerWindowAction(string label,Action action){EnsureLayout();if(practiceWindowButton==null)practiceWindowButton=MakeButton(layout,"",58,620,220,32);practiceWindowButton.onClick.RemoveAllListeners();if(action!=null)practiceWindowButton.onClick.AddListener(()=>action());practiceWindowButton.GetComponentInChildren<Text>().text=T(label);practiceWindowButton.gameObject.SetActive(action!=null);}
         bool pauseInput;
@@ -228,7 +234,7 @@ namespace CyberCasino.Poker
             actorText = Label(layout, "Current stage", "", 58, 20, 360, 42, 25, Ink, TextAnchor.MiddleLeft, true);
 
             timerHeading = Label(layout, "Timer label", "", 440, 20, 140, 42, 16, Muted, TextAnchor.MiddleLeft, true);
-            secondsText = Label(layout, "Remaining seconds", "", 585, 20, 110, 42, 29, Ink, TextAnchor.MiddleLeft, true);
+            secondsText = Label(layout, "Remaining seconds", "", 72, 20, 118, 42, 29, Ink, TextAnchor.MiddleLeft, true);
             secondsText.resizeTextMinSize = 12;
 
             stageHintText = Label(dealer, "Stage hint", "", 389, 17, 137, 72, 14, Ink, TextAnchor.MiddleLeft, true);

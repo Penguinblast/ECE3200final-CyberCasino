@@ -57,10 +57,13 @@ internal sealed partial class DiceTerminal
             }
         }
         // One contextual line. It never captures clicks or changes input state.
-        Fill(new Rect(270,682,740,32),new Color(.025f,.055f,.065f,.93f));
-        Fill(new Rect(282,691,3,13),new Color(.9f,.73f,.38f));
-        var label=new GUIStyle(GUI.skin.label){fontSize=18,alignment=TextAnchor.MiddleCenter,wordWrap=false};
-        GUI.Label(new Rect(295,683,700,30),CurrentActionHint,label);
+        PixelCasinoSkin.Frame(new Rect(226, 670, 828, 40), PixelCasinoSkin.Slate);
+        var label = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 21, alignment = TextAnchor.MiddleCenter, wordWrap = false,
+            normal = { textColor = PixelCasinoSkin.Paper }
+        };
+        GUI.Label(new Rect(236, 672, 808, 35), CurrentActionHint, label);
     }
     static void GuideCorners(Rect rect,Color color){
         const float gap=5,size=12,line=2;

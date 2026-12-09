@@ -6,6 +6,7 @@ public sealed partial class PokerTableView {
     public Func<string,string,bool,bool> GestureRequested;
     PokerTableState liveState;
 
+    Text firstDealHint;
     Text trackingText,allyText;
     readonly Button[] allyButtons=new Button[6];
     readonly Button[] topSlots = new Button[7];
@@ -18,6 +19,11 @@ public sealed partial class PokerTableView {
     void RenderDeckWindow(PokerTableState state) {
         liveState=state;
         if (operationText == null) BuildDeckWindow();
+        bool firstDeal = state.CanOperate && !TechniqueInProgress && state.Seats != null &&
+            System.Array.TrueForAll(state.Seats, seat => seat?.HoleCards == null || seat.HoleCards.Length == 0);
+        firstDealHint.gameObject.SetActive(firstDeal);
+        if (firstDeal) firstDealHint.text = CasinoLanguage.Chinese
+            ? "从左侧牌堆拖出第一张，发给亮起的座位" : "Drag the first card from the left deck to the highlighted seat";
         trackingText.text=CasinoLanguage.Dynamic(state.Tracking??"");
         allyText.text=state.PartnerAvailable?CasinoLanguage.F("Ally: {0} | cover {1}s",CasinoLanguage.T(state.PartnerIntent),state.CoverSeconds.ToString("F1")):CasinoLanguage.T("No ally at this table");
         foreach(var b in allyButtons)b.interactable=state.CanOperate&&state.PartnerAvailable;
@@ -111,7 +117,8 @@ public sealed partial class PokerTableView {
 
         }
         Label(panel,"Bottom heading","BOTTOM 7",580,0,282,20,13,Gold,TextAnchor.MiddleLeft);
-        MakeButton(panel,"Tools",228,0,60,18,()=>{showTools=!showTools;foreach(var tool in deckActions.Values)tool.gameObject.SetActive(showTools);gestureHelp.gameObject.SetActive(false);});
+        firstDealHint = Label(panel, "First deal", "", 0, -65, 1036, 32, 21, Ink, TextAnchor.MiddleCenter, true);
+        firstDealHint.raycastTarget = false;
         gestureHelp=Label(panel,"Mouse controls","A + D: reveal top 7 immediately\nHold Q: extend left wrist / card\nShake a dragged card: sleeve it\nClick a card: instant peek\nDrag to guest / card: deal / swap\nAll skills deduct time instantly",6,138,282,116,14,Muted,TextAnchor.UpperLeft);
         string[] ids={"peek3","peekBottom","cut","peek7","bury","exchange","peekHole","distract","shuffle","preserve"};
         string[] names={"Peek top 3","Peek bottom","Cut at 7","Peek top 7","Bury top","Swap top/bottom","Peek hole card","Distract (-8)","Shuffle","Keep top 5"};

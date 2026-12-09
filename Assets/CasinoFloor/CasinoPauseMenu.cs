@@ -7,16 +7,18 @@ internal sealed class CasinoPauseMenu
     Page page;
     string gameId;
     string customRules;
+    System.Action leaveTable;
     Vector2 rulesScroll;
     GUIStyle text;
     GUIStyle button;
 
     internal bool IsOpen => page != Page.Closed;
 
-    internal void Open(string tableId, string rules = null)
+    internal void Open(string tableId, string rules = null, System.Action leaveTable = null)
     {
         gameId = tableId;
         customRules = rules;
+        this.leaveTable = leaveTable;
         rulesScroll = Vector2.zero;
         page = Page.Main;
     }
@@ -42,7 +44,8 @@ internal sealed class CasinoPauseMenu
         {
             Font font = Resources.Load<Font>("CasinoMenuUI") ?? CasinoLanguage.UiFont;
             text = new GUIStyle(GUI.skin.label) { font = font, fontSize = 20, wordWrap = true };
-            button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 20 };
+            text.normal.textColor = PixelCasinoSkin.Paper;
+            button = PixelCasinoSkin.Button(20);
         }
 
         var previous = GUI.matrix;
@@ -58,9 +61,7 @@ internal sealed class CasinoPauseMenu
             GUI.matrix = previous * Matrix4x4.TRS(
                 new Vector3((Screen.width - 640 * scale) / 2, (Screen.height - 390 * scale) / 2, 0),
                 Quaternion.identity, new Vector3(scale, scale, 1));
-            GUI.color = new Color(.07f, .12f, .16f);
-            GUI.DrawTexture(new Rect(0, 0, 640, 390), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            PixelCasinoSkin.Frame(new Rect(0, 0, 640, 390), PixelCasinoSkin.Slate);
 
             switch (page)
             {
@@ -96,18 +97,20 @@ internal sealed class CasinoPauseMenu
     void DrawMain()
     {
         GUI.Label(new Rect(42, 28, 556, 43), Localize("Paused", "已暂停"), text);
-        bool atLobby = gameId == null;
-        if (GUI.Button(new Rect(42, 88, 556, 57),
-            atLobby ? CasinoLanguage.SwitchLabel : Localize("How to play", "玩法介绍"), button))
-        {
-            if (atLobby) CasinoLanguage.Toggle();
-            else page = Page.Rules;
-        }
-        if (GUI.Button(new Rect(42, 169, 556, 57), Localize("Audio settings", "音效设置"), button))
-            page = Page.Audio;
-        if (GUI.Button(new Rect(42, 250, 556, 57),
-            atLobby ? Localize("Return to lobby", "返回大厅") : Localize("Return to game", "返回游戏"), button))
+        if (GUI.Button(new Rect(42, 78, 556, 44), Localize("Resume", "继续"), button))
             Back();
+        if (gameId != null && GUI.Button(new Rect(42, 135, 556, 44), Localize("How to play", "玩法介绍"), button))
+            page = Page.Rules;
+        if (GUI.Button(new Rect(42, 192, 556, 44), Localize("Audio settings", "音效设置"), button))
+            page = Page.Audio;
+        if (GUI.Button(new Rect(42, 249, 556, 44), CasinoLanguage.SwitchLabel, button))
+            CasinoLanguage.Toggle();
+        if (leaveTable != null && GUI.Button(new Rect(42, 306, 556, 44), Localize("Return to lobby", "返回大厅"), button))
+        {
+            var leave = leaveTable;
+            Close();
+            leave();
+        }
     }
 
     void DrawBack()

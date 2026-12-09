@@ -58,19 +58,19 @@ internal sealed class PokerTerminal
         this.host = host;
         this.session = session;
         // Prepare the canvas and fonts at lobby startup instead of blocking the first connection.
-        view = UnityEngine.Object.Instantiate(prefab, host);
+        view = session.IsPractice ? prefab : UnityEngine.Object.Instantiate(prefab, host);
         view.TechniqueQte = qte;
         view.SkillRequested += RequestOperation;
         view.LanguageChanged += Render;
         view.GestureRequested = RequestGesture;view.ShortcutRequested=RequestShortcut;
-        view.SetLobbyAction(back);
+        view.SetLobbyAction(back, session.IsPractice && CasinoStartupMenu.PracticeOpenedFromMenu);
         view.SetNextHand(Prepare);
-        view.gameObject.SetActive(false);
+        if (!session.IsPractice) view.gameObject.SetActive(false);
     }
 
     internal void Open(CasinoAnchor anchor)
     {
-        Close();
+        if (hand != null) Close();
         table = anchor;
         view.SetVipFelt(anchor.anchorId == "table.vip");
         if (EventSystem.current == null)
@@ -132,7 +132,12 @@ internal sealed class PokerTerminal
         if (IsPaused || qte.Active || hand == null || session.Run.HasOffer || !string.IsNullOrEmpty(settlement)) return;
         if (guests.GetSnapshot().PendingInspection != null)
         {
-            if(id=="inspectContinue"){ResolveInspection(false);Render();return;}
+            if (id == "inspectContinue")
+            {
+                ResolveInspection(hand.GetSnapshot().Stash != null);
+                Render();
+                return;
+            }
             if (id == "purge" && session.SpendCredits(PurgeCost)) ResolveInspection(false);
             else if (id == "abort") ResolveInspection(true);
             Render(); return;
@@ -443,7 +448,9 @@ internal sealed class PokerTerminal
             if(snapshot.Board.Length>=3){var evaluated=DealerPrototype.Poker.Evaluate(snapshot.Holes[winner].Concat(snapshot.Board));if(evaluated.Category==8&&evaluated.Kickers[0]==14)mode=2;}
         }
 
-        if (session.RecordPokerHand(handId,table.anchorId,hand.Bets.Stacks[2]-startingStacks[2],winner>=0&&winner<2,winner==targetSeat,mode==2,guests.GetSnapshot().Guests.Any(g=>g.HasLeft)))
+        if (session.IsPractice)
+            resultText = "Practice hand complete";
+        else if (session.RecordPokerHand(handId,table.anchorId,hand.Bets.Stacks[2]-startingStacks[2],winner>=0&&winner<2,winner==targetSeat,mode==2,guests.GetSnapshot().Guests.Any(g=>g.HasLeft)))
             resultText = session.LastResult;
         else
             resultText = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";
@@ -521,7 +528,7 @@ internal sealed class PokerTerminal
             (session.Run.active ? "     /     " + CasinoConsole.RunStatus(session.Run) : ""));
         view.Render(new PokerTableState
         {
-            StageName=snapshot.StageName,StageHint=snapshot.StageHint,TimerRunning=!inspection&&!payoutStarted,LastSkill=snapshot.LastSkill,LastTimeCost=snapshot.LastTimeCost,
+            StageName=snapshot.StageName,StageHint=snapshot.StageHint,TimerRunning=active&&!inspection&&!payoutStarted,LastSkill=snapshot.LastSkill,LastTimeCost=snapshot.LastTimeCost,
             HandId = handId,
             Resolving=payoutStarted,PayoutProgress=PayoutProgress,PayoutAwards=payoutStarted?(int[])hand.Awards.Clone():new int[3],
             ActionLog=string.Join("\n",actionHistory.Select(BetAction).ToArray()),
@@ -545,7 +552,7 @@ internal sealed class PokerTerminal
             Pot = hand.Bets.Committed.Sum() - visibleAwards.Sum(),
             ActingSeatId = active && !payoutStarted && hand.Phase == Phase.Betting && !hand.Bets.Complete ? seatIds[hand.Bets.Actor] : null,
             TimerTarget = active && !payoutStarted ? PokerTimerTarget.Dealer : PokerTimerTarget.None,
-            RemainingSeconds = Mathf.CeilToInt(snapshot.Preparing ? snapshot.PreparationRemaining : snapshot.Remaining),
+            RemainingSeconds = Mathf.CeilToInt(snapshot.Remaining),
             Skills = finished || payoutStarted ? Array.Empty<PokerSkillState>() : inspection ?
                 new[] { Option("purge", F("Purge trace ({0} cr)", PurgeCost), session.Credits >= PurgeCost), Option("abort", "Abort hand", true) } :
                 snapshot.Preparing ? new[] { Option("shuffle", "Shuffle", snapshot.ActionRemaining <= 0), Option("preserve", "Keep top 5", snapshot.ActionRemaining <= 0), Option("start", "Start dealing", snapshot.ActionRemaining <= 0) } :

@@ -159,12 +159,18 @@ public sealed partial class CasinoSession
 
     public CasinoSession(string savePath) : this(savePath, null) { }
 
-    internal CasinoSession(string savePath, SlotMachineSkillSettings settings)
+    internal CasinoSession(string savePath, SlotMachineSkillSettings settings) : this(savePath, settings, false) { }
+
+    internal static CasinoSession CreatePractice() => new CasinoSession(null, null, true);
+    internal bool IsPractice { get; }
+
+    private CasinoSession(string savePath, SlotMachineSkillSettings settings, bool practice)
     {
-        if (string.IsNullOrEmpty(savePath)) throw new ArgumentException("A save file path is required.", nameof(savePath));
-        path = Path.GetFullPath(savePath);
+        IsPractice = practice;
+        if (!practice && string.IsNullOrEmpty(savePath)) throw new ArgumentException("A save file path is required.", nameof(savePath));
+        path = practice ? null : Path.GetFullPath(savePath);
         slotSkillSettings = settings ?? new SlotMachineSkillSettings();
-        state = LoadLedger(path) ?? LoadLedger(path + ".bak") ?? new Ledger();
+        state = practice ? new Ledger() : LoadLedger(path) ?? LoadLedger(path + ".bak") ?? new Ledger();
         if(state.receptions==null)state.receptions=new List<TableReception>();
         SlotMachine = new SlotMachineGame(state.slotMachine);
         if (state.roulette == null) state.roulette = new RouletteSeries();
@@ -715,6 +721,7 @@ public sealed partial class CasinoSession
 
     bool WriteSave(bool createOnly)
     {
+        if (IsPractice) return true;
         // A separate staging file keeps readers and other running instances from seeing a partial ledger.
         string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

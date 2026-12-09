@@ -54,6 +54,23 @@ public static class InputFixVerification {
   DealerQteVerification.Complete(qte);
   Check(hand.DeckCount==deckCount-1&&hand.HasValidCardInventory(),"Precision deal succeeds exactly once");
   view.ProcessDealerKeys(true,false,false);view.ProcessDealerKeys(true,true,true);Check(view.WristVisible,"Simultaneous A+D preserves Q");
+  var guests = (CyberCasino.GuestBehavior.GuestTableSession)t.GetField("guests",f).GetValue(terminal);
+  var observers = guests.GetSnapshot().Guests.Select(guest => guest.Id).ToArray();
+  var request = t.GetMethod("RequestOperation",f);
+  for (int check = 0; check < 2; check++)
+  {
+   if (check == 1) Check(hand.TryStartAction(new Command{Skill=Skill.StashTop},out error), "Prepare evidence");
+   for (int eventId = 0; eventId < 3 && guests.GetSnapshot().PendingInspection == null; eventId++)
+    guests.ObserveAction($"sleeve-inspection-{check}-{eventId}", observers, 100);
+   Check(guests.GetSnapshot().PendingInspection != null, "High suspicion must request an inspection");
+   hand.RequestInspection();
+   float timeBeforeInspection = hand.Remaining;
+   t.GetMethod("Tick",f).Invoke(terminal,new object[]{1f});
+   Check(hand.Inspecting && hand.Remaining == timeBeforeInspection, "Inspection pauses the hand clock");
+   request.Invoke(terminal, new object[]{"inspectContinue"});
+   Check(!hand.Inspecting && (hand.Phase == Phase.Failed) == (check == 1),
+    "A clean sleeve resumes the hand, and a hidden card confirms the violation");
+  }
   var vt=typeof(CasinoSession).Assembly.GetType("DiceTableVisual");var visual=vt.GetConstructors(f)[0].Invoke(null);try {
    var cup=(Transform)vt.GetField("cup",f).GetValue(visual);var transforms=(Transform[])vt.GetField("dice",f).GetValue(visual);var hidden=new DiceTableGame(91);hidden.BeginBetting();while(hidden.betting)hidden.Tick(3);
    for(int frame=0;frame<120;frame++){

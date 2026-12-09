@@ -90,7 +90,7 @@ public sealed class CasinoConsole
             session.TryActivateSlotSkill(SlotMachineSkill.PlantGuests);
     }
 
-    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice,
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice, Action openSettings,
         Action<Rect> drawRoulette, Action<Rect> drawBlackjack, Action<Rect> drawDuckRace, Action<Rect> drawPinball)
     {
         float scale = Scale;
@@ -105,7 +105,7 @@ public sealed class CasinoConsole
             float width = Screen.width / scale, height = Screen.height / scale;
             bool modal = !string.IsNullOrEmpty(panel);
             if (modal) Fill(new Rect(0, 0, width, height), new Color(0.065f, 0.045f, 0.06f, 0.69f));
-            DrawHeader(session, zone, width, modal, back, openPractice);
+            DrawHeader(session, zone, width, modal, back, openPractice, openSettings);
             DrawFooter(session, width, height);
             var tableArea = LiveTableArea(width, height);
             if (panel == "roulette") drawRoulette(tableArea);
@@ -130,7 +130,7 @@ public sealed class CasinoConsole
         hitArea = new GUIStyle(GUIStyle.none);
     }
 
-    void DrawHeader(CasinoSession session, string zone, float width, bool modal, Action back, Action openPractice)
+    void DrawHeader(CasinoSession session, string zone, float width, bool modal, Action back, Action openPractice, Action openSettings)
     {
         Fill(new Rect(0, 0, width, Header), Ink);
         Fill(new Rect(0, Header - 2, width, 2), Rule);
@@ -153,15 +153,15 @@ public sealed class CasinoConsole
                 else back();
             }
         }
-        if (Button(new Rect(644, 10, 112, 36), SwitchLabel, Mist)) Toggle();
+        if (CasinoGear.Button(new Rect(width - 82, 6, 40, 40))) openSettings();
         if (session.Run.active)
             Text(new Rect(478, 44, 300, 14), RunStatus(session.Run), 11, Jade);
         else if (zone == "lobby" && !modal)
             Text(new Rect(478, 44, 300, 14), session.Run.strikes >= CasinoRun.StrikeLimit
                 ? "Run ended. Choose a table to restart." : "Choose a table to begin.", 11, Jade);
-        Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
-        Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
-        Text(new Rect(width - 195, 11, 167, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
+        Text(new Rect(width - 529, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
+        Text(new Rect(width - 407, 11, 150, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
+        Text(new Rect(width - 248, 11, 153, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
     }
 
     void DrawFooter(CasinoSession session, float width, float height)

@@ -29,6 +29,8 @@ public sealed partial class PokerTableView {
     void ShowSettingsPage(string page){settingsPage=page;settingsBody.text=SettingsText(page);}
     static string SettingsText(string page)
     {
+        if (page == "HAND_RANKS_HELP" && !CasinoLanguage.Chinese)
+            return "Use the best five of seven cards. Strongest to weakest:\n\nStraight flush · Four of a kind · Full house · Flush · Straight\nThree of a kind · Two pair · One pair · High card\n\nAn ace can be high or low in a straight. Compare the ranked groups first, then the remaining cards. Identical best hands split the pot.";
         if (page != "TECHNIQUES_HELP" || CasinoLanguage.Chinese) return CasinoLanguage.T(page);
         return "Deal: drag the top card to the highlighted guest or the next community slot. Betting starts automatically.\nPeeking: A then D reveals the top seven; D then A reveals the bottom seven. Click a hidden hole or sleeve card to peek.\nSleeve: hold Q to extend your wrist. Shake a dragged card sideways twice to try storing it, or drag a sleeve card to swap or deal it.\nDeck: select a card and use A / D to reorder it. Drag a highlighted second or bottom card to attempt a controlled deal.\nTechniques: press the highlighted J, K or L before its ring drains. Hold when prompted. For precision, wait for green.\nOnly success applies the trick. Mistakes and timeouts raise suspicion. The hand clock runs during a technique.";
     }
@@ -46,8 +48,8 @@ public sealed partial class PokerTableView {
             inspectionDialog=shade.gameObject;
             var box=Panel(shade.rectTransform,"Inspection dialog",290,220,700,255,Gold,PanelFill);
             Label(box,"Heading","INSPECTION REQUESTED",24,20,650,35,24,Gold,TextAnchor.MiddleLeft,true);
-            Label(box,"Explanation","INSPECTION_PROTOTYPE_HELP",24,65,650,85,18,Ink,TextAnchor.UpperLeft);
-            MakeButton(box,"Resume after inspection",24,175,310,43,()=>SkillRequested?.Invoke("inspectContinue"),true);
+            Label(box,"Explanation","The guest asks to see your sleeve. An empty sleeve clears the inspection. A hidden card ends the hand.",24,65,650,85,18,Ink,TextAnchor.UpperLeft);
+            MakeButton(box,"Show sleeve",24,175,310,43,()=>SkillRequested?.Invoke("inspectContinue"),true);
             MakeButton(box,"Abort hand",355,175,310,43,()=>SkillRequested?.Invoke("abort"),true);
         }
         inspectionDialog.SetActive(active);
