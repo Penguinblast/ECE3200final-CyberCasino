@@ -139,7 +139,7 @@ internal sealed class CasinoVisits
     {
         if (id == Door) return entrance;
         Vector2 center = nodes[id].transform.position;
-        if (id == Mirror) return center + Vector2.down * 1.12f;
+        if (id == Mirror) return center + Vector2.down * 2.05f;
         return center + new Vector2((seat - 1) * .75f, -1.65f);
     }
 

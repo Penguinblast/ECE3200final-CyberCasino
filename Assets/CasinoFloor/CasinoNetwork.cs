@@ -13,7 +13,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     const string MarketStreet = "region.market";
     const string MarketTrader = "device.merchant";
     const string MarketExit = "exit.market";
-    static readonly Rect LobbyFrame = Rect.MinMaxRect(0f, -22.5f, 40f, 3.4f);
+    static readonly Rect LobbyFrame = Rect.MinMaxRect(-2f, -22.5f, 42f, 3.4f);
     internal const string SlotPanelId = "slots";
     readonly Dictionary<string, CasinoAnchor> nodes = new Dictionary<string, CasinoAnchor>();
     readonly List<CasinoAnchor> tables = new List<CasinoAnchor>();

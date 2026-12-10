@@ -556,7 +556,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000070}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.83333, y: -5.25, z: 0}
+  m_LocalPosition: {x: 2.75, y: -4.17, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -567,7 +567,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 7, y: 0.33333}
+  m_Size: {x: 9.5, y: 0.33}
 
 --- !u!1 &1000080
 GameObject:
@@ -583,7 +583,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000080}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.83333, y: -12.875, z: 0}
+  m_LocalPosition: {x: 2.75, y: -13.83, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -594,7 +594,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 7, y: 0.33333}
+  m_Size: {x: 9.5, y: 0.33}
 
 --- !u!1 &1000090
 GameObject:
@@ -610,7 +610,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000090}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.5, y: -9.0625, z: 0}
+  m_LocalPosition: {x: -1.83, y: -9, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -621,7 +621,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 0.33333, y: 7.79167}
+  m_Size: {x: 0.33, y: 10}
 
 --- !u!1 &1000100
 GameObject:
@@ -637,7 +637,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000100}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 36.16667, y: -5.25, z: 0}
+  m_LocalPosition: {x: 37.25, y: -4.17, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -648,7 +648,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 7, y: 0.33333}
+  m_Size: {x: 9.5, y: 0.33}
 
 --- !u!1 &1000110
 GameObject:
@@ -664,7 +664,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000110}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 36.16667, y: -12.875, z: 0}
+  m_LocalPosition: {x: 37.25, y: -13.83, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -675,7 +675,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 7, y: 0.33333}
+  m_Size: {x: 9.5, y: 0.33}
 
 --- !u!1 &1000120
 GameObject:
@@ -691,7 +691,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000120}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 39.5, y: -9.0625, z: 0}
+  m_LocalPosition: {x: 41.83, y: -9, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -702,7 +702,7 @@ BoxCollider2D:
   m_Density: 1
   m_IsTrigger: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 0.33333, y: 7.79167}
+  m_Size: {x: 0.33, y: 10}
 
 --- !u!1 &1000130
 GameObject:
@@ -1479,7 +1479,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000330}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 36.70833, y: -6.54167, z: 0}
+  m_LocalPosition: {x: 37.25, y: -5.95, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -1815,6 +1815,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1000411}
+  - component: {fileID: 1000412}
   - component: {fileID: 1000414}
   m_Layer: 0
   m_Name: Restroom Feed
@@ -1824,10 +1825,21 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000410}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.82, y: -9.05, z: 0}
+  m_LocalPosition: {x: 2.75, y: -9, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
+--- !u!212 &1000412
+SpriteRenderer:
+  m_GameObject: {fileID: 1000410}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: -990
+  m_Sprite: {fileID: 21300000, guid: 286c50d02b284362920a7f49a35893de, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
 --- !u!114 &1000414
 MonoBehaviour:
   m_GameObject: {fileID: 1000410}
@@ -1837,12 +1849,13 @@ MonoBehaviour:
   anchorId: room.restroom
   displayName: Restroom
   dealerPosition: {fileID: 0}
-  hitSize: {x: 6.94, y: 7.88}
+  hitSize: {x: 9.5, y: 10}
 --- !u!1 &1000420
 GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1000421}
+  - component: {fileID: 1000422}
   - component: {fileID: 1000424}
   m_Layer: 0
   m_Name: Office Feed
@@ -1852,10 +1865,21 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000420}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 36.18, y: -9.05, z: 0}
+  m_LocalPosition: {x: 37.25, y: -9, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
+--- !u!212 &1000422
+SpriteRenderer:
+  m_GameObject: {fileID: 1000420}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: -990
+  m_Sprite: {fileID: 21300000, guid: 581e172c80894784bdb008414ef01807, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
 --- !u!114 &1000424
 MonoBehaviour:
   m_GameObject: {fileID: 1000420}
@@ -1865,7 +1889,7 @@ MonoBehaviour:
   anchorId: room.office
   displayName: Executive Office
   dealerPosition: {fileID: 0}
-  hitSize: {x: 6.94, y: 7.88}
+  hitSize: {x: 9.5, y: 10}
 --- !u!1 &1000430
 GameObject:
   serializedVersion: 6
@@ -1881,7 +1905,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000430}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3, y: -6.42, z: 0}
+  m_LocalPosition: {x: 2.75, y: -6.15, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -1892,7 +1916,7 @@ SpriteRenderer:
   m_Materials:
   - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
   m_SortingLayerID: 0
-  m_SortingOrder: 209
+  m_SortingOrder: 155
   m_Sprite: {fileID: 21300000, guid: 9e2a12dd401846fca017fe0010251201, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_WasSpriteAssigned: 1
@@ -1921,7 +1945,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000440}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 36.65, y: -7.62, z: 0}
+  m_LocalPosition: {x: 37.25, y: -7.1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
