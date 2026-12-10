@@ -25,17 +25,21 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     StartupPrologue prologue;
     int pendingSlot;
     bool loading;
+    readonly CasinoPauseMenu audioMenu = new CasinoPauseMenu();
+    CanvasGroup startupControls;
+    float audioOpenedAt;
 
     internal static bool PracticeOpenedFromMenu { get; private set; }
 
     void Awake()
     {
-        var cameraObject = new GameObject("Startup camera", typeof(Camera));
+        var cameraObject = new GameObject("Startup camera", typeof(Camera), typeof(AudioListener));
         cameraObject.transform.SetParent(transform, false);
         var camera = cameraObject.GetComponent<Camera>();
         camera.clearFlags = CameraClearFlags.SolidColor;
         camera.backgroundColor = new Color32(21, 19, 31, 255);
         camera.cullingMask = 0;
+        CasinoAudioSettings.StartMusic(gameObject, "CasinoStartupMusic");
 
         var screen = new GameObject("Startup canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         screen.transform.SetParent(transform, false);
@@ -45,6 +49,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280, 720);
         scaler.matchWidthOrHeight = 1f;
         root = (RectTransform)screen.transform;
+        startupControls = screen.AddComponent<CanvasGroup>();
         backdrop = Place(root, "Startup backdrop", 0, 0, 1, 1);
 
         var background = Place(backdrop, "Casino exterior", 0, 0, 1, 1).gameObject.AddComponent<RawImage>();
@@ -88,12 +93,37 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     void Update()
     {
         if (loading) return;
-        if (prologue != null && prologue.Visible)
+        if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) ShowSavePicker();
-            else prologue.Tick(Time.unscaledTime);
+            if (audioMenu.IsOpen)
+            {
+                audioMenu.Back();
+                ResumeStartup();
+            }
+            else if (!savePicker.CancelIfConfirming())
+            {
+                audioOpenedAt = Time.unscaledTime;
+                startupControls.interactable = startupControls.blocksRaycasts = false;
+                audioMenu.OpenAudio();
+            }
+            return;
         }
-        else if (savePicker.Visible && Input.GetKeyDown(KeyCode.Escape) && !savePicker.CancelIfConfirming()) ShowMainPage();
+        if (!audioMenu.IsOpen && prologue != null && prologue.Visible)
+            prologue.Tick(Time.unscaledTime);
+    }
+
+    void OnGUI()
+    {
+        if (!audioMenu.IsOpen) return;
+        audioMenu.Draw();
+        if (!audioMenu.IsOpen) ResumeStartup();
+    }
+
+    void ResumeStartup()
+    {
+        startupControls.interactable = startupControls.blocksRaycasts = true;
+        if (prologue != null && prologue.Visible)
+            prologue.DelayPlayback(Time.unscaledTime - audioOpenedAt);
     }
 
     void ShowMainPage()

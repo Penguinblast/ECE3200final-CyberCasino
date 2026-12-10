@@ -25,9 +25,19 @@ internal sealed class CasinoPauseMenu
 
     internal bool IsOpen => page != Page.Closed;
 
+    internal void OpenAudio()
+    {
+        Open(null);
+        directAudio = true;
+        page = Page.Audio;
+    }
+
+    bool directAudio;
+
     internal void Open(string tableId, string rules = null)
     {
         directRules = false;
+        directAudio = false;
         dismissRules = null;
         gameId = tableId;
         customRules = rules;
@@ -46,7 +56,7 @@ internal sealed class CasinoPauseMenu
             return;
         }
         if (page == Page.Audio) CasinoAudioSettings.Save();
-        page = page == Page.Main ? Page.Closed : Page.Main;
+        page = page == Page.Main || directAudio ? Page.Closed : Page.Main;
         GUIUtility.hotControl = 0;
     }
 

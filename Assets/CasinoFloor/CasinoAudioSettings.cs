@@ -17,7 +17,7 @@ internal static class CasinoAudioSettings
 
     internal static float Music
     {
-        get => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .3f));
+        get => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .15f));
         set
         {
             if (value != Music) PlayerPrefs.SetFloat(MusicKey, value);
@@ -25,9 +25,9 @@ internal static class CasinoAudioSettings
         }
     }
 
-    internal static void StartMusic(GameObject host)
+    internal static void StartMusic(GameObject host, string resourceName = "CasinoAmbience")
     {
-        var clip = Resources.Load<AudioClip>("CasinoAmbience");
+        var clip = Resources.Load<AudioClip>(resourceName);
         if (!clip) return;
         musicSource = host.AddComponent<AudioSource>();
         musicSource.clip = clip;

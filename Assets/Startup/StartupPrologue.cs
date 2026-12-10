@@ -75,6 +75,11 @@ internal sealed class StartupPrologue
 
     internal void Hide() => root.gameObject.SetActive(false);
 
+    internal void DelayPlayback(float seconds)
+    {
+        for (int i = 0; i < shown; i++) revealedAt[i] += seconds;
+    }
+
     internal void Tick(float now)
     {
         for (int i = 0; i < shown; i++)
@@ -98,7 +103,7 @@ internal sealed class StartupPrologue
         panels[index].gameObject.SetActive(true);
         DrawReveal(index, now);
         hint.text = shown < panels.Length
-            ? (chinese ? $"点击继续 · {AdvanceDelay:0} 秒后自动推进" : $"Click to continue · Next panel in {AdvanceDelay:0} seconds")
+            ? (chinese ? "点击继续" : "Click to continue")
             : (chinese ? "点击进入赌场" : "Click to enter the casino");
     }
 
