@@ -31,6 +31,7 @@ namespace CyberCasino.Poker
                 parent.gameObject.SetActive(i < qte.Count);
                 if (i >= qte.Count) continue;
                 parent.anchoredPosition = new Vector2(156 - (qte.Count - 1) * 38 + i * 76, -36);
+                parent.localScale = Vector3.one * (1 + (i == qte.Index - 1 ? qte.Impact * .22f : 0));
                 qteKeys[i].text = qte.Key(i).ToString();
                 qteKeys[i].color = qteRings[i].color = DealerQteArt.NodeColor(qte, i);
                 qteRings[i].fillAmount = DealerQteArt.Amount(qte, i);
@@ -43,7 +44,7 @@ namespace CyberCasino.Poker
         {
             qtePanel = Panel(layout, "Technique timing", 450, 438, 380, 138, DealerQteArt.Gold, DealerQteArt.Disk);
             qteTitle = Label(qtePanel, "Technique", "", 0, 5, 376, 28, 19, Ink, TextAnchor.MiddleCenter);
-            qteHint = Label(qtePanel, "Prompt", "", 0, 103, 376, 27, 16, Ink, TextAnchor.MiddleCenter);
+            qteHint = Label(qtePanel, "Prompt", "", 0, 103, 376, 27, 20, Ink, TextAnchor.MiddleCenter);
             holdFill = Block(qtePanel, "Key hold progress", 143, 131, 0, 3, DealerQteArt.Gold).rectTransform;
             for (int i = 0; i < qteRings.Length; i++)
             {

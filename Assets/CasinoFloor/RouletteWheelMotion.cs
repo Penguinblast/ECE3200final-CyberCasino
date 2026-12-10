@@ -17,7 +17,15 @@ internal sealed partial class RouletteWheelMotion
     float captureAngle, captureRadius;
     int capturedPocket;
     int? target;
-    float WheelSpeed => Mathf.Lerp(275f, 0f, Mathf.SmoothStep(0f, 1f, Progress));
+    float speedTrim = 1f;
+    float WheelSpeed => speedTrim * Mathf.Lerp(275f, 0f, Mathf.SmoothStep(0f, 1f, Progress));
+
+    internal bool TrimSpeed(float multiplier)
+    {
+        if (!Running || Progress >= CapturePoint) return false;
+        speedTrim = Mathf.Clamp(multiplier, .8f, 1.2f);
+        return true;
+    }
     float Progress => duration <= 0f ? 0f : Mathf.Clamp01(elapsed / duration);
 
     internal bool Running { get; private set; }
@@ -43,6 +51,7 @@ internal sealed partial class RouletteWheelMotion
         if (!BallVisible) ParkBall();
         EnsurePhysics();
         elapsed = timeDebt = 0;
+        speedTrim = 1f;
         target = null;
         ResetTrickSpin();
         capturedPocket = -1;

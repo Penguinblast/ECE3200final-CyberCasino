@@ -23,13 +23,20 @@ public static class DealerQteVerification
         int count = (int)type.GetProperty("Count", Members).GetValue(qte);
         for (int i = Step(qte); i < count; i++)
         {
+            if (i > 0) Advance(qte, .25f);
             char key = (char)type.GetMethod("Key", Members).Invoke(qte, new object[] { i });
             int mask = key == 'J' ? 1 : key == 'K' ? 2 : 4;
             if ((bool)type.GetProperty("Precise", Members).GetValue(qte))
                 while (!(bool)type.GetProperty("InWindow", Members).GetValue(qte)) Advance(qte, .05f);
+            bool tapping = (bool)type.GetProperty("Tapping", Members).GetValue(qte);
             Advance(qte, .01f, mask, mask);
-            if (Active(qte) && Step(qte) == i)
-                Advance(qte, .4f, 0, mask);
+            if (tapping)
+            {
+                Advance(qte, .12f, mask, mask);
+                Advance(qte, .12f, mask, mask);
+            }
+            else if (Active(qte) && Step(qte) == i)
+                Advance(qte, .67f, 0, mask);
         }
         Check(!Active(qte) && type.GetProperty("Result", Members).GetValue(qte).ToString() == "Success",
             "Correct timed input should finish successfully");
@@ -40,8 +47,36 @@ public static class DealerQteVerification
         if (!condition) throw new InvalidOperationException(message);
     }
 
+    static void VerifyControlPatterns()
+    {
+        var type = typeof(CasinoSession).Assembly.GetType("DealerQte");
+        var state = Activator.CreateInstance(type, true);
+        var start = type.GetMethod("Start", Members);
+        var finishType = start.GetParameters()[3].ParameterType;
+        var finish = System.Linq.Expressions.Expression.Lambda(finishType,
+            System.Linq.Expressions.Expression.Constant(true),
+            System.Linq.Expressions.Expression.Parameter(finishType.GenericTypeArguments[0]),
+            System.Linq.Expressions.Expression.Parameter(typeof(int))).Compile();
+        object Pattern(string name) => Enum.Parse(start.GetParameters()[1].ParameterType, name);
+        start.Invoke(state, new object[] { "Trim", Pattern("Balance"), 1f, finish });
+        Advance(state, .31f);
+        for (int i = 0; i < 30; i++) Advance(state, .02f, 0, 2);
+        var level = type.GetProperty("Level", Members);
+        for (int i = 0; i < 30 && Active(state); i++)
+            Advance(state, .02f, 0, (float)level.GetValue(state) < .55f ? 2 : 0);
+        Check(!Active(state) && Step(state) == 1, "Balance completes after keeping the marker in the target band");
+        start.Invoke(state, new object[] { "Tap", Pattern("Tap"), 1f, finish });
+        Advance(state, .31f, 1, 1);
+        Advance(state, .2f, 0, 1);
+        Check(Active(state), "Holding does not count as repeated presses");
+        Advance(state, .1f, 1, 1);
+        Advance(state, .1f, 1, 1);
+        Check(!Active(state) && Step(state) == 1, "Three presses complete a tapping step");
+    }
+
     public static void Run()
     {
+        VerifyControlPatterns();
         DiceControllerVerification.Run();
         Debug.Log("DEALER_QTE_PASS: real dice and poker interactions, ordered key presses, held key, precision, failures and time accounting");
     }

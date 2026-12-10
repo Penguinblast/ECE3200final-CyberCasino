@@ -14,7 +14,8 @@ internal sealed partial class RouletteTable
     string visitId;
     string loadError;
     float resultVisibleUntil;
-    bool spinPressed;
+    bool spinPressed, trimUsed;
+    readonly DealerQte technique = new DealerQte();
     GUIStyle title, body, accent, button;
 
     internal bool IsShowingResult => game != null && (menu || Time.unscaledTime < resultVisibleUntil);
@@ -38,6 +39,7 @@ internal sealed partial class RouletteTable
         session = ledger;
         visitId = "roulette-" + Guid.NewGuid().ToString("N");
         ResetTablePresentation();
+        technique.Reset();
         try
         {
             game = new RouletteGame(Catalog, previouslySettled: ledger.RouletteSpinsCompleted,
@@ -55,6 +57,7 @@ internal sealed partial class RouletteTable
 
     internal void Close()
     {
+        technique.Reset();
         CloseTableAudio();
         motion.ClearBall();
         CancelSpinPress();
@@ -83,6 +86,7 @@ internal sealed partial class RouletteTable
     internal void Tick(float dt)
     {
         if(IsPaused||game==null)return;
+        technique.Tick(dt);
         TickTablePresentation(dt);
         if (!IsSpinning || HasInspection) return;
         int? pocket = motion.Update(dt);
@@ -120,13 +124,14 @@ internal sealed partial class RouletteTable
             DrawWheelCues(wheel);
             DrawTableScene(area.height);
             var input=Event.current;
-            if(!menu&&!HasInspection&&!session.Run.HasOffer&&HandleTableGesture(input.type,input.mousePosition,input.button,input.keyCode,wheel))input.Use();
+            if(!technique.Active&&!menu&&!HasInspection&&!session.Run.HasOffer&&HandleTableGesture(input.type,input.mousePosition,input.button,input.keyCode,wheel))input.Use();
             DrawTrickPanel(area.height);
             GUI.Label(new Rect(25,area.height-44,940,34),TableHint(),accent);
             if(HasInspection)DrawInspectionPrompt(leave);
             else if(game.Snapshot.Failure!=null){GUI.Box(new Rect(260,150,480,170),"");GUI.Label(new Rect(290,177,420,45),L("手法被发现，接待结束","Tampering exposed — reception ended"),title);if(GUI.Button(new Rect(330,245,340,38),T("Return to lobby"),button))leave();}
             else if(receptionEnded && Time.unscaledTime>=payoutUntil && !session.Run.HasOffer)DrawReceptionPrompt(leave);
             if(menu)DrawTableMenu(leave);
+            else DealerQteArt.Draw(new Rect(300, 165, 390, 145), technique);
         } finally {GUI.EndGroup();}
     }
 

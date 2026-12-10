@@ -32,6 +32,8 @@ internal static class DealerQteArt
     {
         if (!qte.Visible || Event.current.type != EventType.Repaint) return;
         PixelCasinoSkin.Frame(card, Disk);
+        if (qte.Impact > 0)
+            CasinoFeedOverlay.Fill(new Rect(card.x + 5, card.y + 3, (card.width - 10) * qte.Impact, 4), Green);
         var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19 };
         GUI.Label(new Rect(card.x, card.y + 6, card.width, 28), qte.Title, style);
         Color old = GUI.color;
@@ -39,6 +41,8 @@ internal static class DealerQteArt
         for (int i = 0; i < count; i++)
         {
             var rect = new Rect(card.center.x - (count - 1) * 38 - 32 + i * 76, card.y + 36, 64, 64);
+            float pulse = i == qte.Index - 1 ? qte.Impact * 6 : 0;
+            rect = new Rect(rect.x - pulse, rect.y - pulse, rect.width + pulse * 2, rect.height + pulse * 2);
             GUI.color = Track;
             GUI.DrawTexture(rect, DiskTexture);
             GUI.color = Disk;
@@ -50,10 +54,18 @@ internal static class DealerQteArt
             style.fontSize = 26;
             GUI.Label(rect, qte.Key(i).ToString(), style);
         }
-        style.fontSize = 16;
+        style.fontSize = 20;
         GUI.color = HintColor(qte);
         GUI.Label(new Rect(card.x, card.y + 106, card.width, 25), qte.Hint, style);
         GUI.color = old;
+        if (qte.Balancing)
+        {
+            var meter = new Rect(card.x + 28, card.y + 87, card.width - 56, 11);
+            CasinoFeedOverlay.Fill(meter, Track);
+            CasinoFeedOverlay.Fill(new Rect(meter.x + meter.width * .42f, meter.y, meter.width * .26f, meter.height), Green);
+            CasinoFeedOverlay.Fill(new Rect(meter.x + meter.width * qte.Level - 2, meter.y - 3, 4, 17), Color.white);
+            CasinoFeedOverlay.Fill(new Rect(meter.x, meter.yMax + 3, meter.width * qte.ControlProgress, 3), Green);
+        }
         if (qte.Active && qte.NeedsHold && qte.HoldProgress > 0)
             CasinoFeedOverlay.Fill(new Rect(card.center.x - 45, card.y + 134, 90 * qte.HoldProgress, 3), Gold);
     }

@@ -244,8 +244,10 @@ internal sealed class PokerTerminal
                 return QtePattern.Glance;
             case Skill.SecondDeal: case Skill.ControlledDeal: case Skill.ControlledCommunity:
                 return QtePattern.Precision;
-            case Skill.SwapBoard: case Skill.PreserveShuffle:
+            case Skill.SwapBoard: case Skill.PreserveShuffle: case Skill.SortTop: case Skill.Cut:
                 return QtePattern.Advanced;
+            case Skill.BuryTop: case Skill.StashTop:
+                return QtePattern.Tap;
             default:
                 return QtePattern.Standard;
         }

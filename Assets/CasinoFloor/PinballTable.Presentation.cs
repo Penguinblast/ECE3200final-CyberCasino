@@ -103,7 +103,11 @@ internal sealed partial class PinballTable
             if (Event.current.type == EventType.Repaint) DrawBoard(layout.Cabinet);
             DrawRegions(layout);
             DrawGuests(layout);
+            bool inputEnabled = GUI.enabled;
+            GUI.enabled = inputEnabled && !technique.Active;
             DrawControls(layout);
+            GUI.enabled = inputEnabled;
+            DealerQteArt.Draw(new Rect(area.width * .5f - 195, 70, 390, 145), technique);
         }
         finally { GUI.matrix = previous; }
     }
@@ -232,8 +236,14 @@ internal sealed partial class PinballTable
         var tool = new Rect(row.x, row.y - 44, row.width * 2 + 10, 36);
         string name = T(SkillName(skill)) + F(" · exposure +{0}", SkillExposure(skill, session.Run));
         if (DrawButton(tool, name + (Chinese ? "  ·  更换" : "  ·  Change"))) selectedTool = null;
-        if (DrawButton(row, "Left")) TryUseSkill(skill, PinballSide.Left);
-        if (DrawButton(second, "Right")) TryUseSkill(skill, PinballSide.Right);
+        if (DrawButton(row, "Left")) StartTechnique(PinballSide.Left);
+        if (DrawButton(second, "Right")) StartTechnique(PinballSide.Right);
+
+        void StartTechnique(PinballSide side)
+        {
+            technique.Start(T(SkillName(skill)), skill == PinballSkill.Magnet ? QtePattern.Balance : QtePattern.Tap,
+                session.Run.WorkMultiplier, (result, _) => result == QteResult.Success && TryUseSkill(skill, side));
+        }
     }
 
     static string SkillName(PinballSkill skill) => skill == PinballSkill.Deflector ? "Deflector" : "Magnet pulse";

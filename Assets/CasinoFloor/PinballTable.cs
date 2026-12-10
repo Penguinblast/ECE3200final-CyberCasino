@@ -55,8 +55,12 @@ internal sealed partial class PinballTable
         }
     }
 
+    readonly DealerQte technique = new DealerQte();
+    internal void TickTechnique(float seconds) => technique.Tick(seconds);
+
     internal void Close()
     {
+        technique.Reset();
         board?.Dispose();
         board = null;
         session = null;
@@ -175,6 +179,7 @@ internal sealed partial class PinballTable
 
     internal void FixedTick(float seconds)
     {
+        if (technique.Active) return;
         if (game == null || HasInspection) return;
         if (launchRequested)
         {

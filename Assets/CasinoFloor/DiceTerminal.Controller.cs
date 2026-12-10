@@ -71,7 +71,7 @@ internal sealed partial class DiceTerminal
         {
             controlFeedbackUntil = 0;
             StartDiceSleight(typeId == 3 ? L("机械骰微调", "Mechanical adjustment") : L("数码骰调点", "Digital adjustment"),
-                QtePattern.Quick, false, () => ApplyControllerAdjustment(die, typeId, direction));
+                QtePattern.Tap, false, () => ApplyControllerAdjustment(die, typeId, direction));
             return true;
         }
         controlFeedbackUntil = Time.unscaledTime + 1.6f;

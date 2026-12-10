@@ -20,12 +20,15 @@ internal sealed partial class BlackjackTable
     static readonly Color RedSuit = new Color32(153, 47, 65, 255);
     static readonly string[] Suits = { "♣", "♦", "♥", "♠" };
 
+    readonly DealerQte technique = new DealerQte();
     GUIStyle title, body, accent, centered, cardFace, smallCardFace, button;
 
     internal void Draw(Rect area, Action leave)
     {
         EnsureStyles();
         GUI.BeginGroup(area);
+        bool inputEnabled = GUI.enabled;
+        GUI.enabled = inputEnabled && !technique.Active;
         try
         {
             Fill(new Rect(0, 0, area.width, area.height), Ink);
@@ -62,6 +65,7 @@ internal sealed partial class BlackjackTable
             float seatWidth = (right - 24f - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
             var dealerArea = new Rect(24, 88, right - 24 - gap - skillWidth, 200);
             Rect? flightTarget = null;
+            PixelCasinoSkin.Draw(new Rect(8, 264, area.width - 16, area.height - 310), "PokerFelt", ScaleMode.StretchToFill);
             DrawDealer(dealerArea, ref flightTarget);
             DrawShoeControls(new Rect(dealerArea.xMax + gap, dealerArea.y, skillWidth, dealerArea.height));
             foreach (GuestState guest in snapshot.Guests)
@@ -74,7 +78,12 @@ internal sealed partial class BlackjackTable
             if (flightTarget.HasValue && cardInFlight is CardFlight flight)
                 DrawFlyingCard(ShoeCardSlot(dealerArea), flightTarget.Value, flight.Face);
         }
-        finally { GUI.EndGroup(); }
+        finally
+        {
+            GUI.enabled = inputEnabled;
+            DealerQteArt.Draw(new Rect(area.width * .5f - 195, 290, 390, 145), technique);
+            GUI.EndGroup();
+        }
     }
 
     void DrawDealer(Rect area, ref Rect? flightTarget)
@@ -137,20 +146,27 @@ internal sealed partial class BlackjackTable
         int seatIndex = guest.Seat - 1;
         bool active = (CanDealNext ? NextRecipient()?.Seat : game.ActiveGuest?.Seat ?? highlightedSeat) == seatIndex;
         bool isWishGuest = guest.Id == wishGuestId && session.Tracks(BlackjackGame.AnchorId);
-        Fill(area, active ? Color.Lerp(Slate, Felt, .65f) : Slate);
+        if (active) Fill(new Rect(area.x + 6, area.y + 3, area.width - 12, 95), new Color(.16f, .22f, .20f, .75f));
         Fill(new Rect(area.x, area.y, area.width, 2), active ? Jade : isWishGuest ? Gold : Rule);
         var seat = game.Seats.FirstOrDefault(entry => entry.Seat == seatIndex);
         var seatResult = game.SeatSettlements.FirstOrDefault(entry => entry.Seat == seatIndex);
         float x = area.x + 12, w = area.width - 24;
         string name = T(guest.Name);
         if (isWishGuest) name += " · " + T("Wish guest");
-        if (guest.Name == session.SeatName(BlackjackGame.AnchorId))
-            CasinoCharacterArt.DrawPortrait(new Rect(area.xMax - 42, area.y + 5, 34, 40),
-                CasinoCharacterArt.SpriteFor(session.SeatLook), true);
+        var portrait = guest.Name == session.SeatName(BlackjackGame.AnchorId)
+            ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
+        CasinoCharacterArt.DrawPortrait(new Rect(area.xMax - 95, area.y - 13, 67, 108), portrait);
+        float alert = Mathf.Clamp01((float)guest.Alertness / 100) * 78;
+        Fill(new Rect(area.xMax - 18, area.y, 5, 78), PixelCasinoSkin.Rule);
+        Fill(new Rect(area.xMax - 18, area.y + 78 - alert, 5, alert), PixelCasinoSkin.Alert);
         GUI.Label(new Rect(x, area.y + 9, w, 24), name, accent);
         GUI.Label(new Rect(x, area.y + 33, w, 22), GuestTraits(guest.Personality), body);
-        GUI.Label(new Rect(x, area.y + 54, w, 23), F("Chip balance: {0}", guest.Chips), body);
-        GUI.Label(new Rect(area.xMax - 136, area.y + 54, 124, 23), F("Alert {0}/100", guest.Alertness.ToString("0.#")), body);
+        var cash = new Rect(x, area.y + 58, 85, 17);
+        int chipCount = Mathf.Clamp(Mathf.CeilToInt(guest.Chips / 30f), 0, 20);
+        for (int chip = 0; chip < chipCount; chip++)
+            Fill(new Rect(cash.x + chip / 5 * 16, cash.yMax - chip % 5 * 3, 13, 3), chip % 2 == 0 ? Gold : Rose);
+        if (cash.Contains(Event.current.mousePosition))
+            GUI.Label(new Rect(cash.xMax, cash.y - 7, 140, 25), F("Chip balance: {0}", guest.Chips), body);
         string wager = seat != null ? F("Wagers: {0} chips", seat.CommittedWager) : T(guest.HasLeft ? "Left the table" : "No wager");
         if (recorded && seatResult != null) wager = F("{0} · Net {1}", wager, Signed(seatResult.ChipDelta));
         GUI.Label(new Rect(x, area.y + 77, w, 22), wager, body);
@@ -326,7 +342,13 @@ internal sealed partial class BlackjackTable
     void DrawSkillButton(float x, float y, BlackjackSkill skill, string label, int charges)
     {
         BlackjackSkillBlock block = GetSkillBlock(skill);
-        if (Button(new Rect(x, y, 192, 27), F(label, charges), block == BlackjackSkillBlock.None)) TryStartSkill(skill);
+        if (Button(new Rect(x, y, 192, 27), F(label, charges), block == BlackjackSkillBlock.None))
+        {
+            var pattern = skill == BlackjackSkill.PeekShoe ? QtePattern.Glance :
+                skill == BlackjackSkill.DivertHit ? QtePattern.Precision : QtePattern.Tap;
+            technique.Start(T(label).Replace("{0}", charges.ToString()), pattern, session.Run.WorkMultiplier,
+                (result, _) => result == QteResult.Success && TryStartSkill(skill));
+        }
         GUI.Label(new Rect(x, y + 27, 192, 22), block == BlackjackSkillBlock.None
             ? T("Available now")
             : T(SkillBlockLabel(block)), body);

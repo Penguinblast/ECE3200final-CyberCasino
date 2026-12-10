@@ -119,7 +119,11 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
         visitor.Update(crowd.visits.AtMirror, Session.WishActive, PlayPaused ? 0f : Time.deltaTime);
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
-        if (!PlayPaused) blackjack.Tick(Time.unscaledDeltaTime);
+        if (!PlayPaused)
+        {
+            blackjack.Tick(Time.unscaledDeltaTime);
+            pinball.TickTechnique(Time.unscaledDeltaTime);
+        }
         if (focused) duckRace.Tick(Time.unscaledDeltaTime);
         if (focused && !applicationPaused) dice?.Tick(Time.unscaledDeltaTime);
         if (poker != null) {

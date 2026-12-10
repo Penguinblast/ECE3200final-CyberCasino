@@ -28,8 +28,8 @@ public static class DicePresentationVerification {
    Check(guide()=="Technique","Guide explains QTE");
    DealerQteVerification.Advance(qte,.40f,1,1);
    Check(game.equipment[1]==0&&game.sleeve[0]==1,"One key cannot apply the swap");
-   DealerQteVerification.Advance(qte,.10f,2,2);
-   DealerQteVerification.Advance(qte,.10f,4,4);
+   DealerQteVerification.Advance(qte,.25f,2,2);
+   DealerQteVerification.Advance(qte,.25f,4,4);
    Check(game.equipment[1]==1&&game.sleeve[0]==0&&game.dice[0]==first&&game.dice[2]==third&&game.Funds==balance,
      "Success swaps only the chosen dice without affecting funds");
    Check(guide()=="Ready"&&!hint().Contains("Q"),"Used swap is not advertised again");

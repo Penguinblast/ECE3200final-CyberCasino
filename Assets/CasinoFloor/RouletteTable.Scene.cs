@@ -19,6 +19,7 @@ internal sealed partial class RouletteTable {
   ResetSpinPresentation();
  }
  void ResetSpinPresentation(){
+  trimUsed=false;
   betWait=1.8f;payoutUntil=0;ballChanged=tiltChanged=false;ballSleeve=false;chipFlights.Clear();Array.Clear(betAmounts,0,2);
   for(int i=0;i<2;i++){betOptions[i]=speech[i]="";speechUntil[i]=0;if(game!=null){cashShown[i]=game.Snapshot.Guests[i].Chips;alertShown[i]=(float)game.Snapshot.Guests[i].Alertness;}}
  }
@@ -92,6 +93,18 @@ internal sealed partial class RouletteTable {
  bool HandleTableGesture(EventType type,Vector2 pointer,int buttonIndex,KeyCode key,Rect wheel){
   if(game==null||game.Snapshot.Failure!=null||receptionEnded||Time.unscaledTime<payoutUntil)return false;
   if(type==EventType.KeyDown){
+   if ((key == KeyCode.UpArrow || key == KeyCode.DownArrow) && IsSpinning && !trimUsed && motion.SecondsRemaining > 3f)
+   {
+    float multiplier = key == KeyCode.UpArrow ? 1.18f : .82f;
+    trimUsed = technique.Start(L("轮盘调速", "Wheel speed trim"), QtePattern.Balance, session.Run.WorkMultiplier,
+     (result, _) =>
+     {
+      if (result != QteResult.Success || !motion.TrimSpeed(multiplier)) return false;
+      ApplyTrickRisk(7);
+      return true;
+     });
+    return trimUsed;
+   }
    if(key==KeyCode.Q&&!IsSpinning&&!game.BetweenSpins){ballSleeve=!ballSleeve;CancelSpinPress();return true;}
    if((key==KeyCode.A||key==KeyCode.D)&&!IsSpinning&&!game.BetweenSpins){CancelSpinPress();sector=(sector+(key==KeyCode.A?3:1))%4;motion.ConfigureBias(ballKind,sector,tilted);return true;}
    if(key==KeyCode.T&&!IsSpinning&&!game.BetweenSpins&&!tiltChanged){CancelSpinPress();tilted=!tilted;tiltChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(7);return true;}
@@ -140,6 +153,8 @@ internal sealed partial class RouletteTable {
   if(game.BetweenSpins)return L("点击桌上转盘，继续下一轮 · 空格也可","Click the table wheel for the next spin · Or Space");
   if(ballSleeve)return L("点击要换入的小球 · 换球会增加警觉","Choose a ball · Changing balls raises suspicion");
   if(motion.CanShift)return L("落点窗口：现在按 ← / →，偏移一格","Landing window: press ← / → to shift one pocket");
+  if (IsSpinning && !trimUsed && motion.SecondsRemaining > 3f)
+   return L("↑ 加速 / ↓ 减速：进入控速判定", "↑ Faster / ↓ Slower: start speed control");
   if(IsSpinning)return motion.ShiftUsed?L("偏移已执行，等待落点","Shift used — waiting for the result"):L("小球旋转中，减速时可用 ← / →","Ball spinning — use ← / → as it slows");
   return game.CanSpin?L("点击轮盘中心开转 · 机关只改变倾向，不保证命中","Click the wheel hub to spin · Bias never guarantees a hit"):L("顾客正在自主下注 · 可双击劝注","Guests are placing bets · Double-click to encourage");
  }

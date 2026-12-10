@@ -2,14 +2,23 @@ using System;
 using UnityEngine;
 
 internal enum QteResult { Success, WrongKey, Timeout, Interrupted }
-internal enum QtePattern { Quick, Glance, Standard, Precision, Advanced }
+internal enum QtePattern { Quick, Glance, Standard, Precision, Advanced, Tap, Balance }
 
 internal sealed class DealerQte
 {
     internal const float ReadyTime = .30f;
     internal const float FeedbackTime = .85f;
     internal static readonly KeyCode[] Keys = { KeyCode.J, KeyCode.K, KeyCode.L };
-    const float HoldTime = .38f;
+    internal const float StepGap = .24f;
+    internal const float HoldTime = .65f;
+    float impact, balance, steady;
+    int taps;
+    QtePattern mode;
+    internal float Impact => impact;
+    internal bool Balancing => Active && mode == QtePattern.Balance;
+    internal float Level => balance;
+    internal float ControlProgress => steady / .38f;
+    internal bool Tapping => mode == QtePattern.Tap || mode == QtePattern.Advanced && Index == 1;
 
     Action afterSuccess;
     Func<QteResult, int, bool> complete;
@@ -36,8 +45,14 @@ internal sealed class DealerQte
     internal bool Start(string title, QtePattern pattern, float workMultiplier, Func<QteResult, int, bool> finish)
     {
         if (Active || finish == null) return false;
+        mode = pattern;
+        impact = 0;
         switch (pattern)
         {
+            case QtePattern.Balance:
+                sequence = "K"; duration = 2.7f; break;
+            case QtePattern.Tap:
+                sequence = "J"; duration = 1.35f; break;
             case QtePattern.Quick:
                 sequence = "JK"; duration = 1.3f; break;
             case QtePattern.Glance:
@@ -45,7 +60,7 @@ internal sealed class DealerQte
             case QtePattern.Precision:
                 sequence = "KJL"; duration = 1.2f; break;
             case QtePattern.Advanced:
-                sequence = "JLKL"; duration = .85f; break;
+                sequence = "JLKL"; duration = 1.25f; break;
             default:
                 sequence = "JKL"; duration = 1f; break;
         }
@@ -78,6 +93,7 @@ internal sealed class DealerQte
 
     internal void Advance(float dt, int pressed, int held)
     {
+        impact = Mathf.Max(0, impact - dt * 4f);
         if (!Active)
         {
             Feedback = Mathf.Max(0, Feedback - dt);
@@ -101,6 +117,23 @@ internal sealed class DealerQte
         if ((pressed & ~expected) != 0)
         {
             Finish(QteResult.WrongKey);
+            return;
+        }
+        if (Balancing)
+        {
+            balance = Mathf.Clamp01(balance + ((held & expected) != 0 ? .95f : -.75f) * dt);
+            if (balance >= .42f && balance <= .68f) steady += dt;
+            else steady = 0;
+            if (steady >= .38f) PassStep();
+            return;
+        }
+        if (Tapping)
+        {
+            if ((pressed & expected) != 0)
+            {
+                impact = 1;
+                if (++taps == 3) PassStep();
+            }
             return;
         }
         if (!holding && (pressed & expected) != 0)
@@ -147,13 +180,16 @@ internal sealed class DealerQte
         remaining = duration;
         heldFor = 0;
         holding = false;
+        taps = 0;
+        balance = steady = 0;
     }
 
     void PassStep()
     {
+        impact = 1;
         Index++;
         if (Index == Count) Finish(QteResult.Success);
-        else BeginStep();
+        else { BeginStep(); lead = StepGap; }
     }
 
     void Finish(QteResult result)
@@ -169,10 +205,12 @@ internal sealed class DealerQte
     }
 
     internal string Hint => !Active ? ResultText :
-        leading ? Local("准备", "Get ready") :
-        NeedsHold ? Local("按住当前键", "Hold the highlighted key") :
-        Precise ? (InWindow ? Local("现在按", "Press now") : Local("等圆环变绿", "Wait for green")) :
-        Local("按亮起的键", "Press the highlighted key");
+        leading ? Local("准备", "GET READY") :
+        Balancing ? Local("按住 K 加速，松开减速", "HOLD K TO RISE · RELEASE TO FALL") :
+        Tapping ? Local("连点三次", "TAP THREE TIMES") + $"  {taps}/3" :
+        NeedsHold ? Local("长按", "HOLD") + $"  {Key(Index)}  {Mathf.RoundToInt(HoldProgress * 100)}%" :
+        Precise ? (InWindow ? Local("现在按", "NOW") : Local("等待绿区", "WAIT FOR GREEN")) :
+        Local("短按", "TAP") + $"  {Key(Index)}";
 
     string ResultText => Result == QteResult.Success ? Local("成功", "Success") :
         Result == QteResult.WrongKey ? Local("失误 · 手法未生效", "Mistake · trick failed") :

@@ -84,6 +84,7 @@ internal sealed partial class BlackjackTable
 
     internal void Close()
     {
+        technique.Reset();
         session = null;
         guests = null;
         snapshot = null;
@@ -152,6 +153,12 @@ internal sealed partial class BlackjackTable
 
     internal void Tick(float seconds)
     {
+        if (technique.Active)
+        {
+            technique.Tick(seconds);
+            return;
+        }
+        technique.Tick(seconds);
         if (game == null || game.Phase == BlackjackPhase.Betting || game.Phase == BlackjackPhase.Voided || recorded || seconds <= 0f) return;
         if (IsDealing)
         {
