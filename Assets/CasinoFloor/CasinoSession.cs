@@ -269,6 +269,15 @@ public sealed partial class CasinoSession
     }
 
     public int Credits => state.credits;
+
+    internal void AddCheatCredits()
+    {
+        const int amount = 10000;
+        if (IsPractice || state.endingStarted || Credits > int.MaxValue - amount) return;
+        state.credits += amount;
+        Save();
+    }
+
     internal const int FactoryResetPrice = 10000;
     internal bool MetJohnny => state.metJohnny;
     internal bool OwnsFactoryReset => state.ownsFactoryReset;

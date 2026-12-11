@@ -126,6 +126,10 @@ public sealed class CasinoNetwork : MonoBehaviour
             HandleFloorInput(Input.mousePosition, false, true);
             return;
         }
+        if (!PlayPaused && Input.GetKey(KeyCode.Z) && Input.GetKey(KeyCode.B) && Input.GetKey(KeyCode.J)
+            && (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.B) || Input.GetKeyDown(KeyCode.J)))
+            Session.AddCheatCredits();
+
         if (Panel == JohnnyPanel)
         {
             if (!PlayPaused) console.TickJohnny(Session, Time.unscaledDeltaTime, Input.GetKeyDown(KeyCode.Space));

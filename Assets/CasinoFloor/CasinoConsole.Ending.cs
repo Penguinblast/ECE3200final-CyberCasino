@@ -35,7 +35,8 @@ public sealed partial class CasinoConsole
         finale = resume ? Finale.Comic : Finale.Flash;
         phaseAge = 0;
         panelCount = 1;
-        CasinoAudioSettings.EndConversation();
+        // Keep Johnny's track running through the comic and signature.
+        if (resume) CasinoAudioSettings.BeginConversation();
     }
 
     internal void TickEnding(float dt, bool advance)

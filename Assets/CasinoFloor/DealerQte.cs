@@ -69,6 +69,7 @@ internal sealed class DealerQte
         {
             for (int i = 0; i < Keys.Length; i++)
             {
+                if (Keys[i] == KeyCode.J && Input.GetKey(KeyCode.Z) && Input.GetKey(KeyCode.B)) continue;
                 if (Input.GetKeyDown(Keys[i])) pressed |= 1 << i;
                 if (Input.GetKey(Keys[i])) held |= 1 << i;
             }
