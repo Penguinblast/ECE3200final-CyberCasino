@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using DealerPrototype;
 
@@ -7,7 +8,7 @@ static class BlackjackTests
 {
     static int checks;
 
-    public static void Main()
+    public static void Main(string[] args)
     {
         BetsAndDealOrder();
         SeveralAces();
@@ -27,8 +28,95 @@ static class BlackjackTests
         SplitAcesGetOneCard();
         DoubleDrawsExactlyOnce();
         ExtraWagerLegality();
+        HitStrategy(args[0]);
+        TargetedStrategyTraining();
         SeededRounds();
         Console.WriteLine("PASS: " + checks + " blackjack checks (including 64 seeded rounds)");
+    }
+
+    static void HitStrategy(string path)
+    {
+        string asset = File.ReadAllText(path);
+        var generated = BlackjackHitStrategy.Parse(asset);
+        Check(generated != null && generated.Serialize() == asset.Replace("\r\n", "\n"),
+            "The shipped Unity resource is a versioned strategy table");
+        var hardThirteen = new BlackjackHandValue(FixedDeck("TC", "3C").Take(2).ToArray());
+        var softThirteen = new BlackjackHandValue(FixedDeck("AC", "2C").Take(2).ToArray());
+        Card five = FixedDeck("5C").First();
+        Card ten = FixedDeck("TS").First();
+        Card queen = FixedDeck("QD").First();
+        Card ace = FixedDeck("AS").First();
+        Check(!BlackjackGuestPolicy.ShouldHit(hardThirteen, five, "胆大", generated) &&
+            BlackjackGuestPolicy.ShouldHit(hardThirteen, ten, "", generated) &&
+            BlackjackGuestPolicy.ShouldHit(softThirteen, five, "", generated),
+            "The shipped policy stands on hard 13 vs 5 and hits hard 13 vs 10 and soft 13 vs 5");
+        Check(generated.TryChooseHit(hardThirteen, ten, 0, out bool hitHard) && hitHard &&
+            generated.TryChooseHit(softThirteen, five, 0, out bool hitSoft) && hitSoft,
+            "The generated resource supports hard 13 vs 10 and soft 13 vs 5 directly");
+        int key = BlackjackHitStrategy.Key(hardThirteen, ten);
+        Check(key == BlackjackHitStrategy.Key(hardThirteen, queen) && key != BlackjackHitStrategy.Key(hardThirteen, ace) &&
+            BlackjackHitStrategy.Key(hardThirteen, five) != BlackjackHitStrategy.Key(softThirteen, five),
+            "Ten-value faces share a strategy column and ace and soft hands have their own cells");
+
+        var sample = BlackjackHitStrategy.Parse("blackjack-hit-v1\n" + key + ",s\n");
+        Check(!BlackjackGuestPolicy.ShouldHit(hardThirteen, ten, "", sample) &&
+            !BlackjackGuestPolicy.ShouldHit(hardThirteen, ten, "谨慎", sample) &&
+            BlackjackGuestPolicy.ShouldHit(hardThirteen, ten, "胆大", sample),
+            "A near-equivalent cell lets personality break the tie");
+        sample.Set(key, 'S');
+        Check(!BlackjackGuestPolicy.ShouldHit(hardThirteen, ten, "胆大", sample),
+            "A supported direction overrides personality across the table");
+        Check(!sample.TryChooseHit(hardThirteen, five, 0, out _) &&
+            BlackjackGuestPolicy.ShouldHit(hardThirteen, five, "胆大", sample) ==
+            BlackjackGuestPolicy.ShouldHit(hardThirteen, five, "胆大"),
+            "An absent cell uses the legacy decision for that personality");
+        Check(BlackjackHitStrategy.Parse("wrong-version\n") == null &&
+            BlackjackHitStrategy.Parse("blackjack-hit-v1\n130,H\n130,S\n") == null,
+            "Unsupported or malformed resources fall back as a whole");
+    }
+
+    static void TargetedStrategyTraining()
+    {
+        var rareFallback = new BlackjackMonteCarlo.Estimate();
+        var commonFallback = new BlackjackMonteCarlo.Estimate();
+        var clearMistake = new BlackjackMonteCarlo.Estimate();
+        var nearTie = new BlackjackMonteCarlo.Estimate();
+        var noisy = new BlackjackMonteCarlo.Estimate();
+
+        AddObservation(rareFallback, true, 0.90);
+        for (int round = 0; round < 40; round++)
+        {
+            AddObservation(commonFallback, true, 0.02);
+            AddObservation(clearMistake, false, 0.18);
+            AddObservation(nearTie, false, 0.005);
+            AddObservation(noisy, false, round % 2 == 0 ? 1 : -0.9);
+        }
+
+        bool[] selected = BlackjackMonteCarlo.SelectTargets(
+            new[] { rareFallback, commonFallback, clearMistake, nearTie }, 10, 0.01, 2);
+        Check(!selected[0] && selected[1] && selected[2] && !selected[3],
+            "Targeting reserves space for a common fallback and penalizes rare or low-impact observations");
+        Check(BlackjackMonteCarlo.UpdatedChoice('H', clearMistake, true, 10, 0.04, 0.01) == 'S' &&
+            BlackjackMonteCarlo.UpdatedChoice('\0', clearMistake, true, 10, 0.04, 0.01) == 'S',
+            "Reliable, valuable improvements replace both existing actions and fallbacks");
+        Check(BlackjackMonteCarlo.UpdatedChoice('H', clearMistake, false, 10, 0.04, 0.01) == 'H' &&
+            BlackjackMonteCarlo.UpdatedChoice('H', clearMistake, true, 10, 0.04, 0.20) == 'H' &&
+            BlackjackMonteCarlo.UpdatedChoice('h', nearTie, true, 10, 0.04, 0.01) == 'h',
+            "Untargeted actions, gains below the configured minimum, and personality ties stay intact");
+        Check(BlackjackMonteCarlo.UpdatedChoice('\0', rareFallback, true, 10, 0.04, 0.01) == '\0' &&
+            BlackjackMonteCarlo.UpdatedChoice('\0', noisy, true, 10, 0.04, 0.01) == '\0',
+            "Uncertain observations preserve the existing fallback");
+        Check(BlackjackMonteCarlo.CanPromote(0.01, -0.04, -0.05) &&
+            !BlackjackMonteCarlo.CanPromote(0, -0.04, -0.05) &&
+            !BlackjackMonteCarlo.CanPromote(0.01, -0.06, -0.05),
+            "Release requires both a positive holdout lower bound and acceptable skill availability");
+    }
+
+    static void AddObservation(BlackjackMonteCarlo.Estimate estimate, bool fallback, double standGain)
+    {
+        var sample = new BlackjackMonteCarlo.RoundSample();
+        sample.Add(true, fallback, 0, standGain);
+        estimate.AddRound(sample);
     }
 
     static void BetsAndDealOrder()
@@ -320,7 +408,8 @@ static class BlackjackTests
     static void SplitAcesGetOneCard()
     {
         var game = WithBankroll(20, "AC", "9C", "AD", "8C", "TC", "9D", "3C");
-        Check(game.TrySplit(0) && game.TryDealNext() && game.CardsRemaining == 47 &&
+        Check(BlackjackGuestPolicy.ApplyWagerAction(game, "") == BlackjackDealRequest.Split &&
+            game.TryDealNext() && game.CardsRemaining == 47 &&
             game.ActiveHandIndex == 1 && !game.TryRequestGuestHit(0) && !game.TryApplySkill(BlackjackSkill.DivertHit, false) &&
             game.TryDealNext() && !game.TryDealNext() && game.ActiveHand == null && game.CardsRemaining == 46,
             "Each split ace receives exactly one card, with no further guest action");
@@ -341,7 +430,8 @@ static class BlackjackTests
         Result(busted, 0, BlackjackOutcome.Loss, -20);
 
         var live = WithBankroll(20, "5C", "9C", "6D", "8C", "7C", "TC");
-        Check(live.TryDouble(0) && live.TryDealNext() && !live.TryDealNext() && live.Seats[0].Value.Total == 18 &&
+        Check(BlackjackGuestPolicy.ApplyWagerAction(live, "") == BlackjackDealRequest.Double &&
+            live.TryDealNext() && !live.TryDealNext() && live.Seats[0].Value.Total == 18 &&
             live.CardsRemaining == 47 && live.TryStandDealer() && live.TrySettle() && live.HasValidCardInventory(),
             "A surviving double still stands after one card");
         Result(live, 0, BlackjackOutcome.Win, 20);

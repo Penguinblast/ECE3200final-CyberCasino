@@ -11,6 +11,10 @@ $assets = Join-Path $PSScriptRoot '..\..\Assets'
 $sources = @(
     (Join-Path $assets 'DealerPrototype\Runtime\Poker.cs')
     (Join-Path $assets 'CasinoFloor\BlackjackGame.cs')
+    (Join-Path $assets 'CasinoFloor\BlackjackGuestPolicy.cs')
+    (Join-Path $assets 'CasinoFloor\BlackjackHitStrategy.cs')
+    (Join-Path $PSScriptRoot 'BlackjackMonteCarlo.cs')
+    (Join-Path $PSScriptRoot 'BlackjackTargetedTraining.cs')
     (Join-Path $PSScriptRoot 'BlackjackTests.cs')
 )
 $output = Join-Path ([System.IO.Path]::GetTempPath()) ('CyberCasino.BlackjackTests-' + [Guid]::NewGuid() + '.exe')
@@ -18,7 +22,7 @@ $output = Join-Path ([System.IO.Path]::GetTempPath()) ('CyberCasino.BlackjackTes
 try {
     & $mono $compiler /nologo /optimize+ /warnaserror '/main:BlackjackTests' "/out:$output" @sources
     if ($LASTEXITCODE -ne 0) { throw 'Blackjack test compilation failed' }
-    & $mono $output
+    & $mono $output (Join-Path $assets 'Resources\BlackjackHitStrategy.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Blackjack tests failed' }
 } finally {
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
