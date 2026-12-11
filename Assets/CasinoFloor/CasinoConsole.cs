@@ -4,16 +4,16 @@ using UnityEngine;
 using static CasinoLanguage;
 
 // The floor controller owns navigation. The console handles its pointer targets before the map.
-public sealed class CasinoConsole
+public sealed partial class CasinoConsole
 {
-    static readonly Color Ink = new Color32(11, 20, 29, 255);
-    static readonly Color Slate = new Color32(20, 33, 44, 255);
-    static readonly Color Rule = new Color32(61, 82, 92, 255);
-    static readonly Color Paper = new Color32(236, 238, 220, 255);
-    static readonly Color Mist = new Color32(161, 184, 186, 255);
-    static readonly Color Jade = new Color32(92, 228, 194, 255);
-    static readonly Color Gold = new Color32(250, 195, 109, 255);
-    static readonly Color Rose = new Color32(245, 145, 145, 255);
+    static readonly Color Ink = PixelCasinoSkin.Ink;
+    static readonly Color Slate = PixelCasinoSkin.Slate;
+    static readonly Color Rule = PixelCasinoSkin.Rule;
+    static readonly Color Paper = PixelCasinoSkin.Paper;
+    static readonly Color Mist = PixelCasinoSkin.Muted;
+    static readonly Color Jade = PixelCasinoSkin.Mint;
+    static readonly Color Gold = PixelCasinoSkin.Gold;
+    static readonly Color Rose = PixelCasinoSkin.Alert;
     const float Header = 58f;
     const float Footer = 48f;
     static readonly Rect SlotEdgeDecrease = new Rect(141, 22, 26, 24);
@@ -29,6 +29,7 @@ public sealed class CasinoConsole
     static readonly string[][] BaccaratRanks = { new[] { "3", "2", "5", "3" }, new[] { "3", "4", "4", "2" }, new[] { "4", "5", "3", "4" } };
     readonly Dictionary<string, int> lastModes = new Dictionary<string, int>();
     readonly Dictionary<string, string> receipts = new Dictionary<string, string>();
+    internal Action RulesRequested;
     GUIStyle lettering;
     GUIStyle hitArea;
     float tableResultVisibleUntil;
@@ -50,7 +51,7 @@ public sealed class CasinoConsole
         return new Rect((width - tableWidth) * .5f, Header + (availableHeight - tableHeight) * .5f, tableWidth, tableHeight);
     }
 
-    internal static Rect SlotQuickArea(float width) => new Rect((width - 542f) / 2f, Header + 9f, 542f, 54f);
+    internal static Rect SlotQuickArea(float width) => new Rect(width - 557f, Header + 9f, 542f, 54f);
 
     internal static Rect SlotSkillButton(float panelHeight, SlotMachineSkill skill) =>
         new Rect(skill == SlotMachineSkill.PayoutSkim ? 28f : 510f, panelHeight - 48f, 462f, 36f);
@@ -90,7 +91,7 @@ public sealed class CasinoConsole
             session.TryActivateSlotSkill(SlotMachineSkill.PlantGuests);
     }
 
-    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice,
+    public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice, Action openSettings,
         Action<Rect> drawRoulette, Action<Rect> drawBlackjack, Action<Rect> drawDuckRace, Action<Rect> drawPinball)
     {
         float scale = Scale;
@@ -104,8 +105,8 @@ public sealed class CasinoConsole
         {
             float width = Screen.width / scale, height = Screen.height / scale;
             bool modal = !string.IsNullOrEmpty(panel);
-            if (modal) Fill(new Rect(0, 0, width, height), new Color(0.025f, 0.05f, 0.08f, 0.69f));
-            DrawHeader(session, zone, width, modal, back, openPractice);
+            if (modal) Fill(new Rect(0, 0, width, height), new Color(0.065f, 0.045f, 0.06f, 0.69f));
+            DrawHeader(session, zone, width, modal, table, back, openPractice, openSettings);
             DrawFooter(session, width, height);
             var tableArea = LiveTableArea(width, height);
             if (panel == "roulette") drawRoulette(tableArea);
@@ -130,10 +131,10 @@ public sealed class CasinoConsole
         hitArea = new GUIStyle(GUIStyle.none);
     }
 
-    void DrawHeader(CasinoSession session, string zone, float width, bool modal, Action back, Action openPractice)
+    void DrawHeader(CasinoSession session, string zone, float width, bool modal, bool atTable, Action back, Action openPractice, Action openSettings)
     {
         Fill(new Rect(0, 0, width, Header), Ink);
-        Fill(new Rect(0, Header - 1, width, 1), Rule);
+        Fill(new Rect(0, Header - 2, width, 2), Rule);
         // Three offset bars form the same stepped silhouette as the lobby marquee.
         for (int i = 0; i < 3; i++)
         {
@@ -153,28 +154,31 @@ public sealed class CasinoConsole
                 else back();
             }
         }
-        if (Button(new Rect(644, 10, 112, 36), SwitchLabel, Mist)) Toggle();
+        if (modal && atTable && Button(new Rect(478, 10, 148, 36), Chinese ? "规则  F1" : "Rules  F1", Jade)) RulesRequested?.Invoke();
+        if (CasinoGear.Button(new Rect(width - 82, 6, 40, 40))) openSettings();
         if (session.Run.active)
             Text(new Rect(478, 44, 300, 14), RunStatus(session.Run), 11, Jade);
         else if (zone == "lobby" && !modal)
             Text(new Rect(478, 44, 300, 14), session.Run.strikes >= CasinoRun.StrikeLimit
                 ? "Run ended. Choose a table to restart." : "Choose a table to begin.", 11, Jade);
-        Text(new Rect(width - 498, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
-        Text(new Rect(width - 376, 11, 166, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
-        Text(new Rect(width - 195, 11, 167, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
+        Text(new Rect(width - 529, 11, 110, 36), F("HOUSE  {0}", Signed(session.HouseProfit)), 15, Mist, false, TextAnchor.MiddleRight);
+        Text(new Rect(width - 407, 11, 150, 36), F("CREDITS  {0}", session.Credits), 17, Gold, true, TextAnchor.MiddleRight);
+        Text(new Rect(width - 248, 11, 153, 36), F("ACCESS LV  {0}", session.Level), 16, Jade, true, TextAnchor.MiddleRight);
     }
 
     void DrawFooter(CasinoSession session, float width, float height)
     {
         float y = height - Footer;
         Fill(new Rect(0, y, width, Footer), Ink);
-        Fill(new Rect(0, y, width, 1), Rule);
+        Fill(new Rect(0, y, width, 2), Rule);
         float half = width * 0.5f;
-        Text(new Rect(24, y + 5, 82, 37), "MIRROR", 12, Jade, true);
+        PixelCasinoSkin.DrawIcon(new Rect(18, y + 14, 18, 18), 0);
+        Text(new Rect(43, y + 5, 65, 37), "MIRROR", 12, Jade, true);
         string wish = session.WishActive ? T(session.VisitorName) + "  /  " + T(session.WishTableName) + "  /  " + T(session.WishAction) : "No wish in progress";
         Text(new Rect(110, y + 5, half - 124, 37), wish, 15, Paper);
         Fill(new Rect(half, y + 10, 1, 28), Rule);
-        Text(new Rect(half + 20, y + 5, 95, 37), "CONTRACT", 12, Gold, true);
+        PixelCasinoSkin.DrawIcon(new Rect(half + 16, y + 14, 18, 18), 1);
+        Text(new Rect(half + 41, y + 5, 75, 37), "CONTRACT", 12, Gold, true);
         string contract = session.MissionActive ? T(session.MissionTitle) + "   " + session.MissionProgress + "/" + session.MissionGoal + "   " + Clock(session.MissionSeconds) : "No active contract";
         Text(new Rect(half + 117, y + 5, half - 140, 37), contract, 15, Paper);
         if (!string.IsNullOrEmpty(session.SaveWarning))
@@ -216,7 +220,7 @@ public sealed class CasinoConsole
         GUI.BeginGroup(bounds);
         try
         {
-            Text(new Rect(28, 20, 515, 48), "Slot machine", 32, Paper, true);
+            Text(new Rect(28, 20, 420, 48), "Slot machine", 32, Paper, true);
             string status = game.IsInspecting ? F(paused ? "Inspection paused · {0:0.0} s" : "Inspection · {0:0.0} s", game.InspectionSecondsRemaining) :
                 paused ? "Machine paused" : game.TargetTraffic == 0 ? "No guests" :
                 game.CurrentTraffic == 0 ? "Waiting for guests" : "Machine operating";
@@ -233,24 +237,32 @@ public sealed class CasinoConsole
             Metric(718, 109, 254, "Expected net", F("{0:0.00} chips/s", game.ExpectedNetChipsPerSecond), Jade);
             DrawSlotSkills(session, bounds.height, paused);
 
-            Text(new Rect(28, 196, 500, 35), "Recent payouts", 21, Paper, true);
+            PixelCasinoSkin.Draw(new Rect(35, 196, 240, 250), "SlotCabinet");
+            Text(new Rect(292, 194, 255, 38), T("Recent payouts") + "  " + Signed(game.RecentNetChips), 20, Paper, true);
+            string cycle = (Chinese ? "营业周期 " : "Operating cycle ") + session.SlotCycleProgress + "/" + CasinoSession.SlotCycleLength;
+            if (session.SlotCycleProgress >= CasinoSession.SlotCycleLength)
+            {
+                if (!paused && Button(new Rect(548, 193, 422, 36),
+                    cycle + (Chinese ? "  结算并选强化" : "  Settle & upgrade"), Jade, true)) session.TryClaimSlotCycle();
+            }
+            else Text(new Rect(550, 193, 420, 36), cycle + "   /   " + T("House net") + " " + Signed(session.SlotCycleNet), 17, Jade, true, TextAnchor.MiddleRight);
             if (game.RecentPayoutCount == 0)
             {
-                Text(new Rect(28, 248, 600, 36), "Awaiting first spin", 17, Mist);
+                Text(new Rect(295, 248, 654, 36), "Awaiting first spin", 17, Mist);
                 return;
             }
 
-            Text(new Rect(44, 237, 285, 25), "Return multiplier", 13, Mist);
-            Text(new Rect(346, 237, 285, 25), "Payout", 13, Mist);
-            Text(new Rect(650, 237, 285, 25), "House net", 13, Mist);
+            Text(new Rect(305, 237, 180, 25), "Return multiplier", 13, Mist);
+            Text(new Rect(533, 237, 170, 25), "Payout", 13, Mist);
+            Text(new Rect(760, 237, 170, 25), "House net", 13, Mist);
             for (int i = 0; i < game.RecentPayoutCount; i++)
             {
                 SlotMachineSpin spin = game.GetRecentPayout(i);
                 float y = 265 + i * 42;
-                Fill(new Rect(28, y, bounds.width - 56, 38), Slate);
-                Text(new Rect(44, y, 285, 38), spin.PayoutMultiplier + "×", 18, Paper, true);
-                Text(new Rect(346, y, 285, 38), F("{0} chips", spin.PayoutChips), 17, Paper);
-                Text(new Rect(650, y, 285, 38), F("{0} chips", Signed(spin.HouseNetChips)), 17,
+                Fill(new Rect(292, y, 654, 38), Slate);
+                Text(new Rect(305, y, 191, 38), spin.PayoutMultiplier + "×", 18, Paper, true);
+                Text(new Rect(533, y, 190, 38), F("{0} chips", spin.PayoutChips), 17, Paper);
+                Text(new Rect(760, y, 170, 38), F("{0} chips", Signed(spin.HouseNetChips)), 17,
                     spin.HouseNetChips < 0 ? Rose : Jade, true);
             }
         }
@@ -292,17 +304,25 @@ public sealed class CasinoConsole
         GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
         try
         {
-            Color accent = panel == "manager" ? Gold : Jade;
-            Fill(new Rect(0, 0, w, h), Ink);
-            Border(new Rect(0, 0, w, h), Rule);
+            bool market = panel == CasinoNetwork.MarketPanel;
+            Color accent = panel == "manager" || market ? Gold : Jade;
+            PixelCasinoSkin.Frame(new Rect(0, 0, w - 4, h - 5), Slate);
             Fill(new Rect(0, 0, w, 3), accent);
             string title = panel == "mirror" ? "Wishing mirror" :
-                panel == "manager" ? "Manager's computer" : table ? table.displayName : "Table";
+                panel == "manager" ? "Manager's computer" :
+                market ? "Black-market merchant" : table ? table.displayName : "Table";
             Text(new Rect(28, 13, 560, 21), T(ZoneName(zone)).ToUpperInvariant(), 12, accent, true);
             Text(new Rect(26, 35, 650, 45), title, 32, Paper, true);
             string exit = panel == "table" ? "Return to lobby" : "Disconnect";
-            if (Button(new Rect(w - 160, 25, 130, 38), exit, Mist)) { back(); return; }
+            if (panel == "table" && table && table.anchorId == BaccaratRound.Table && BaccaratLocked)
+                DrawButton(new Rect(w - 222, 25, 192, 38), Chinese ? "结算后可离桌" : "Leave after payout", Mist, enabled: false);
+            else if (Button(new Rect(w - 160, 25, 130, 38), exit, Mist)) { back(); return; }
             Fill(new Rect(1, 91, w - 2, 1), Rule);
+            if (market)
+            {
+                DrawMarket();
+                return;
+            }
             Fill(new Rect(335, 92, 1, h - 92), Rule);
             if (panel == "mirror") DrawMirror(session);
             else if (panel == "manager") DrawManager(session);
@@ -311,10 +331,27 @@ public sealed class CasinoConsole
         finally { GUI.EndGroup(); }
     }
 
+    void DrawMarket()
+    {
+        Fill(new Rect(499, 92, 1, 425), Rule);
+        Text(new Rect(28, 112, 442, 42), "Buy items", 23, Gold, true);
+        Text(new Rect(528, 112, 442, 42), "Sell items", 23, Jade, true);
+        Fill(new Rect(28, 164, 444, 303), Slate);
+        Fill(new Rect(528, 164, 444, 303), Slate);
+        Text(new Rect(44, 175, 412, 278), "No items available", 18, Mist, false, TextAnchor.MiddleCenter);
+        Text(new Rect(544, 175, 412, 278), "No items to sell", 18, Mist, false, TextAnchor.MiddleCenter);
+    }
+
     void DrawMirror(CasinoSession session)
     {
         Color tint = Jade;
-        DrawMirrorArt(new Rect(27, 117, 280, 144));
+        if (!session.WishActive && !session.MirrorOccupied)
+        {
+            DrawMirrorArt(new Rect(27, 117, 280, 144));
+            Text(new Rect(366, 152, 590, 90), Chinese ? T(session.VisitorName) + " 将前来许愿。" : T(session.VisitorName) + " will visit the mirror.", 24, Mist);
+            return;
+        }
+        CasinoCharacterArt.DrawPortrait(new Rect(27, 117, 280, 144), CasinoCharacterArt.SpriteFor(session.VisitorLook));
         Text(new Rect(28, 275, 283, 24), "VISITOR", 12, Mist, true);
         Text(new Rect(27, 301, 289, 42), session.VisitorName, 26, Paper, true);
         Text(new Rect(28, 354, 280, 33), session.TraitName, 19, tint, true);
@@ -327,7 +364,7 @@ public sealed class CasinoConsole
         Metric(366, 280, 231, session.WishActive ? "OFFERING RECEIVED" : "COIN OFFERING", F("{0} cr", session.Offering), Gold);
         Metric(643, 280, 314, "BELIEF", session.VisitorBelieves ? "Believer" : "Testing the mirror", tint);
         string trust = F("{0} wishes granted   /   Belief at {1}", session.VisitorSuccesses, session.TrustNeeded);
-        Text(new Rect(366, 361, 600, 38), trust, 16, Mist);
+        Text(new Rect(366, 361, 600, 38), session.WishTier + "   /   " + trust, 16, Mist);
         if (!session.WishActive)
         {
             if (Button(new Rect(366, 433, 285, 52), "Accept offering", tint, true)) session.AcceptWish();
@@ -341,6 +378,8 @@ public sealed class CasinoConsole
         }
     }
 
+    int boardChoice;
+
     void DrawManager(CasinoSession session)
     {
         DrawComputerArt(new Rect(27, 117, 280, 144));
@@ -351,12 +390,20 @@ public sealed class CasinoConsole
         if (!string.IsNullOrEmpty(session.MissionReport))
             Text(new Rect(28, 429, 285, 76), MissionReport(session.MissionReport), 15, Paper, false, TextAnchor.UpperLeft, true);
 
-        Text(new Rect(366, 110, 606, 22), session.MissionActive ? "CONTRACT IN PROGRESS" : "AVAILABLE CONTRACT", 12, Gold, true);
-        Text(new Rect(365, 141, 603, 41), session.MissionTitle, 26, Paper, true);
-        Text(new Rect(366, 191, 594, 67), session.MissionDescription, 18, Mist, false, TextAnchor.UpperLeft, true);
-        Metric(366, 269, 184, session.MissionActive ? "TIME LEFT" : "TIME LIMIT", Clock(session.MissionSeconds), session.MissionActive && session.MissionSeconds <= 15 ? Rose : Gold);
-        Metric(555, 269, 220, "REWARD", F("+{0} cr   +{1} XP", session.MissionReward, session.MissionXP), Jade);
-        Metric(791, 269, 177, "ON FAILURE", F("−{0} cr", session.MissionPenalty), Rose);
+        bool active = session.MissionActive;
+        if (!active)
+        {
+            for (int i = 0; i < 3; i++)
+                if (Button(new Rect(366 + 201 * i, 96, 194, 35), T(session.BoardTitle(i)), i == boardChoice ? Gold : Mist))
+                    boardChoice = i;
+        }
+        else Text(new Rect(366, 110, 606, 22), "CONTRACT IN PROGRESS", 12, Gold, true);
+        Text(new Rect(365, 141, 603, 41), active ? session.MissionTitle : session.BoardTitle(boardChoice), 26, Paper, true);
+        Text(new Rect(366, 187, 594, 75), active ? session.MissionDescription : session.BoardBrief(boardChoice), 18, Mist, false, TextAnchor.UpperLeft, true);
+        Metric(366, 269, 184, active ? "TIME LEFT" : "TIME LIMIT", Clock(active ? session.MissionSeconds : session.BoardSeconds(boardChoice)), active && session.MissionSeconds <= 15 ? Rose : Gold);
+        Metric(555, 269, 220, "REWARD", F("+{0} cr   +{1} XP", active ? session.MissionReward : session.BoardPay(boardChoice), active ? session.MissionXP : session.BoardXP(boardChoice)), Jade);
+        Metric(791, 269, 177, "ON FAILURE", F("−{0} cr", active ? session.MissionPenalty : session.BoardPenalty(boardChoice)), Rose);
+        Text(new Rect(366, 339, 596, 31), session.ContractScope(boardChoice), 15, Mist);
         if (session.MissionActive)
         {
             Text(new Rect(366, 369, 272, 32), "Progress", 17, Paper, true);
@@ -364,26 +411,46 @@ public sealed class CasinoConsole
             Fill(new Rect(366, 421, 601, 10), Rule);
             Fill(new Rect(366, 421, 601 * Mathf.Clamp01((float)session.MissionProgress / Mathf.Max(1, session.MissionGoal)), 10), Gold);
         }
-        else if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission();
+        else
+        {
+            Text(new Rect(366, 374, 600, 34), T("Progress") + "  0 / " + session.BoardGoal(boardChoice), 17, Paper);
+            if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission(boardChoice);
+        }
     }
 
     void DrawTable(CasinoSession session, string id)
     {
+        if (id == BaccaratRound.Table)
+        {
+            DrawBaccarat(session);
+            return;
+        }
         int value;
         int lastMode = lastModes.TryGetValue(id, out value) ? value : -1;
         DrawTableArt(new Rect(27, 117, 280, 144), id, lastMode);
-        Text(new Rect(28, 277, 278, 24), "LAST ROUND", 12, Mist, true);
+        var ticket = new Rect(27, 269, 280, 207);
+        Fill(new Rect(ticket.x + 4, ticket.y + 5, ticket.width, ticket.height), Ink);
+        Fill(ticket, PixelCasinoSkin.Ticket);
+        for (int i = 0; i < 35; i++)
+            Fill(new Rect(ticket.x + i * 8, ticket.yMax - 3, 4, 3), Slate);
+        Fill(new Rect(ticket.x + 12, ticket.y + 35, ticket.width - 24, 1), PixelCasinoSkin.TicketInk);
+        Text(new Rect(40, 277, 254, 24), "LAST ROUND", 12, PixelCasinoSkin.TicketInk, true);
         string receipt;
         if (receipts.TryGetValue(id, out receipt))
         {
-            Text(new Rect(28, 307, 276, 62), session.OutcomeName(id, lastMode), 22, Paper, true, TextAnchor.UpperLeft, true);
-            Text(new Rect(28, 381, 276, 112), Receipt(receipt), 16, Mist, false, TextAnchor.UpperLeft, true);
+            Text(new Rect(40, 313, 254, 44), session.OutcomeName(id, lastMode), 22, PixelCasinoSkin.TicketInk, true, TextAnchor.UpperLeft, true);
+            Text(new Rect(40, 360, 254, 104), Receipt(receipt), 16, PixelCasinoSkin.TicketInk, false, TextAnchor.UpperLeft, true);
         }
-        else Text(new Rect(28, 303, 275, 76), "Awaiting first round.", 20, Paper, false, TextAnchor.UpperLeft, true);
+        else Text(new Rect(40, 323, 254, 62), "Awaiting first round.", 20, PixelCasinoSkin.TicketInk, false, TextAnchor.UpperLeft, true);
 
         Text(new Rect(366, 110, 601, 25), "SELECT ROUND OUTCOME", 12, Jade, true);
         string matchingWish = session.WishActive && session.WishTable == id
             ? F("{0} requests {1}", T(session.VisitorName), T(session.WishAction)) : "Choose who benefits from the next round.";
+        if (session.SeatName(id) != null)
+        {
+            CasinoCharacterArt.DrawPortrait(new Rect(253, 118, 54, 58), CasinoCharacterArt.SpriteFor(session.SeatLook), true);
+            matchingWish = (session.Tracks(id) ? T("Wish guest") : T(session.SeatName(id))) + "  /  " + T(matchingWish);
+        }
         Text(new Rect(366, 141, 596, 48), matchingWish, 18, Paper, false, TextAnchor.MiddleLeft, true);
 
 
@@ -492,21 +559,9 @@ public sealed class CasinoConsole
         for (int i = 0; i < count; i++)
         {
             Rect card = new Rect(x + i * step + (baccarat && i >= 2 ? 15 : 0), r.y + 40 + (i % 2) * 4, 43, 63);
-            Fill(card, Paper);
-            if (mode < 0)
-            {
-                Fill(new Rect(card.x + 3, card.y + 3, 37, 57), Rule);
-                Border(new Rect(card.x + 7, card.y + 7, 29, 49), id == "table.vip" ? Gold : Jade);
-                Fill(new Rect(card.x + 18, card.y + 26, 7, 11), Mist);
-            }
-            else
-            {
-                bool royal = ranks == PokerRanks && mode == 2;
-                bool diamond = royal ? id == "table.vip" : i % 2 == 0;
-                Color suit = diamond ? (Color)new Color32(156, 49, 72, 255) : Ink;
-                Text(new Rect(card.x + 5, card.y + 2, 33, 25), ranks[mode][i], 17, suit, true);
-                Text(new Rect(card.x + 3, card.y + 22, 37, 36), diamond ? "♦" : "♠", 22, suit, true, TextAnchor.MiddleCenter);
-            }
+            bool royal = ranks == PokerRanks && mode == 2;
+            bool diamond = royal ? id == "table.vip" : i % 2 == 0;
+            PixelCasinoSkin.DrawCard(card, mode < 0 ? null : ranks[mode][i], diamond ? 1 : 3);
         }
         if (baccarat)
         {
@@ -561,7 +616,7 @@ public sealed class CasinoConsole
     {
         if (Event.current.type != EventType.Repaint) return;
         Color previous = GUI.color;
-        GUI.color = color;
+        GUI.color = PixelCasinoSkin.Tint(color);
         GUI.DrawTexture(r, Texture2D.whiteTexture);
         GUI.color = previous;
     }
@@ -572,7 +627,7 @@ public sealed class CasinoConsole
         return (value / 60).ToString("00") + ":" + (value % 60).ToString("00");
     }
 
-    static string Signed(int value) { return value.ToString("+0;-0;0"); }
+    static string Signed(long value) { return value.ToString("+0;-0;0"); }
 
     static string ZoneName(string zone)
     {
@@ -580,6 +635,7 @@ public sealed class CasinoConsole
         {
             case "restroom": return "Restroom";
             case "office": return "Executive office";
+            case CasinoNetwork.MarketZone: return "Black Market";
             default: return "Casino floor";
         }
     }

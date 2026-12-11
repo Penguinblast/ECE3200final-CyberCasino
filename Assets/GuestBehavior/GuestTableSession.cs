@@ -35,7 +35,7 @@ namespace CyberCasino.GuestBehavior
         {
         }
 
-        private GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
+        public GuestTableSession(string tableId, GuestCatalog catalog, int seatCount,
             IReadOnlyList<BetOption> options, int? seed, int inspectionThreshold, string firstGuestName)
         {
             RequireId(tableId, nameof(tableId));
@@ -125,6 +125,13 @@ namespace CyberCasino.GuestBehavior
                     return option.Id;
             }
             return null;
+        }
+
+        public bool Encourage(string guestId,int amount=12){
+            if(failure!=null||pendingInspection!=null||amount<=0)return false;
+            int i=FindGuestIndex(guestId,nameof(guestId));var guest=guests[i];if(guest.HasLeft)return false;
+            guests[i]=new GuestState(guest.Profile,guest.Chips,Math.Min(100,guest.BettingWillingness+amount),guest.Alertness,guest.ConsecutiveLosses,guest.Wins,guest.HasLeft,guest.ConsecutiveWins);
+            return true;
         }
 
         public IReadOnlyList<GuestReaction> SettleRound(string roundId, IReadOnlyList<RoundSettlement> settlements)
@@ -285,13 +292,13 @@ namespace CyberCasino.GuestBehavior
             if (outcome == GuestRoundOutcome.Win)
             {
                 int wins = (int)Math.Min(int.MaxValue, (long)guest.Wins + 1);
-                bool content = profile.Has(GuestTrait.Content) && wins >= 3 && chips > profile.StartingChips;
-                return new GuestState(profile, (int)chips, guest.BettingWillingness, guest.Alertness, 0, wins, content);
+                bool content = GuestWagerEconomy.ShouldLeave(profile.StartingChips,(int)chips,0,wins,profile.PolicyTraits);
+                return new GuestState(profile, (int)chips, GuestWagerEconomy.AfterWin(guest.BettingWillingness,profile.PolicyTraits), guest.Alertness, 0, wins, content, guest.ConsecutiveWins+1);
             }
 
             int losses = (int)Math.Min(int.MaxValue, (long)guest.ConsecutiveLosses + 1);
             int willingness = Math.Max(profile.MinimumWillingness, guest.BettingWillingness - profile.WillingnessLoss);
-            bool cautious = profile.Has(GuestTrait.Cautious) && losses >= 2;
+            bool cautious = GuestWagerEconomy.ShouldLeave(profile.StartingChips,(int)chips,losses,guest.Wins,profile.PolicyTraits);
             return new GuestState(profile, (int)chips, willingness, guest.Alertness, losses, guest.Wins, cautious);
         }
 

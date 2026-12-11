@@ -221,17 +221,18 @@ internal sealed class DiceTableVisual
 
     internal void Update(DiceTableGame game, float dt, bool dragging, Vector2 offset)
     {
-        if (dragging)
-            motion += dt;
+        dragging = dragging && !game.rolled && !game.settled && !game.betting;
+        if (dragging) { game.cupCovered = true; motion += dt; }
+        bool exposed = game.rolled || !game.cupCovered;
         cup.GetComponentInChildren<MeshRenderer>().sharedMaterial.color = game.cupStyle == 0 ? new Color(.19f, .065f, .035f) : new Color(.55f, .32f, .1f);
         soundWait -= dt;
         if (Application.isPlaying && dragging && soundWait <= 0)
         {
-            audio.PlayOneShot(clack);
+            audio.PlayOneShot(clack, CasinoAudioSettings.Effects);
             soundWait = .13f;
         }
 
-        cup.localPosition = Vector3.Lerp(cup.localPosition, new Vector3((game.rolled ? -4.3f : 0) + offset.x * .012f, dragging ? .15f : 0, offset.y * -.008f), 1 - Mathf.Exp(-14 * dt));
+        cup.localPosition = Vector3.Lerp(cup.localPosition, new Vector3((exposed ? -4.3f : 0) + offset.x * .012f, dragging ? .15f : 0, offset.y * -.008f), 1 - Mathf.Exp(-14 * dt));
         cup.localRotation = Quaternion.Euler(dragging ? Mathf.Sin(motion * 28) * 8 : 0, 0, dragging ? Mathf.Cos(motion * 24) * 10 : 0);
         for (int i = 0; i < 3; i++)
         {
@@ -241,18 +242,26 @@ internal sealed class DiceTableVisual
                 shownTypes[i] = game.equipment[i];
             }
 
-            dice[i].localPosition = dragging ? new Vector3(Mathf.Sin(motion * 19 + i * 2) * .8f, .65f + Mathf.Abs(Mathf.Cos(motion * 23 + i)) * .6f, Mathf.Cos(motion * 17 + i * 2) * .8f) : new Vector3((i - 1) * (game.rolled ? 1.65f : .6f), .55f, 0);
-            if (!game.rolled)
-                dice[i].localPosition += new Vector3(offset.x * .012f, 0, offset.y * -.008f);
-            dice[i].localRotation = dragging ? Quaternion.Euler(motion * 750 + i * 80, motion * 530, motion * 910) : Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i]) + 1));
+            dice[i].localScale = Vector3.one * (exposed ? 1f : .65f);
+            if (!exposed) {
+                // Cube circumsphere radius < .9; keep centers safely inside the inner wall.
+                Vector3 local = new Vector3((i-1)*.55f, 1f, 0);
+                if (dragging) local += new Vector3(Mathf.Sin(motion*19+i*2)*.06f, Mathf.Sin(motion*23+i)*.06f, Mathf.Cos(motion*17+i*2)*.12f);
+                dice[i].position = cup.TransformPoint(local);
+                dice[i].rotation = cup.rotation * (dragging ? Quaternion.Euler(motion*750+i*80,motion*530,motion*910) : Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i])+1)));
+            } else {
+                dice[i].localPosition = new Vector3((i-1)*1.65f,.55f,0);
+                dice[i].localRotation = Quaternion.Inverse(FaceRotation(System.Array.IndexOf(DiceTableGame.Faces[game.equipment[i]], game.dice[i])+1));
+            }
         }
     }
 
-    internal Rect CupRect(Rect area)
+    internal Rect CupRect(Rect area) => ProjectBounds(cup.GetComponentInChildren<MeshRenderer>().bounds,area);
+    internal Rect DieRect(int index,Rect area) => ProjectBounds(dice[index].GetComponentInChildren<MeshRenderer>().bounds,area);
+    Rect ProjectBounds(Bounds bounds,Rect area)
     {
         float scale = Mathf.Min(area.width / Texture.width, area.height / Texture.height);
         var origin = area.center - new Vector2(Texture.width, Texture.height) * scale * .5f;
-        var bounds = cup.GetComponentInChildren<MeshRenderer>().bounds;
         Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = new Vector2(float.MinValue, float.MinValue);
         for (int x = -1; x <= 1; x += 2)
             for (int y = -1; y <= 1; y += 2)

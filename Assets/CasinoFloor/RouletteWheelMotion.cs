@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-internal sealed class RouletteWheelMotion
+internal sealed partial class RouletteWheelMotion
 {
     const float Step = 1f / 120f;
     const float Arc = 360f / RouletteGame.PocketCount;
@@ -25,6 +25,8 @@ internal sealed class RouletteWheelMotion
     internal float WheelAngle { get; private set; }
     internal Vector2 BallPosition { get; private set; }
     internal int? Target => target;
+    internal float UntilSteer => Mathf.Max(0f, duration * .17f - elapsed);
+    internal float SteerRemaining => Mathf.Max(0f, duration * .61f - elapsed);
     internal bool CanSteer => Running && !target.HasValue && Progress >= .17f && Progress <= .61f;
     internal float SecondsRemaining => Mathf.Max(0f, duration - elapsed);
 
@@ -42,6 +44,7 @@ internal sealed class RouletteWheelMotion
         EnsurePhysics();
         elapsed = timeDebt = 0;
         target = null;
+        ResetTrickSpin();
         capturedPocket = -1;
         duration = UnityEngine.Random.Range(5.35f, 6.85f);
         launchSpeed = UnityEngine.Random.Range(-6.1f, -5.2f);
@@ -117,6 +120,7 @@ internal sealed class RouletteWheelMotion
                 Mathf.InverseLerp(.48f, .72f, Progress)));
         }
 
+        if(!target.HasValue)targetSpeed=ApplySectorBias(position,radius,targetSpeed);
         ball.AddForce(radial * inwardForce + tangent * ((targetSpeed - tangentSpeed) * 5.7f));
         deflectors.MoveRotation(-WheelAngle);
         physics.Simulate(Step);
@@ -127,7 +131,7 @@ internal sealed class RouletteWheelMotion
     {
         captureAngle = Mathf.Repeat(AngleOf(ball.position) - WheelAngle, 360f);
         captureRadius = ball.position.magnitude;
-        capturedPocket = target ?? PocketAt(AngleOf(ball.position), WheelAngle);
+        capturedPocket = WrapPocket((target ?? PocketAt(AngleOf(ball.position), WheelAngle))+lateOffset);
         ball.simulated = false;
     }
 
@@ -141,8 +145,13 @@ internal sealed class RouletteWheelMotion
     internal void Dispose()
     {
         ClearBall();
-        if (scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
-        if (rubber) UnityEngine.Object.Destroy(rubber);
+        if(scene.IsValid()&&scene.isLoaded){
+            if(Application.isPlaying)SceneManager.UnloadSceneAsync(scene);
+#if UNITY_EDITOR
+            else UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);
+#endif
+        }
+        if(rubber){if(Application.isPlaying)UnityEngine.Object.Destroy(rubber);else UnityEngine.Object.DestroyImmediate(rubber);}
     }
 
     void EnsurePhysics()

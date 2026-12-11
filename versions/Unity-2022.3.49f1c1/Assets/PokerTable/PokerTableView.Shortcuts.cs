@@ -33,7 +33,6 @@ public sealed partial class PokerTableView {
         if(IsPaused){q=a=d=false;}
         if(leftArm==null)BuildShortcutVisuals();
         settingsButton.transform.SetAsLastSibling();
-        if(IsPaused)settingsOverlay.transform.SetAsLastSibling();
         bool chord=a&&d;
         if(keyboardHand!=liveState.HandId){keyboardHand=liveState.HandId;previousQ=false;previousChord=false;wristAccepted=peekAccepted=false;}
         if(q&&!previousQ)wristAccepted=liveState.CanOperate&&ShortcutRequested!=null&&ShortcutRequested("wrist");

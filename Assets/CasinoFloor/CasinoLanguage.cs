@@ -25,6 +25,16 @@ internal static class CasinoLanguage
     internal static bool HasTranslation(string value) => !string.IsNullOrEmpty(value) && ChineseText.ContainsKey(value);
     internal static string T(string value) =>
         Chinese && !string.IsNullOrEmpty(value) && ChineseText.TryGetValue(value, out var translation) ? translation : value;
+    internal static string Dynamic(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        if (!Chinese) return value.Replace("谨慎富翁","Cautious tycoon").Replace("好赌新手","Gambling novice").Replace("谨慎、讲究分寸","Cautious, measured").Replace("好赌、容易上头","Compulsive, easily tilted");
+        if (ChineseText.TryGetValue(value, out var exact)) return exact;
+        foreach (string key in new[]{"SMALL BLIND", "BIG BLIND", "House dealer", "Reserve player", "actual house net", "chips", "House rebuys", "Reserve", "Mara", "Dex", "House", "received", "net", "balance", "buys in", "out of deck", "CautiousTycoon", "RecklessRookie", "Tycoon", "Rookie", "Cautious", "Reckless", "RAISE TO", "ALL-IN", "CHECK", "FOLD", "CALL", "BET", "CHIPS", "Right-click a known deck card: mark it"})
+            value = Regex.Replace(value, @"(?<![A-Za-z])" + Regex.Escape(key) + @"(?![A-Za-z])", T(key));
+        return value;
+    }
+
     internal static string F(string key, params object[] values) => string.Format(T(key), values);
 
     // Save files keep their original English receipt format so existing saves display in either language.
@@ -64,7 +74,8 @@ internal static class CasinoLanguage
     }
 
     internal static string Operation(string value) =>
-        value.StartsWith("Executing ", StringComparison.Ordinal) ? F("Executing {0}", T(value.Substring(10))) : T(value);
+        !string.IsNullOrEmpty(value) && value.StartsWith("Executing ", StringComparison.Ordinal)
+            ? F("Executing {0}", T(value.Substring(10))) : T(value ?? string.Empty);
 
     internal static string Settlement(string value)
     {
@@ -184,6 +195,82 @@ internal static class CasinoLanguage
 
     static readonly Dictionary<string, string> ChineseText = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["CURRENT STAGE"] = "当前阶段",
+        ["STAGE TIME"] = "本阶段剩余",
+        ["DEAL HOLE CARDS"] = "发手牌",
+        ["DEAL FLOP"] = "发翻牌",
+        ["DEAL TURN"] = "发转牌",
+        ["DEAL RIVER"] = "发河牌",
+        ["PRE-FLOP ADJUSTMENT"] = "翻牌前调整",
+        ["FLOP ADJUSTMENT"] = "翻牌圈调整",
+        ["TURN ADJUSTMENT"] = "转牌圈调整",
+        ["RIVER ADJUSTMENT"] = "河牌圈调整",
+        ["BETTING"] = "依次下注",
+        ["HAND FAILED"] = "本局失败",
+        ["SHOWDOWN"] = "摊牌结算",
+        ["Inspection pauses the clock"] = "核查期间暂停计时",
+        ["Timeout starts hole-card dealing"] = "时间到后进入发手牌阶段",
+        ["Choose next hand or leave"] = "可开始下一局或离桌",
+        ["Ready or timeout starts betting"] = "点准备就绪或时间到后开始下注",
+        ["Betting: dealer clock paused"] = "赌客依次行动，荷官计时暂停",
+        ["Timeout completes hole cards only"] = "时间到仅补齐本轮手牌",
+        ["Timeout deals this street only"] = "时间到仅补齐本轮公共牌",
+        ["Ready: start betting"] = "准备就绪：开始下注",
+        ["ALLY & MARKS"] = "内应与标记",
+        ["Ally: {0} | cover {1}s"] = "内应：{0}｜掩护剩余 {1} 秒",
+        ["No ally at this table"] = "本桌没有内应",
+        ["CALL"] = "跟注",
+        ["RAISE TO"] = "加注至",
+        ["Ha ha!"] = "哈哈！",
+        ["D"] = "庄位",
+        ["SB"] = "小盲",
+        ["BB"] = "大盲",
+        ["Action unavailable in this phase"] = "本阶段无法使用此操作",
+        ["SMALL BLIND"] = "小盲注",
+        ["BIG BLIND"] = "大盲注",
+        ["Deal to highlighted next seat."] = "请发牌给高亮提示的下一位赌客。",
+        ["Sleight confirmed: "] = "手法完成：",
+        ["out of deck"] = "已离开牌堆",
+        ["received"] = "获得",
+        ["net"] = "净收益",
+        ["balance"] = "余额",
+        ["buys in"] = "买入",
+        ["House rebuys"] = "赌场补充筹码",
+        ["CautiousTycoon"] = "谨慎富翁",
+        ["RecklessRookie"] = "好赌新手",
+        ["Tycoon"] = "富翁",
+        ["Rookie"] = "新手",
+        ["Reckless"] = "好赌",
+        ["actual house net"] = "赌场实际净收益",
+        ["chips"] = "筹码",
+        ["Settings"] = "设置",
+        ["PAUSED"] = "已暂停",
+        ["Resume"] = "继续游戏",
+        ["Techniques"] = "手法",
+        ["Hand rankings"] = "牌型介绍",
+        ["DECK"] = "牌顶七张",
+        ["BOTTOM 7"] = "牌底七张",
+        ["TECHNIQUES_HELP"] = "发牌：准备时可按 R 洗牌。拖牌给高亮赌客，或拖到下一个公共牌位。发齐后自动下注。\n翻牌：A→D 翻前七张，D→A 翻后七张。点击赌客或袖口上一张暗牌可尝试窥牌。\n袖口：按住 Q 伸手。拖牌左右晃动两次可尝试藏牌；也可拖动袖口牌尝试换牌或发牌。\n控牌：选中牌后用 A / D 调整牌序；拖出可操作的第二张或尾牌可尝试控制发牌。\n手法：在圆环烧完前按下亮起的 J、K、L。提示长按时，按住该键；精准手法等圆环变绿再按。\n成功才生效；按错或超时增加警觉。手法使用牌局真实时间。设置可暂停倒计时。",
+        ["HAND_RANKS_HELP"] = "牌型从大到小（七张牌中选五张组成最佳牌型）：\n同花顺：五张同花色连续牌，A K Q J 10 为皇家同花顺。\n四条：四张同点数牌，比较四条点数，再比较单张。\n葫芦：三条加一对，先比较三条点数。\n同花：五张同花色牌，逐张比较点数。\n顺子：五张连续牌；A 可组成 A 2 3 4 5，视作最小顺子。\n三条：三张同点数牌，再比较两张单牌。\n两对：先比较较大对子，再比较小对子、单牌。\n一对：比较对子，再从大到小比较三张单牌。\n高牌：没有以上组合，逐张比较五张牌。\n点数 A 最大、2 最小；花色不分大小。最佳五张完全相同则平分底池。弃牌者不能争夺底池。",
+        ["Show sleeve"] = "出示袖口",
+        ["The guest asks to see your sleeve. An empty sleeve clears the inspection. A hidden card ends the hand."] = "赌客要求查看你的袖口。袖口为空即可继续；发现藏牌，本手结束。",
+        ["A + D: glance / release to close"] = "按住 A＋D 查看七张牌；松开收起",
+        ["A + D: reveal top 7 immediately\nHold Q: extend left wrist / card\nShake a dragged card: sleeve it\nClick a card: instant peek\nDrag to guest / card: deal / swap\nAll skills deduct time instantly"] = "A＋D：立即查看前七张牌\n按住 Q：伸出左手腕和袖中牌\n拖牌左右晃动：收入袖口\n点击牌：立即窥牌\n拖给赌客／牌：发牌／换牌\n所有技能立即扣除时间",
+        ["Not enough time"] = "剩余时间不足，技能未发动",
+        ["Sleeve empty: shake a dragged card first."] = "袖口为空：先拖住一张牌左右晃动藏牌。",
+        ["PresentStash"] = "袖口出牌",
+        ["PeekStash"] = "查看袖中牌",
+        ["ControlledDeal"] = "定向发牌",
+        ["ControlledCommunity"] = "公共牌控牌",
+        ["PreserveShuffle"] = "保序洗牌",
+        ["MarkCard"] = "标记牌",
+        ["PartnerReport"] = "内应报牌",
+        ["PartnerCover"] = "内应掩护",
+        ["PartnerSignal"] = "发送暗号",
+        ["StashTop"] = "收入袖口",
+        ["SwapStashHole"] = "袖中换牌",
+        ["Ready"] = "就绪",
+        ["Completed {0}"] = "已完成：{0}",
         ["Gray"] = "灰色",
         ["Duck Race"] = "小鸭赛跑",
         ["Pinball"] = "弹珠机",
@@ -592,6 +679,10 @@ internal static class CasinoLanguage
         ["Let the ball land on seventeen."] = "让轮盘的小球停在 17。",
         ["Give me a natural nine on the first two cards."] = "让我头两张牌就凑成天生九点。",
         ["Three sixes together. I want to see every pip."] = "我要三个六点，一个点都不能少。",
+        ["Arcade operator"] = "双机盈利",
+        ["Off the radar"] = "低调行动",
+        ["Earn a positive net result on both Duck Race and Pinball."] = "让赛鸭与弹珠机分别完成一局赌场净收益为正的游戏。",
+        ["Finish a round at a monitored table without triggering an inspection."] = "在有核查的赌桌完成一局，全程不触发核查。",
         ["Balance the books"] = "平衡账目",
         ["Wake the floor"] = "盘活大厅",
         ["Good publicity"] = "制造谈资",
@@ -605,6 +696,14 @@ internal static class CasinoLanguage
         ["Earn 42 net casino credits at Roulette. Other tables do not count."] = "在轮盘桌为赌场净赚 42 枚筹码。其他赌桌的收入不计入。",
         ["Post three consecutive house wins. A guest payout breaks the streak."] = "连续三局让赌场获胜。向赌客赔付会中断连胜。",
         ["Progress could not be saved."] = "进度保存失败。",
+        ["The save could not be opened."] = "无法打开此存档。",
+        ["The prologue could not be loaded."] = "剧情介绍无法加载。",
+        ["Black Market"] = "黑市",
+        ["Black-market merchant"] = "黑市商人",
+        ["Buy items"] = "购买道具",
+        ["Sell items"] = "出售道具",
+        ["No items available"] = "暂无可购买的道具",
+        ["No items to sell"] = "暂无可出售的道具",
         ["HOUSE  {0}"] = "赌场  {0}",
         ["House  {0}"] = "赌场  {0}",
         ["CREDITS  {0}"] = "筹码  {0}",
@@ -719,6 +818,8 @@ internal static class CasinoLanguage
             "单击牌：延时窥牌\n右键已知牌：标记\n拖到下一位赌客：发牌\n拖到另一张牌：交换\n拖到袖牌位：藏牌 / 换牌\n拖动前五张：调整顺序",
         ["SLEEVE"] = "袖牌",
         ["Tools"] = "工具",
+        ["Deck"] = "牌堆",
+        ["Sleeve"] = "袖牌",
         ["Report"] = "报牌",
         ["Cover"] = "掩护",
         ["Hold"] = "观望",

@@ -2,6 +2,7 @@ using UnityEngine;
 
 internal static class CasinoGear
 {
+    static Sprite icon;internal static Sprite Icon=>icon?icon:icon=Sprite.Create(Texture,new Rect(0,0,64,64),new Vector2(.5f,.5f));
     static Texture2D texture;
     static Texture2D Texture
     {

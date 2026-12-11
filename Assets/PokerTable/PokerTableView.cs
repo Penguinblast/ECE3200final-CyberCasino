@@ -12,6 +12,8 @@ namespace CyberCasino.Poker
     {
         public event Action<string> SkillRequested;
         internal event Action LanguageChanged;
+        internal event Action RulesRequested;
+        Button rulesButton;
         internal event Action<PokerSkillRequest> ContextualSkillRequested;
 
         private static readonly string[] SuitSymbols = { "♣", "♦", "♥", "♠" };
@@ -30,7 +32,7 @@ namespace CyberCasino.Poker
         private Text potText;
         private Text actorText;
         private Text timerHeading;
-        private Text timerTargetText;
+        private Text stageHintText;
         private Text secondsText;
         private GameObject reactionNotice;
         private Text reactionSummary;
@@ -40,6 +42,8 @@ namespace CyberCasino.Poker
         private PokerTableReaction latestReaction;
         private string latestReactionSeat;
 
+        internal AudioClip WagerSound => dealSound;
+        internal AudioClip PayoutSound => buttonClickSound;
         internal float ButtonClickDuration => buttonClickSound ? buttonClickSound.length : 0;
 
         public void Render(PokerTableState state)
@@ -60,7 +64,7 @@ namespace CyberCasino.Poker
             for (int i = 0; i < seats.Length; i++)
             {
                 var seat = At(state.Seats, i);
-                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (!state.Preparing && state.NextDealSeat==i);
+                bool acting = (!string.IsNullOrEmpty(seat?.Id) && seat.Id == state.ActingSeatId) || (state.NextDealSeat==i);
                 RenderSeat(seats[i], seat, acting, newHand);
                 if (acting) actor = "SEAT " + (i+1).ToString("00");
             }
@@ -72,21 +76,32 @@ namespace CyberCasino.Poker
             {
                 var skill = At(state.Skills, i);
                 var display = skills[i];
-                display.Request = skill == null ? default : new PokerSkillRequest(skill, state);
-                display.Button.gameObject.SetActive(!string.IsNullOrEmpty(display.Request.SkillId));
+                display.Request=skill==null?default:new PokerSkillRequest(skill,state);
+                display.Id = skill?.Id;
+                display.Button.gameObject.SetActive(!string.IsNullOrEmpty(display.Id));
                 bool available = skill?.Available ?? false;
                 display.Button.interactable = available;
                 display.Label.text = T(skill?.Label) ?? string.Empty;
-                display.Label.color = available ? Ink : Muted;
+                bool primary = available && (skill.Id == "start" || skill.Id == "deal" || skill.Id == "continue");
+                var colors = display.Button.colors;
+                colors.normalColor = primary ? (Color)Gold : Rgb(0x41333A);
+                colors.highlightedColor = primary ? Rgb(0xF3CF8C) : Rgb(0x634640);
+                colors.selectedColor = colors.highlightedColor;
+                display.Button.colors = colors;
+                display.Label.color = primary ? PixelCasinoSkin.TicketInk : available ? Ink : Muted;
                 display.DisabledReason.text = available ? string.Empty : T(skill?.DisabledReason) ?? string.Empty;
             }
 
             RenderDeckWindow(state);
-            if (state.TopDeck != null && state.TopDeck.Length > 0) RenderResults(state);
+            RenderResults(state);
             streetText.text = T(string.IsNullOrEmpty(state.Street) ? "COMMUNITY CARDS" : state.Street);
             potChips.SetActive(state.Pot > 0);
+            CasinoChipStack.Render(potChips,state.Pot);
             potText.text = state.Pot.ToString("N0");
-            actorText.text = T(string.IsNullOrEmpty(actor) ? "Waiting" : actor);
+            potText.gameObject.SetActive(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)potText.transform.parent,Input.mousePosition,null));
+            for(int c=0;c<cards.Length;c++)cards[c].Root.transform.localRotation=Quaternion.Euler(48,0,-5+c*2);
+            actorText.gameObject.SetActive(false);timerHeading.gameObject.SetActive(false);
+            actorText.text = T(state.StageName ?? "Waiting");
             RenderTimer(state);
             bool settled = !string.IsNullOrEmpty(state.Settlement);
             settlementOverlay.SetActive(settled);
@@ -95,41 +110,21 @@ namespace CyberCasino.Poker
                 settlementText.text = state.Settlement;
                 settlementOverlay.transform.SetAsLastSibling();
             }
-            languageButton.transform.SetAsLastSibling();
+            rulesButton.GetComponentInChildren<Text>().text = Chinese ? "规则  F1" : "Rules  F1";
+            inspectionControls.SetActive(false);
+            RenderInspection(state.Street=="INSPECTION REQUESTED");
+            settingsButton.transform.SetAsLastSibling();
+            if(IsPaused)settingsOverlay.transform.SetAsLastSibling();
         }
 
         private void RenderTimer(PokerTableState state)
         {
             int seconds = Mathf.Max(0, state.RemainingSeconds);
-            bool running = state.TimerTarget != PokerTimerTarget.None;
-            timerHeading.text = T(running && seconds == 0 ? "DEALER LOCKED" : "TIME LEFT");
-            secondsText.text = running ? F("{0} s", seconds.ToString("00")) : "—";
+            bool running = state.TimerRunning;
+            timerHeading.text = T("STAGE TIME");
+            secondsText.text = running ? seconds.ToString("00") + " s" : "—";
             secondsText.color = !running ? Muted : seconds <= 5 ? Alert : Ink;
-            timerTargetText.color = Ink;
-            switch (state.TimerTarget)
-            {
-                case PokerTimerTarget.Seat:
-                    string seatId = state.TimerSeatId;
-                    PokerSeatState timedSeat = null;
-                    if (!string.IsNullOrEmpty(seatId) && state.Seats != null)
-                        timedSeat = Array.Find(state.Seats, seat => seat?.Id == seatId);
-                    timerTargetText.text = T(!string.IsNullOrEmpty(timedSeat?.Name)
-                        ? timedSeat.Name
-                        : string.IsNullOrEmpty(seatId) ? "Unknown seat" : seatId);
-                    break;
-                case PokerTimerTarget.Dealer:
-                    timerTargetText.text = T(seconds == 0 ? "Table continues" : "Remote link");
-                    timerTargetText.color = Gold;
-                    break;
-                case PokerTimerTarget.None:
-                    timerTargetText.text = T("No timer");
-                    timerTargetText.color = Muted;
-                    break;
-                default:
-                    timerTargetText.text = "—";
-                    timerTargetText.color = Muted;
-                    break;
-            }
+            stageHintText.text = T(state.StageHint ?? "");
         }
 
         public void PlayReaction(PokerTableReaction reaction)
@@ -187,7 +182,7 @@ namespace CyberCasino.Poker
             }
 
             if (!clip || (!string.IsNullOrEmpty(eventId) && !playedSounds.Add((sound, eventId)))) return false;
-            GetComponent<AudioSource>().PlayOneShot(clip, gain);
+            GetComponent<AudioSource>().PlayOneShot(clip, gain * CasinoAudioSettings.Effects);
             return true;
         }
 
@@ -198,7 +193,9 @@ namespace CyberCasino.Poker
 
         private void Update()
         {
-            if (layout == null) return;
+            if (layout == null || IsPaused || pauseInput) return;
+            UpdateDealerKeys();
+            DrawTechnique();
             AnimateTransfers();
 
             foreach (var seat in seats)
@@ -219,19 +216,19 @@ namespace CyberCasino.Poker
             if (newHand || display.Id != seat?.Id)
                 display.ReactionHighlight.SetActive(false);
 
-            display.Position.text=seat?.PositionLabel??"";
+            display.Position.text=T(seat?.PositionLabel??"");
             display.Winner=seat?.IsWinner??false;display.Loser=seat?.HasLost??false;display.Folded=seat?.Folded??false;
-            display.Outcome.text=display.Winner?(seat.SplitWinner?"SPLIT":"WINNER"):display.Loser?"LOSS":"";
-            display.Emotion.text=display.Winner?"Ha ha!":display.Loser?"...":"";
-            display.Action.text=seat?.LastAction??"";
-            if(display.Folded)display.Action.text="FOLD";
+            display.Outcome.text=T(display.Winner?(seat.SplitWinner?"SPLIT":"WINNER"):display.Loser?"LOSS":"");
+            display.Emotion.text=display.Winner?T("Ha ha!"):display.Loser?"...":"";
+            display.Action.text=CasinoLanguage.Dynamic(seat?.LastAction??"");
+            if(display.Folded)display.Action.text=T("FOLD");
             display.Id = seat?.Id;
             display.Turn.SetActive(acting);
             display.Portrait.sprite = seat?.Portrait;
             display.Portrait.enabled = display.Portrait.sprite != null;
-            display.RawName = seat == null ? "Open seat" : seat.Name;
-            display.Name.text = T(display.RawName);
-            display.Traits.text = T(seat?.Traits) ?? "";
+            display.RawName=seat==null?"Open seat":seat.Name;
+            display.Name.text=T(display.RawName);
+            display.Traits.text = CasinoLanguage.Dynamic(seat?.Traits ?? "");
             int amount = Mathf.Max(0, seat?.Stack ?? 0);
             if (newHand || !display.Initialized) { display.DisplayedStack=amount; display.PreviousStack=amount; display.Initialized=true; }
             if (display.TargetStack != amount) {
@@ -244,9 +241,19 @@ namespace CyberCasino.Poker
             if (newHand) display.DisplayedAlert=display.TargetAlert;
             display.Partner.SetActive(seat?.IsPartner ?? false);
             display.Escort.SetActive(seat?.IsEscortTarget ?? false);
-            display.Bet.text = seat != null && seat.Bet>0 ? F("BET {0}", seat.Bet.ToString("N0")) : "";
+            if(display.TableBet==null)display.TableBet=BuildChips(display.Root,92,175,.7f);
+            display.TableBet.SetActive(seat!=null&&seat.Bet>0);
+            CasinoChipStack.Render(display.TableBet,seat==null?0:seat.Bet);
+            display.Bet.rectTransform.anchoredPosition=new Vector2(55,-204);
+            display.Bet.gameObject.SetActive(RectTransformUtility.RectangleContainsScreenPoint(display.Root,Input.mousePosition,null));
+            display.Bet.text = seat != null && seat.Bet>0 ? T("BET")+" " + seat.Bet.ToString("N0") : "";
             for (int i = 0; i < display.HoleCards.Length; i++)
+            {
                 RenderCard(display.HoleCards[i], At(seat?.HoleCards, i));
+                int count=seat?.HoleCards?.Length??0;
+                display.HoleCards[i].Root.SetActive(i<count);
+                ((RectTransform)display.HoleCards[i].Root.transform).anchoredPosition=new Vector2(count==1?96:75+i*42,-62);
+            }
         }
 
         private static void RenderCard(CardDisplay display, PokerCard card)
@@ -259,23 +266,26 @@ namespace CyberCasino.Poker
             bool faceDown = card.Visibility == PokerCardVisibility.FaceDown;
             bool hasCard = faceUp || faceDown;
             display.Root.SetActive(hasCard || display.SlotMark != null);
-            display.Face.color = hasCard ? Paper : EmptyCard;
+            Sprite art = faceUp ? PixelCasinoSkin.Card(card.Rank, (int)card.Suit) : null;
+            display.Face.sprite = art;
+            display.FaceTint = art ? Color.white : hasCard ? Paper : EmptyCard;
+            display.Face.color = display.FaceTint;
             display.Back.SetActive(faceDown);
             var red = card.Suit == PokerSuit.Diamonds || card.Suit == PokerSuit.Hearts;
             display.Rank.color = display.Suit.color = red ? RedSuit : DarkSuit;
-            display.Rank.text = faceUp ? card.Rank : string.Empty;
-            display.Suit.text = faceUp ? At(SuitSymbols, (int)card.Suit) ?? string.Empty : string.Empty;
+            display.Rank.text = faceUp && !art ? card.Rank : string.Empty;
+            display.Suit.text = faceUp && !art ? At(SuitSymbols, (int)card.Suit) ?? string.Empty : string.Empty;
             if (display.SlotMark != null) display.SlotMark.SetActive(!hasCard);
         }
 
         private sealed class SeatDisplay
         {
-            public string Id;
-            public string RawName;
+            public string Id,RawName;
             public RectTransform Root, MoneyRect, AlertFill;
             public Image Portrait;
             public bool Winner,Loser,Folded,Celebrating;
             public Text Position,Outcome,Emotion,Action;
+            public GameObject TableBet;
             public Text Name, Traits, Stack, Delta, Bet;
             public GameObject Turn, Info, MoneyInfo, Partner, Escort;
             public GameObject[] ChipPieces;
@@ -290,7 +300,8 @@ namespace CyberCasino.Poker
         private sealed class CardDisplay
         {
             public GameObject Root;
-            public Image Face;
+            public Image Face, BackGraphic;
+            public Color FaceTint;
             public GameObject Back;
             public Text Rank;
             public Text Suit;
@@ -300,8 +311,8 @@ namespace CyberCasino.Poker
 
         private sealed class SkillDisplay
         {
-            public PokerSkillRequest Request;
-            public Button Button;
+            public string Id;
+            public Button Button;public PokerSkillRequest Request;
             public Text Label;
             public Text DisabledReason;
         }

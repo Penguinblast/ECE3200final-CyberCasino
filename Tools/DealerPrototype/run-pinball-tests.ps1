@@ -14,6 +14,7 @@ $sources = @(
     (Join-Path $guestBehavior 'GuestBehaviorContracts.cs')
     (Join-Path $guestBehavior 'GuestCatalog.cs')
     (Join-Path $guestBehavior 'GuestProfiles.cs')
+    (Join-Path $guestBehavior 'GuestWagerEconomy.cs')
     (Join-Path $guestBehavior 'GuestTableSession.cs')
     (Join-Path $PSScriptRoot 'PinballTests.cs')
 )

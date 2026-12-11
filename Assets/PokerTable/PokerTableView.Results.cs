@@ -9,7 +9,7 @@ public sealed partial class PokerTableView {
  void RenderResults(PokerTableState state){
   foreach(var seat in seats)seat.Celebrating=state.Resolving&&state.PayoutProgress<1;
   if(handHistory==null){handHistory=Label(layout,"Betting history","",65,702,1150,17,12,Muted,TextAnchor.MiddleLeft);payoutTitle=Label(layout,"Payout heading","",405,403,510,22,17,Gold,TextAnchor.MiddleCenter,true);}
-  handHistory.text=(state.ActionLog??"").Replace("\n","   |   ");payoutTitle.text=state.Resolving?state.ResultTitle:"";
+  handHistory.gameObject.SetActive(false);payoutTitle.text=state.Resolving?CasinoLanguage.Dynamic(state.ResultTitle):"";
   if(transferHand!=state.HandId){foreach(var t in transfers)if(t.Root)Destroy(t.Root.gameObject);transfers.Clear();transferHand=state.HandId;}
   if(state.Resolving&&transfers.Count==0&&state.PayoutProgress<1&&state.PayoutAwards!=null){
    for(int seat=0;seat<3;seat++)if(state.PayoutAwards[seat]>0){int count=Mathf.Clamp(Mathf.CeilToInt(state.PayoutAwards[seat]/50f),3,10);
@@ -18,6 +18,6 @@ public sealed partial class PokerTableView {
   }
   transferProgress=state.PayoutProgress;AnimateTransfers();
  }
- void AnimateTransfers(){foreach(var item in transfers){if(!item.Root)continue;float t=Mathf.Clamp01((transferProgress-item.Delay)/Mathf.Max(.01f,1-item.Delay));item.Root.anchoredPosition=Vector2.Lerp(item.From,item.To,t)+new Vector2(0,Mathf.Sin(t*Mathf.PI)*35);item.Root.gameObject.SetActive(t<1);}}
+ void AnimateTransfers(){foreach(var item in transfers){if(!item.Root)continue;float t=Mathf.Clamp01((transferProgress-item.Delay)/Mathf.Max(.01f,1-item.Delay));item.Root.anchoredPosition=CasinoGuestFeedback.Flight(item.From,item.To,t);item.Root.gameObject.SetActive(t<1);}}
 }
 }

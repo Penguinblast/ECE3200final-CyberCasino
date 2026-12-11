@@ -6,6 +6,7 @@ namespace CyberCasino.Poker
     [Serializable]
     public sealed class PokerTableState
     {
+        public string StageName,StageHint,LastSkill;public bool TimerRunning;public float LastTimeCost;
         // Seats are in physical order, from the dealer's left to right.
         public PokerSeatState[] Seats = Array.Empty<PokerSeatState>();
         public PokerCard[] CommunityCards = Array.Empty<PokerCard>();
@@ -15,6 +16,8 @@ namespace CyberCasino.Poker
         public PokerCard[] BottomDeck = Array.Empty<PokerCard>();
         public string Operation;
         public string ActiveOperation;
+        public bool Guided;
+        public string TableTip;
         public bool CanOperate,Preparing,StashPresent,PartnerAvailable;
         public PokerCard StashCard;public string Tracking,PartnerIntent;public float CoverSeconds;public int NextDealSeat;
         public float ActionProgress;

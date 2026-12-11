@@ -53,22 +53,15 @@ namespace CyberCasino.GuestBehavior
             LuckyOptionId = luckyOptionId;
         }
 
+        internal WagerTraits PolicyTraits => (WagerTraits)(int)traits;
         internal bool Has(GuestTrait trait) => (traits & trait) != 0;
 
         internal int RecommendBet(GuestState guest, int minimumBet, string optionId)
         {
-            decimal amount = (StartingChips / 10) * guest.BettingWillingness / StartingWillingness;
-            if (Has(GuestTrait.Bold))
-                amount *= 1.5m;
-            if (Has(GuestTrait.Greedy) && guest.NetProfit >= StartingChips / 5)
-                amount *= 1.25m;
-            if (Has(GuestTrait.Superstitious))
-                amount *= Seat == LuckySeat || optionId == LuckyOptionId ? 1.25m : 0.9m;
-
-            int maximumBet = guest.Chips;
-            if (Has(GuestTrait.Miser))
-                maximumBet = Math.Min(maximumBet, Math.Max(minimumBet, guest.Chips / 20));
-            return Math.Min(maximumBet, Math.Max(minimumBet, (int)amount));
+            var policyTraits=(WagerTraits)(int)traits;
+            int amount=GuestWagerEconomy.Recommend(StartingChips,guest.Chips,guest.NetProfit,guest.ConsecutiveLosses,guest.ConsecutiveWins,guest.BettingWillingness,policyTraits,minimumBet);
+            if(Has(GuestTrait.Superstitious))amount=(int)Math.Min(guest.Chips,amount*(Seat==LuckySeat||optionId==LuckyOptionId?1.25:0.9));
+            return Math.Min(guest.Chips,Math.Max(minimumBet,amount));
         }
 
         internal decimal ObserveRisk(int riskIncrease)

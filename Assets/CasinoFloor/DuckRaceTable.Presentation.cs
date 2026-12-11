@@ -43,7 +43,8 @@ internal sealed partial class DuckRaceTable
             Fill(new Rect(x - 6, y + 65, 13, 2), Mint);
         }
         if (winner) Fill(new Rect(x - 17, y + 30, 32, 35), new Color(Gold.r, Gold.g, Gold.b, .16f + .28f * FinishPulse));
-        if (duck) GUI.DrawTexture(new Rect(x - 21, y + 26 + bob, 40, 40), duck, ScaleMode.ScaleToFit, true);
+        int frame = moving ? Mathf.FloorToInt(seconds * 10) % 2 : 0;
+        PixelCasinoSkin.DrawDuck(new Rect(x - 22, y + 27 + bob, 44, 34), number, frame);
     }
 
     bool IsAffected(DuckRaceSkill skill, int number)

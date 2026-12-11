@@ -101,7 +101,6 @@ namespace CyberCasino.Poker
             inspectionControls.SetActive(false);
             RenderInspection(state.Street=="INSPECTION REQUESTED");
             settingsButton.transform.SetAsLastSibling();
-            if(IsPaused)settingsOverlay.transform.SetAsLastSibling();
         }
 
         private void RenderTimer(PokerTableState state)
@@ -169,7 +168,7 @@ namespace CyberCasino.Poker
             }
 
             if (!clip || (!string.IsNullOrEmpty(eventId) && !playedSounds.Add((sound, eventId)))) return false;
-            GetComponent<AudioSource>().PlayOneShot(clip, gain);
+            GetComponent<AudioSource>().PlayOneShot(clip, gain * CasinoAudioSettings.Effects);
             return true;
         }
 

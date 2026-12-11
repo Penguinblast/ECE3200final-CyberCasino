@@ -1,5 +1,5 @@
 %YAML 1.1
-%TAG !u! tag:yousandi.cn,2023:
+%TAG !u! tag:unity3d.com,2011:
 --- !u!129 &1
 PlayerSettings:
   m_ObjectHideFlags: 0
@@ -291,7 +291,7 @@ PlayerSettings:
   declareImmCBAsConst: 1
   clonedFromGUID: c19f32bac17ee4170b3bf8a6a0333fb9
   templatePackageId: cn.tuanjie.template.universal-2d@2.1.3
-  templateDefaultScene: Assets/Scenes/SampleScene.scene
+  templateDefaultScene: Assets/Scenes/SampleScene.unity
   useCustomMainManifest: 0
   useCustomLauncherManifest: 0
   useCustomMainGradleTemplate: 0

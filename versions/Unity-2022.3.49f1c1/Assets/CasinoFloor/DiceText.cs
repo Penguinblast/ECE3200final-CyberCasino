@@ -19,6 +19,7 @@ internal static class DiceText {
  new KeyValuePair<string,string>("桌下接收器","Hidden receiver"),
  new KeyValuePair<string,string>("本轮结束","Round complete"),
  new KeyValuePair<string,string>("操作说明","Controls"),
+ new KeyValuePair<string,string>("返回赌桌","Return to table"),
  new KeyValuePair<string,string>("返回大厅","Return to lobby"),
  new KeyValuePair<string,string>("个人资金","Credits"),
  new KeyValuePair<string,string>("装备位置","Equipment slot"),

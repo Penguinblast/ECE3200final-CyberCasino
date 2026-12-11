@@ -4,26 +4,33 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 namespace CyberCasino.Poker {
-// Drag a visual proxy only. Rules remain authoritative and commit after their real-time action.
+// Visual proxies never own cards. The table controller owns the outcome of each gesture.
 public sealed class DealerCardPointer:MonoBehaviour,IPointerClickHandler,IBeginDragHandler,IDragHandler,IEndDragHandler {
- public string Id; public bool Draggable; public Func<bool> Allowed;public Func<string> Context;string dragContext;
+ public string Id; public bool Draggable,CanBeDropTarget=true; public Func<bool> Allowed;public Func<string> Context;string dragContext;
  public Action<string,bool> Click;public Func<string,string,bool,bool> Drop;
  static readonly List<DealerCardPointer> targets=new List<DealerCardPointer>();
- RectTransform ghost;Canvas canvas;Vector2 last;int direction,reversals;float distance;bool dragging;
+ RectTransform ghost;Canvas canvas;Vector2 last;int direction,reversals;float distance,legDistance;bool dragging,shakeAttempted;
  public void RegisterDropTarget(){targets.RemoveAll(item=>item==null);if(!targets.Contains(this))targets.Add(this);}
  void OnEnable(){RegisterDropTarget();}
  void OnDisable(){targets.Remove(this);Cancel();}
  public void OnPointerClick(PointerEventData e){if(!dragging&&e.eligibleForClick&&(Allowed==null||Allowed()))Click?.Invoke(Id,e.button==PointerEventData.InputButton.Right);}
  public void OnBeginDrag(PointerEventData e){if(e.button!=PointerEventData.InputButton.Left||!Draggable||(Allowed!=null&&!Allowed()))return;
-  canvas=GetComponentInParent<Canvas>();if(canvas==null)return;dragging=true;dragContext=Context==null?null:Context();last=e.position;direction=reversals=0;distance=0;
+  canvas=GetComponentInParent<Canvas>();if(canvas==null)return;dragging=true;dragContext=Context==null?null:Context();last=e.position;direction=reversals=0;distance=legDistance=0;shakeAttempted=false;
   var obj=new GameObject("Held card",typeof(RectTransform),typeof(Image),typeof(CanvasGroup));obj.transform.SetParent(canvas.transform,false);ghost=(RectTransform)obj.transform;ghost.sizeDelta=new Vector2(52,72);obj.GetComponent<Image>().color=new Color(.95f,.82f,.53f,.85f);obj.GetComponent<Image>().raycastTarget=false;obj.GetComponent<CanvasGroup>().blocksRaycasts=false;Move(e.position);
  }
  void Move(Vector2 point){Vector2 local;RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform,point,canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera,out local);ghost.anchoredPosition=local;}
- public void OnDrag(PointerEventData e){if(!dragging||ghost==null)return;Move(e.position);float dx=(e.position.x-last.x)/Mathf.Max(.01f,canvas.scaleFactor);distance+=Mathf.Abs(dx);if(Mathf.Abs(dx)>3){int sign=dx>0?1:-1;if(direction!=0&&direction!=sign)reversals++;direction=sign;}last=e.position;ghost.localRotation=Quaternion.Euler(0,0,Mathf.Clamp(-dx,-14,14));}
+ public void OnDrag(PointerEventData e){if(!dragging||ghost==null)return;
+  if((Allowed!=null&&!Allowed())||(Context!=null&&Context()!=dragContext)){Finish(false,e);return;}
+  Move(e.position);float dx=(e.position.x-last.x)/Mathf.Max(.01f,canvas.scaleFactor);distance+=Mathf.Abs(dx);
+  if(Mathf.Abs(dx)>3){int sign=dx>0?1:-1;if(direction!=0&&direction!=sign){if(legDistance>=12)reversals++;legDistance=0;}direction=sign;legDistance+=Mathf.Abs(dx);}
+  last=e.position;ghost.localRotation=Quaternion.Euler(0,0,Mathf.Clamp(-dx,-14,14));
+  if(!shakeAttempted&&reversals>=2&&distance>=70&&(Id.StartsWith("top:")||Id.StartsWith("hole:"))){shakeAttempted=true;if(Drop!=null&&Drop(Id,"stash",true)){Finish(true,e);return;}}
+ }
+ void Finish(bool accepted,PointerEventData e){if(ghost!=null){var flight=ghost.gameObject.AddComponent<DealerCardFlight>();flight.Begin(accepted);ghost=null;}dragging=false;e.eligibleForClick=false;}
  public void OnEndDrag(PointerEventData e){if(!dragging)return;bool accepted=false;
-  if((Allowed==null||Allowed())&&(Context==null||Context()==dragContext))for(int i=targets.Count-1;i>=0;i--){var target=targets[i];if(target==null||target==this||!target.isActiveAndEnabled)continue;
+  if((Allowed==null||Allowed())&&(Context==null||Context()==dragContext))for(int i=targets.Count-1;i>=0;i--){var target=targets[i];if(target==null||target==this||!target.CanBeDropTarget||!target.isActiveAndEnabled||(target.Allowed!=null&&!target.Allowed()))continue;
    if(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)target.transform,e.position,e.pressEventCamera)){accepted=Drop!=null&&Drop(Id,target.Id,reversals>=2&&distance>=45);break;}}
-  if(ghost!=null){var flight=ghost.gameObject.AddComponent<DealerCardFlight>();flight.Begin(accepted);ghost=null;}dragging=false;e.eligibleForClick=false;
+  Finish(accepted,e);
  }
  void Cancel(){if(ghost!=null)Destroy(ghost.gameObject);ghost=null;dragging=false;}
 }

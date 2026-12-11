@@ -1,0 +1,1 @@
+using UnityEditor;using UnityEditor.SceneManagement;[InitializeOnLoad]public static class IntegrationBoot {static IntegrationBoot(){EditorApplication.delayCall+=()=>{var scene=AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/Startup/CasinoStartup.unity");if(scene)EditorSceneManager.playModeStartScene=scene;};}}
