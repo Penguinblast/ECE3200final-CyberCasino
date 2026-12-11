@@ -52,6 +52,39 @@ internal static class CasinoCharacterArt
         return sprite;
     }
 
+    static Texture2D walkAtlas;
+    static readonly Sprite[,] walkFrames = new Sprite[(int)Look.BandanaGuest + 1, 4];
+
+    static Sprite WalkFrame(Look look, int frame)
+    {
+        int actor = (int)look;
+        if (walkFrames[actor, frame]) return walkFrames[actor, frame];
+        if (!walkAtlas) walkAtlas = Resources.Load<Texture2D>("CasinoWalk");
+        if (!walkAtlas) return null;
+        int x = (actor % CharactersPerRow * 4 + frame) * CellWidth;
+        int y = walkAtlas.height - (actor / CharactersPerRow + 1) * CellHeight;
+        return walkFrames[actor, frame] = Sprite.Create(walkAtlas, new Rect(x, y, CellWidth, CellHeight),
+            new Vector2(.5f, 4f / CellHeight), 100f, 0, SpriteMeshType.FullRect);
+    }
+
+    internal static float Walk(SpriteRenderer renderer, Look look, Vector2 delta, ref float distance)
+    {
+        distance = Mathf.Repeat(distance + delta.magnitude, 1.2f);
+        if (Mathf.Abs(delta.x) > Mathf.Abs(delta.y))
+        {
+            int frame = (delta.x < 0f ? 2 : 0) + (distance < .3f || distance >= .9f ? 0 : 1);
+            var sprite = WalkFrame(look, frame);
+            if (sprite)
+            {
+                renderer.flipX = false;
+                if (renderer.sprite != sprite) renderer.sprite = sprite;
+                return 0f;
+            }
+        }
+        Face(renderer, look, delta);
+        return Mathf.Abs(Mathf.Sin(distance * Mathf.PI / .6f)) * .045f;
+    }
+
     internal static void Face(SpriteRenderer renderer, Look look, Vector2 motion)
     {
         bool sideways = Mathf.Abs(motion.x) > Mathf.Abs(motion.y);

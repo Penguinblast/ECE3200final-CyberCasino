@@ -10,6 +10,9 @@ internal static class CasinoLanguage
     static readonly Regex PassedLog = new Regex(@"^(.+?) complete\. \+(\d+) cr / \+(\d+) XP\.(?: Link upgraded to level (\d+)\.)?$");
     static readonly Regex FailedLog = new Regex(@"^(.+?) expired\. -(\d+) cr\.$");
     static Font uiFont;
+    static Font nameFont;
+    internal static Font NameFont => nameFont ? nameFont : nameFont =
+        Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 30) ?? UiFont;
 
     internal static bool Chinese => PlayerPrefs.GetInt(PreferenceKey, 0) != 1;
     internal static string SwitchLabel => Chinese ? "English" : "简体中文";
@@ -700,6 +703,7 @@ internal static class CasinoLanguage
         ["The prologue could not be loaded."] = "剧情介绍无法加载。",
         ["Black Market"] = "黑市",
         ["Black-market merchant"] = "黑市商人",
+        ["Johnny Silverhand"] = "强尼·银手",
         ["Buy items"] = "购买道具",
         ["Sell items"] = "出售道具",
         ["No items available"] = "暂无可购买的道具",

@@ -30,6 +30,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     float audioOpenedAt;
 
     internal static bool PracticeOpenedFromMenu { get; private set; }
+    internal static bool ShowCompletedSlots;
 
     void Awake()
     {
@@ -87,7 +88,12 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
             inputObject.transform.SetParent(transform, false);
             input = inputObject.GetComponent<EventSystem>();
         }
-        SelectButton(buttons[0]);
+        if (ShowCompletedSlots)
+        {
+            ShowCompletedSlots = false;
+            ShowSavePicker();
+        }
+        else SelectButton(buttons[0]);
     }
 
     void Update()

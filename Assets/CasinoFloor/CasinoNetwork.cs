@@ -12,6 +12,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     const string MarketDoor = "room.market";
     const string MarketStreet = "region.market";
     const string MarketTrader = "device.merchant";
+    const string Johnny = "npc.johnny";
+    internal const string JohnnyPanel = "johnny";
     const string MarketExit = "exit.market";
     static readonly Rect LobbyFrame = Rect.MinMaxRect(-2f, -22.5f, 42f, 3.4f);
     internal const string SlotPanelId = "slots";
@@ -91,12 +93,24 @@ public sealed class CasinoNetwork : MonoBehaviour
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);
         SetLens(Lobby, 1f);
+        if (Session.EndingPending) { console.BeginEnding(true); return; }
         if (Session.RouletteSpinsCompleted > 0 &&
             nodes.TryGetValue(RouletteGame.AnchorId, out var wheel)) BeginConnection(Lobby, wheel);
     }
 
     void Update()
     {
+        if (console.InEnding)
+        {
+            if (console.EndingDone)
+            {
+                CasinoStartupMenu.ShowCompletedSlots = true;
+                SceneManager.LoadScene(CasinoStartupMenu.MenuScene);
+            }
+            else if (focused && !applicationPaused)
+                console.TickEnding(Time.unscaledDeltaTime, Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space));
+            return;
+        }
         if (pauseMenu.IsOpen)
         {
             if (Input.GetKeyDown(KeyCode.Escape) || (pauseMenu.ShowingRules && Input.GetKeyDown(KeyCode.F1))) ResumeOrGoBack();
@@ -110,6 +124,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!IsConnecting && focused && Input.GetKeyDown(KeyCode.Escape))
         {
             HandleFloorInput(Input.mousePosition, false, true);
+            return;
+        }
+        if (Panel == JohnnyPanel)
+        {
+            if (!PlayPaused) console.TickJohnny(Session, Time.unscaledDeltaTime, Input.GetKeyDown(KeyCode.Space));
+            SetLens(Zone, 1f);
             return;
         }
         if (!PlayPaused)
@@ -310,6 +330,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             return null;
         }
         if (Zone == MarketZone && nodes[MarketExit].HitRect.Contains(worldPoint)) return nodes[MarketExit];
+        if (Zone == MarketZone && nodes[Johnny].HitRect.Contains(worldPoint)) return nodes[Johnny];
         var device = ZoneDevice(Zone);
         return device.HitRect.Contains(worldPoint) ? device : null;
     }
@@ -391,6 +412,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         else if (id == "device.mirror") Panel = "mirror";
         else if (id == "device.computer") Panel = "manager";
         else if (id == MarketTrader) Panel = MarketPanel;
+        else if (id == Johnny)
+        {
+            Panel = JohnnyPanel;
+            console.BeginJohnny(Session);
+            CasinoAudioSettings.BeginConversation();
+        }
         if (id.StartsWith("table.") && activeTable && Panel.Length > 0 && Session.NeedsRules(id))
             OpenTableRules();
         if (Session.TutorialStage == CasinoSession.TutorialContacts && (Panel == "manager" || Panel == "mirror"))
@@ -422,6 +449,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void DisconnectPanel()
     {
+        if (Panel == JohnnyPanel) CasinoAudioSettings.EndConversation();
         if (AtBaccarat) console.ResetBaccarat();
         if (Panel == "roulette") roulette.Close();
         if (Panel == BlackjackTable.PanelId) blackjack.Close();
@@ -460,6 +488,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void OnGUI()
     {
+        if (console.InEnding) { console.DrawEnding(Session); return; }
         bool paused = pauseMenu.IsOpen;
         if (paused)
         {
@@ -513,6 +542,7 @@ public sealed class CasinoNetwork : MonoBehaviour
                     overlay.DrawBeacon(feed, nodes["room.restroom"]);
                 }
                 else overlay.DrawBeacon(feed, Zone == Lobby ? nodes[MarketDoor] : ZoneDevice(Zone));
+                if (Zone == MarketZone) overlay.DrawBeacon(feed, nodes[Johnny]);
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }

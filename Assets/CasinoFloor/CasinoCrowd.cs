@@ -118,6 +118,7 @@ internal sealed class CasinoCrowd
 
         internal void Tick(float dt)
         {
+            if (dt <= 0f) return;
             if (rest > 0f)
             {
                 rest -= dt;
@@ -125,7 +126,7 @@ internal sealed class CasinoCrowd
             }
 
             Vector2 target = route[destination];
-            CasinoCharacterArt.Face(renderer, look, target - position);
+            Vector2 previous = position;
             position = Vector2.MoveTowards(position, target, speed * dt);
             if (position == target)
             {
@@ -133,9 +134,11 @@ internal sealed class CasinoCrowd
                 destination = (destination + route.Length + direction) % route.Length;
                 rest = .35f + (float)random.NextDouble() * 1.7f;
                 gait = 0f;
+                CasinoCharacterArt.Face(renderer, look, target - previous);
+                Place(renderer, position);
+                return;
             }
-            else gait += dt * 17f;
-            Place(renderer, position, Mathf.Abs(Mathf.Sin(gait)) * .065f);
+            Place(renderer, position, CasinoCharacterArt.Walk(renderer, look, position - previous, ref gait));
         }
     }
 }
