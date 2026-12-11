@@ -12,6 +12,8 @@ internal sealed partial class BlackjackTable
     const int MinimumBet = 10;
     static readonly BetOption[] Options = { new BetOption("blackjack", BetRisk.Standard) };
     static readonly BetContext Wagers = new BetContext(MinimumBet, Options);
+    static readonly Lazy<BlackjackHitStrategy> HitStrategy = new Lazy<BlackjackHitStrategy>(() =>
+        BlackjackHitStrategy.Parse(Resources.Load<TextAsset>("BlackjackHitStrategy")?.text));
 
     readonly System.Random shoeRandom, guestRandom;
     CasinoSession session;
@@ -344,18 +346,19 @@ internal sealed partial class BlackjackTable
         BlackjackHand hand = game.ActiveHand;
         Card upcard = game.VisibleDealerCards[0];
         string personality = snapshot.Guests[seat.Seat].Personality;
-        if (game.CanSplit(seat.Seat) && ShouldSplit(hand.Cards[0].Rank, upcard) && game.TrySplit(seat.Seat))
+        BlackjackDealRequest wagerAction = BlackjackGuestPolicy.ApplyWagerAction(game, personality);
+        if (wagerAction == BlackjackDealRequest.Split)
         {
             SetAction("{0} splits", seat);
             return;
         }
-        if (game.CanDouble(seat.Seat) && ShouldDouble(hand.Value, upcard, personality) && game.TryDouble(seat.Seat))
+        if (wagerAction == BlackjackDealRequest.Double)
         {
             SetAction("{0} doubles", seat);
             return;
         }
 
-        if (ShouldHit(hand.Value, upcard, personality) && game.TryRequestGuestHit(seat.Seat))
+        if (ShouldHit(hand.Value, upcard, personality, HitStrategy.Value) && game.TryRequestGuestHit(seat.Seat))
             SetAction("{0} asks for a hit", seat);
         else
         {
@@ -364,55 +367,9 @@ internal sealed partial class BlackjackTable
         }
     }
 
-    static bool ShouldSplit(int pairRank, Card upcard)
-    {
-        if (pairRank == 14 || pairRank == 8) return true;
-        if (pairRank == 9) return upcard.Rank <= 6 || upcard.Rank == 8 || upcard.Rank == 9;
-        return (pairRank == 2 || pairRank == 3 || pairRank == 6 || pairRank == 7) && upcard.Rank <= 6;
-    }
-
-    static bool ShouldDouble(BlackjackHandValue hand, Card upcard, string personality)
-    {
-        if (hand.IsSoft) return false;
-        int risk = RiskPreference(personality);
-        if (hand.Total == 11) return upcard.Rank <= (risk < 0 ? 9 : 13);
-        if (hand.Total == 10) return upcard.Rank <= (risk < 0 ? 6 : 9);
-        return hand.Total == 9 && risk > 0 && upcard.Rank >= 3 && upcard.Rank <= 6;
-    }
-
-    // The policy receives only this guest's hand value, the upcard and their own traits.
-    internal static bool ShouldHit(BlackjackHandValue hand, Card dealerUpcard, string personality)
-    {
-        int dealerRank = dealerUpcard.Rank;
-        int risk = RiskPreference(personality);
-        if (hand.IsSoft)
-        {
-            int standAt = dealerRank >= 9 ? 19 : 18;
-            return hand.Total < standAt + Math.Sign(risk);
-        }
-
-        int hardStandAt = dealerRank <= 6 ? (dealerRank >= 4 ? 12 : 13) : 17;
-        return hand.Total < Math.Max(12, Math.Min(17, hardStandAt + Math.Sign(risk)));
-    }
-
-    static int RiskPreference(string personality)
-    {
-        int risk = 0;
-        foreach (string trait in personality.Split('、'))
-        {
-            switch (trait)
-            {
-                case "好赌":
-                case "胆大":
-                case "贪心": risk++; break;
-                case "谨慎":
-                case "守财奴":
-                case "知足": risk--; break;
-            }
-        }
-
-        return risk;
-    }
+    internal static bool ShouldHit(BlackjackHandValue hand, Card dealerUpcard, string personality,
+        BlackjackHitStrategy strategy = null) =>
+        BlackjackGuestPolicy.ShouldHit(hand, dealerUpcard, personality, strategy);
 
     void RecordResult()
     {
