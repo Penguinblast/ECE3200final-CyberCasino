@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -21,6 +22,7 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     readonly List<Button> buttons = new List<Button>(4);
     readonly List<Text> captions = new List<Text>(4);
     RectTransform root, backdrop, mainPage;
+    StartupLuckScreen luckScreen;
     StartupSavePicker savePicker;
     StartupPrologue prologue;
     int pendingSlot;
@@ -29,7 +31,11 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
     CanvasGroup startupControls;
     float audioOpenedAt;
 
+    static bool luckScreenShown;
     internal static bool PracticeOpenedFromMenu { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetLuckScreen() => luckScreenShown = false;
 
     void Awake()
     {
@@ -76,6 +82,14 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         SetVerticalNavigation(buttons);
         RefreshLanguage();
         savePicker = new StartupSavePicker(root, SelectSlot, ShowMainPage);
+
+        if (!luckScreenShown)
+        {
+            luckScreenShown = true;
+            mainPage.gameObject.SetActive(false);
+            backdrop.gameObject.SetActive(false);
+            luckScreen = new StartupLuckScreen(this, root, exterior, FinishLuckScreen);
+        }
     }
 
     void Start()
@@ -87,12 +101,37 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
             inputObject.transform.SetParent(transform, false);
             input = inputObject.GetComponent<EventSystem>();
         }
-        SelectButton(buttons[0]);
+        SelectButton(luckScreen == null ? buttons[0] : luckScreen.SkipButton);
+    }
+
+    void FinishLuckScreen(bool heads)
+    {
+        luckScreen.Close();
+        luckScreen = null;
+        ShowMainPage();
+        if (heads) StartCoroutine(ShowLuckyMessage());
+    }
+
+    IEnumerator ShowLuckyMessage()
+    {
+        var toast = Place(mainPage, "Luck success", .20f, .065f, .80f, .155f);
+        var panel = toast.gameObject.AddComponent<Image>();
+        panel.color = new Color32(24, 20, 31, 246);
+        panel.raycastTarget = false;
+
+        var border = Place(toast, "Amber rule", 0f, .96f, 1f, 1f).gameObject.AddComponent<Image>();
+        border.color = Gold;
+        border.raycastTarget = false;
+
+        var message = Label(Place(toast, "Message", .04f, 0f, .96f, 1f), 28, Gold, TextAnchor.MiddleCenter);
+        message.text = "真幸运，你可以玩游戏了";
+        yield return new WaitForSecondsRealtime(2.5f);
+        Destroy(toast.gameObject);
     }
 
     void Update()
     {
-        if (loading) return;
+        if (loading || luckScreen != null) return;
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (audioMenu.IsOpen)
