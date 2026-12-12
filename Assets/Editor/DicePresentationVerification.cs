@@ -33,7 +33,11 @@ public static class DicePresentationVerification {
    Check(game.equipment[1]==1&&game.sleeve[0]==0&&game.dice[0]==first&&game.dice[2]==third&&game.Funds==balance,
      "Success swaps only the chosen dice without affecting funds");
    Check(guide()=="Ready"&&!hint().Contains("Q"),"Used swap is not advertised again");
-   game.Shake();game.Roll();Check(guide()=="Reveal","Reveal explains automatic payout");type.GetMethod("Tick",flags).Invoke(terminal,new object[]{1.1f});Check(game.settled,"Reveal automatically settles");Check(guide()=="Payout","Payout prompts waiting");Check((bool)type.GetProperty("IsShowingResult",flags).GetValue(terminal),"Payout remains on table");Check(((System.Collections.ICollection)type.GetField("flights",flags).GetValue(terminal)).Count>0,"Betting and payout have chip flights");int round=game.round;input(EventType.KeyDown,Vector2.zero,0,KeyCode.DownArrow);Check(game.round==round,"Next round waits for payout");
+   game.Shake();game.Roll();
+   // Keep this presentation fixture below the reception goal regardless of the randomized wagers.
+   game.dice[0] = 2; game.dice[1] = 3; game.dice[2] = 4;
+   for (int i = 0; i < game.visitors; i++) game.big[i] = false;
+   Check(guide()=="Reveal","Reveal explains automatic payout");type.GetMethod("Tick",flags).Invoke(terminal,new object[]{1.1f});Check(game.settled,"Reveal automatically settles");Check(guide()=="Payout","Payout prompts waiting");Check((bool)type.GetProperty("IsShowingResult",flags).GetValue(terminal),"Payout remains on table");Check(((System.Collections.ICollection)type.GetField("flights",flags).GetValue(terminal)).Count>0,"Betting and payout have chip flights");int round=game.round;input(EventType.KeyDown,Vector2.zero,0,KeyCode.DownArrow);Check(game.round==round,"Next round waits for payout");
    type.GetField("payoutUntil",flags).SetValue(terminal,Time.unscaledTime-1);Check(guide()=="NextRound","After payout explains next roll gesture");input(EventType.KeyDown,Vector2.zero,0,KeyCode.DownArrow);Check(game.round==round+1&&!game.cupCovered,"Next round resets dice presentation");
    while(game.betting)type.GetMethod("Tick",flags).Invoke(terminal,new object[]{3f});
    input(EventType.KeyDown,Vector2.zero,0,KeyCode.Q);
