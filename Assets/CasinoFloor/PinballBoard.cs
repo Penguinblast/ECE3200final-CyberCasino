@@ -42,7 +42,9 @@ internal sealed class PinballBoard : IDisposable
     internal float SkillSecondsRemaining { get; private set; }
     internal BoxCollider2D Deflector => deflector;
 
-    internal PinballBoard()
+    internal PinballBoard() : this(null) { }
+
+    internal PinballBoard(Action<Collision2D> onImpact)
     {
         scene = SceneManager.CreateScene("Pinball " + Guid.NewGuid().ToString("N"),
             new CreateSceneParameters(LocalPhysicsMode.Physics2D));
@@ -95,6 +97,7 @@ internal sealed class PinballBoard : IDisposable
         var ballCollider = marble.AddComponent<CircleCollider2D>();
         ballCollider.radius = BallRadius;
         ballCollider.sharedMaterial = material;
+        if (onImpact != null) marble.AddComponent<PinballBallContact>().OnImpact = onImpact;
     }
 
     internal static float SlotRightEdge(int slot) => SlotEdges[slot];

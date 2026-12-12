@@ -11,10 +11,16 @@ internal sealed class DealerQte
     internal static readonly KeyCode[] Keys = { KeyCode.J, KeyCode.K, KeyCode.L };
     internal const float StepGap = .24f;
     internal const float HoldTime = .65f;
-    float impact, balance, steady;
-    int taps;
+    internal const int MaxKeycaps = 6;
+    const float PulseSeconds = .34f;
+    readonly float[] keyPulses = new float[MaxKeycaps];
+    float balance, steady;
+    int taps, keycapIndex;
     QtePattern mode;
-    internal float Impact => impact;
+    internal float KeyPulse(int cap) => keyPulses[cap];
+    internal float ResultPulse => Mathf.Clamp01((Feedback - FeedbackTime + PulseSeconds) / PulseSeconds);
+    internal bool Failed => !Active && Feedback > 0 && (Result == QteResult.WrongKey || Result == QteResult.Timeout);
+    internal int KeycapIndex => keycapIndex;
     internal bool Balancing => Active && mode == QtePattern.Balance;
     internal float Level => balance;
     internal float ControlProgress => steady / .38f;
@@ -50,7 +56,8 @@ internal sealed class DealerQte
     {
         if (Active || finish == null) return false;
         mode = pattern;
-        impact = 0;
+        Array.Clear(keyPulses, 0, keyPulses.Length);
+        keycapIndex = 0;
         switch (pattern)
         {
             case QtePattern.Balance:
@@ -98,7 +105,8 @@ internal sealed class DealerQte
 
     internal void Advance(float dt, int pressed, int held)
     {
-        impact = Mathf.Max(0, impact - dt * 4f);
+        for (int cap = 0; cap < keycapIndex + (Active ? 1 : 0); cap++)
+            keyPulses[cap] = Mathf.Max(0, keyPulses[cap] - dt / PulseSeconds);
         if (!Active)
         {
             Feedback = Mathf.Max(0, Feedback - dt);
@@ -126,6 +134,7 @@ internal sealed class DealerQte
         }
         if (Balancing)
         {
+            if ((pressed & expected) != 0) StrikeKey(CasinoCue.KeyCharge, .25f);
             balance = Mathf.Clamp01(balance + ((held & expected) != 0 ? .95f : -.75f) * dt);
             if (balance >= .42f && balance <= .68f) steady += dt;
             else steady = 0;
@@ -136,8 +145,12 @@ internal sealed class DealerQte
         {
             if ((pressed & expected) != 0)
             {
-                impact = 1;
-                if (++taps == 3) PassStep();
+                if (++taps == TapsRequired(Index)) PassStep();
+                else
+                {
+                    StrikeKey(CasinoCue.KeyHit, taps == 1 ? .52f : .62f);
+                    keycapIndex++;
+                }
             }
             return;
         }
@@ -150,6 +163,7 @@ internal sealed class DealerQte
             }
             if (!NeedsHold) { PassStep(); return; }
             holding = true;
+            StrikeKey(CasinoCue.KeyCharge, .5f);
             return;
         }
         if (!holding) return;
@@ -191,10 +205,18 @@ internal sealed class DealerQte
 
     void PassStep()
     {
-        impact = 1;
+        bool sustained = NeedsHold || Balancing;
+        StrikeKey(sustained ? CasinoCue.KeyRelease : CasinoCue.KeyHit, sustained ? .56f : .63f);
+        keycapIndex++;
         Index++;
         if (Index == Count) Finish(QteResult.Success);
         else { BeginStep(); lead = StepGap; }
+    }
+
+    void StrikeKey(CasinoCue cue, float gain)
+    {
+        keyPulses[keycapIndex] = 1;
+        CasinoSfx.Play(cue, gain);
     }
 
     void Finish(QteResult result)
@@ -206,7 +228,15 @@ internal sealed class DealerQte
         bool applied = callback(result, Index);
         Result = result == QteResult.Success && !applied ? QteResult.Interrupted : result;
         Feedback = FeedbackTime;
-        if (Result == QteResult.Success) animation?.Invoke();
+        if (Result == QteResult.Success)
+        {
+            CasinoSfx.Play(CasinoCue.QteSuccess, .42f);
+            animation?.Invoke();
+        }
+        else if (Failed)
+        {
+            CasinoSfx.Play(CasinoCue.QteMiss, .48f);
+        }
     }
 
     internal string Hint => !Active ? ResultText :

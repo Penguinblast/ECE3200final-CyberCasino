@@ -11,6 +11,7 @@ internal sealed class DiceTableVisual
     readonly System.Collections.Generic.List<Material> materials = new System.Collections.Generic.List<Material>();
     static void Free(Object o)
     {
+        if (!o) return;
         if (Application.isPlaying)
             Object.Destroy(o);
         else
@@ -21,12 +22,13 @@ internal sealed class DiceTableVisual
     readonly Camera camera;
     readonly Transform cup;
     readonly Transform[] dice = new Transform[3];
+    readonly Mesh[] dieMeshes = new Mesh[3];
+    readonly Mesh cupMesh;
     readonly int[] shownTypes = {-1, -1, -1};
     internal readonly RenderTexture Texture;
     readonly Material ivory, ink, red, brass;
     float motion, soundWait;
-    AudioSource audio;
-    AudioClip clack;
+    bool alternateRattle;
     Material Mat(Color c)
     {
         var shader = Resources.Load<Shader>("DealerDice") ?? Shader.Find("Standard");
@@ -52,15 +54,6 @@ internal sealed class DiceTableVisual
     internal DiceTableVisual()
     {
         root = new GameObject("Dice table miniature");
-        audio = root.AddComponent<AudioSource>();
-        audio.spatialBlend = 0;
-        audio.volume = .25f;
-        clack = AudioClip.Create("Dice clack", 2205, 1, 22050, false);
-        var samples = new float[2205];
-        var noise = new System.Random(32);
-        for (int i = 0; i < samples.Length; i++)
-            samples[i] = (float)(noise.NextDouble() * 2 - 1) * Mathf.Exp(-i / 250f);
-        clack.SetData(samples, 0);
         root.transform.position = new Vector3(0, -500, 0);
         ivory = Mat(new Color(.96f, .9f, .75f));
         ink = Mat(new Color(.07f, .1f, .12f));
@@ -70,7 +63,7 @@ internal sealed class DiceTableVisual
         {
             dice[i] = new GameObject("Die " + i).transform;
             dice[i].SetParent(root.transform, false);
-            Body(dice[i]);
+            dieMeshes[i] = Body(dice[i]);
         }
 
         cup = new GameObject("Leather dice cup").transform;
@@ -78,7 +71,8 @@ internal sealed class DiceTableVisual
         var shell = new GameObject("Cup shell", typeof(MeshFilter), typeof(MeshRenderer));
         shell.layer = 30;
         shell.transform.SetParent(cup, false);
-        shell.GetComponent<MeshFilter>().mesh = CupMesh();
+        cupMesh = CupMesh();
+        shell.GetComponent<MeshFilter>().sharedMesh = cupMesh;
         shell.GetComponent<Renderer>().sharedMaterial = Mat(new Color(.19f, .065f, .035f));
         Shape(PrimitiveType.Cylinder, "Brass lid", cup, new Vector3(0, 2.65f, 0), new Vector3(2.1f, .045f, 2.1f), brass);
         Shape(PrimitiveType.Sphere, "Handle", cup, new Vector3(0, 2.9f, 0), new Vector3(.55f, .45f, .55f), brass);
@@ -107,14 +101,16 @@ internal sealed class DiceTableVisual
         light.GetComponent<Light>().cullingMask = 1 << 30;
     }
 
-    void Body(Transform parent)
+    Mesh Body(Transform parent)
     {
         var body = new GameObject("Rounded ivory die", typeof(MeshFilter), typeof(MeshRenderer));
         body.layer = 30;
         body.transform.SetParent(parent, false);
-        body.GetComponent<MeshFilter>().mesh = RoundedCube();
+        var mesh = RoundedCube();
+        body.GetComponent<MeshFilter>().sharedMesh = mesh;
         body.GetComponent<Renderer>().sharedMaterial = ivory;
         BuildFaces(parent, 0);
+        return mesh;
     }
 
     void BuildFaces(Transform parent, int type)
@@ -226,10 +222,11 @@ internal sealed class DiceTableVisual
         bool exposed = game.rolled || !game.cupCovered;
         cup.GetComponentInChildren<MeshRenderer>().sharedMaterial.color = game.cupStyle == 0 ? new Color(.19f, .065f, .035f) : new Color(.55f, .32f, .1f);
         soundWait -= dt;
-        if (Application.isPlaying && dragging && soundWait <= 0)
+        if (dragging && soundWait <= 0)
         {
-            audio.PlayOneShot(clack, CasinoAudioSettings.Effects);
-            soundWait = .13f;
+            alternateRattle = !alternateRattle;
+            CasinoSfx.Play(alternateRattle ? CasinoCue.DiceShake : CasinoCue.DiceShakeAlt, .48f);
+            soundWait = .18f;
         }
 
         cup.localPosition = Vector3.Lerp(cup.localPosition, new Vector3((exposed ? -4.3f : 0) + offset.x * .012f, dragging ? .15f : 0, offset.y * -.008f), 1 - Mathf.Exp(-14 * dt));
@@ -286,16 +283,13 @@ internal sealed class DiceTableVisual
 
     internal void Dispose()
     {
-        root.SetActive(false);
-        camera.targetTexture = null;
-        foreach (var die in dice)
-            Free(die.GetComponentInChildren<MeshFilter>().sharedMesh);
-        var mesh = cup.GetComponentInChildren<MeshFilter>(true).sharedMesh;
+        if (root) root.SetActive(false);
+        if (camera) camera.targetTexture = null;
         Free(root);
-        Free(mesh);
-        Texture.Release();
+        foreach (var mesh in dieMeshes) Free(mesh);
+        Free(cupMesh);
+        if (Texture) Texture.Release();
         Free(Texture);
-        Free(clack);
         foreach (var m in materials)
             Free(m);
     }

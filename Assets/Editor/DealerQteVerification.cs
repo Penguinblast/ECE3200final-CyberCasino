@@ -71,6 +71,8 @@ public static class DealerQteVerification
         Check(Active(state), "Holding does not count as repeated presses");
         var art = type.Assembly.GetType("DealerQteArt");
         const BindingFlags artMembers = BindingFlags.Static | BindingFlags.NonPublic;
+        var keyPulse = type.GetMethod("KeyPulse", Members);
+        float Pulse(int index) => (float)keyPulse.Invoke(state, new object[] { index });
         Check((int)art.GetMethod("KeycapCount", artMembers).Invoke(null, new[] { state }) == 3,
             "Triple tap displays three separate keycaps");
         var readKeycap = art.GetMethod("Keycap", artMembers);
@@ -83,14 +85,31 @@ public static class DealerQteVerification
         }
         Check(ColorOf(0) == (Color)art.GetField("Green", artMembers).GetValue(null), "First tap lights the first cap");
         Check(ColorOf(1) == (Color)art.GetField("Repeat", artMembers).GetValue(null), "Next tap uses the repeat color");
+        Check(Pulse(0) > 0 && Pulse(1) == 0, "Only the struck cap flashes");
         Advance(state, .1f, 1, 1);
+        Check(Pulse(0) > 0 && Pulse(1) == 1 && Pulse(2) == 0, "Fast taps have independent hit effects");
         Advance(state, .1f, 1, 1);
         Check(!Active(state) && Step(state) == 1, "Three presses complete a tapping step");
+        Check(Pulse(2) == 1 && (float)type.GetProperty("ResultPulse", Members).GetValue(state) > .99f,
+            "The final press and the result flash are both visible");
+        Advance(state, .4f);
+        Check(Pulse(2) == 0 && (float)type.GetProperty("Feedback", Members).GetValue(state) > 0,
+            "Impact fades while the result remains readable");
+
+        start.Invoke(state, new object[] { "Miss", Pattern("Quick"), 1f, finish });
+        Advance(state, .31f, 4, 4);
+        Check((bool)type.GetProperty("Failed", Members).GetValue(state) && Pulse(0) == 0,
+            "A wrong press shows failure without confirming the key");
     }
 
     public static void Run()
     {
         VerifyControlPatterns();
+        foreach (string cue in Enum.GetNames(typeof(CasinoSession).Assembly.GetType("CasinoCue")))
+        {
+            var clip = Resources.Load<AudioClip>("CasinoSfx/" + cue);
+            Check(clip && clip.samples > 0, "Missing or empty casino cue: " + cue);
+        }
         DiceControllerVerification.Run();
         Debug.Log("DEALER_QTE_PASS: real dice and poker interactions, ordered key presses, held key, precision, failures and time accounting");
     }

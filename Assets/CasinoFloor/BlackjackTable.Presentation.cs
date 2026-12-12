@@ -31,7 +31,6 @@ internal sealed partial class BlackjackTable
         GUI.enabled = inputEnabled && !technique.Active;
         try
         {
-            Fill(new Rect(0, 0, area.width, area.height), Ink);
             Fill(new Rect(0, 0, area.width, 2), Gold);
             float right = area.width - 24;
             GUI.Label(new Rect(24, 12, 332, 38), T("Blackjack"), title);

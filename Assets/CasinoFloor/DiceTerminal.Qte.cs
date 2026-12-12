@@ -24,6 +24,7 @@ internal sealed partial class DiceTerminal
             if (round != game.round || game.rolled || game.settled || result == QteResult.Interrupted) return false;
 
             bool succeeded = result == QteResult.Success && apply();
+            if (succeeded && swap) CasinoSfx.Play(CasinoCue.DiceSwap, .65f);
             if (!succeeded && result != QteResult.Success)
                 game.ReportFailedSleight((swap ? 8 : 6) + steps * 2 + (result == QteResult.WrongKey ? 2 : 0), swap);
             Save();

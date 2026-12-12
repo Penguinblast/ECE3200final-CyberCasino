@@ -90,6 +90,7 @@ internal sealed partial class RouletteTable
         int? pocket = motion.Update(dt);
         dial.UpdateRotor(motion.WheelAngle);
         if (!pocket.HasValue) return;
+        CasinoSfx.Play(CasinoCue.MarblePin, .61f);
 
         int spinId = game.RoundNumber;
         int previousLeft=game.Snapshot.Guests.Count(g=>g.HasLeft);
@@ -110,10 +111,8 @@ internal sealed partial class RouletteTable
     internal void Draw(Rect area, Action leave)
     {
         EnsureStyles();
-        PixelCasinoSkin.Frame(area, PixelCasinoSkin.Ink);
         GUI.BeginGroup(area);
         try {
-            CasinoFeedOverlay.Fill(new Rect(0,0,area.width,area.height),new Color(.035f,.065f,.08f,.98f));
             if(game==null){GUI.Label(new Rect(25,65,700,50),T(loadError),body);if(GUI.Button(new Rect(780,15,190,35),T("Return to lobby"),button))leave();return;}
             float diameter = Mathf.Min(285f, area.height - 255);
             var wheel = new Rect(270 - diameter * .5f, 198, diameter, diameter);
@@ -145,7 +144,12 @@ internal sealed partial class RouletteTable
         }
         if (type != EventType.MouseUp || !spinPressed) return false;
         spinPressed = false;
-        if (inside && SpinReady && game.BeginSpin()){motion.ConfigureBias(ballKind,sector,tilted);motion.Launch();}
+        if (inside && SpinReady && game.BeginSpin())
+        {
+            motion.ConfigureBias(ballKind, sector, tilted);
+            motion.Launch();
+            CasinoSfx.Play(CasinoCue.MarbleRail, .42f);
+        }
         return true;
     }
 

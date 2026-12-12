@@ -16,6 +16,7 @@ public static class DicePresentationVerification {
    input(EventType.KeyDown,Vector2.zero,0,KeyCode.Q);Check(!(bool)type.GetField("replacing",flags).GetValue(terminal),"Swap waits for guests to bet");
    while(game.betting)type.GetMethod("Tick",flags).Invoke(terminal,new object[]{3f});
    Check(guide()=="Ready"&&hint().Contains("Q"),"Ready hint shows shake and optional Q");
+   Check(game.visitors==3 && game.stakes.All(stake=>stake>0),"All three guests wager before the cup unlocks");
    type.GetField("dragging",flags).SetValue(terminal,true);Check(guide()=="Shake","Holding cup explains sideways gesture");type.GetField("shakeTriggered",flags).SetValue(terminal,true);Check(guide()=="Release","Completed shake prompts release");type.GetMethod("CancelDrag",flags).Invoke(terminal,null);
    type.GetMethod("ToggleMenu",flags).Invoke(terminal,null);Check(guide()=="Hidden","Settings hide action hint");type.GetMethod("ToggleMenu",flags).Invoke(terminal,null);
    input(EventType.KeyDown,Vector2.zero,0,KeyCode.Q);Check(guide()=="ChooseReserve","Open sleeve prompts reserve selection");Check((bool)type.GetField("replacing",flags).GetValue(terminal),"Q opens visible sleeve");
@@ -50,6 +51,15 @@ public static class DicePresentationVerification {
      "Timeout raises suspicion and does not exchange dice");
    Check(game.Funds==11400,"Presentation preserves money");
   } finally { type.GetMethod("Close",flags).Invoke(terminal,null); }
+  var legacy = new DiceTableGame(42);
+  legacy.BeginBetting();
+  legacy.visitors = 2;
+  Check(legacy.PlaceBet(0, false) && legacy.PlaceBet(1, false) &&
+    !legacy.betting && legacy.stakes[2] == 0, "An active two-seat save retains its two original wagers");
+  Check(legacy.Roll(), "The saved round can reveal");
+  legacy.dice = new[] { 2, 3, 4 };
+  Check(legacy.Settle() && legacy.BeginBetting() && legacy.visitors == 3,
+    "The third guest joins at the next round boundary");
   Debug.Log("DICE_PRESENTATION_PASS: visible dice, reserve click/drag, true exchange, autonomous bets, automatic payout, chip flights and next round");
  }
 }

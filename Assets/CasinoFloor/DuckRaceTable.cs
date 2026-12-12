@@ -124,6 +124,7 @@ internal sealed partial class DuckRaceTable
     {
         if (game == null || HasInspection || !game.TryUseSkill(skill, duckNumber)) return false;
 
+        CasinoSfx.Play(skill == DuckRaceSkill.MotorLimiter ? CasinoCue.Switch : CasinoCue.Mechanism, .62f);
         int baseExposure = skill == DuckRaceSkill.MotorLimiter ? DuckRaceGame.MotorLimiterExposure : DuckRaceGame.SpareCapacitorExposure;
         int exposure = Mathf.RoundToInt(baseExposure * session.Run.ExposureMultiplier(skill: true));
         var before = snapshot.Guests;
@@ -174,7 +175,7 @@ internal sealed partial class DuckRaceTable
             float countdownStep = Mathf.Min(seconds, countdownRemaining);
             countdownRemaining -= countdownStep;
             if (IsLaunching) return;
-            game.TryStart();
+            if (game.TryStart()) CasinoSfx.Play(CasinoCue.RaceStart, .58f);
             seconds -= countdownStep;
         }
 
@@ -195,6 +196,7 @@ internal sealed partial class DuckRaceTable
         snapshot = guests.GetSnapshot();
         recorded = true;
         IsShowingResult = true;
+        CasinoSfx.Play(CasinoCue.RaceCheer, .52f);
     }
 
     internal void ShowUpgrades() => IsShowingResult = false;
@@ -210,7 +212,6 @@ internal sealed partial class DuckRaceTable
         GUI.BeginGroup(area);
         try
         {
-            PixelCasinoSkin.Frame(new Rect(0, 0, area.width - 4, area.height - 5), Ink);
             Fill(new Rect(0, 0, area.width, 2), Gold);
             GUI.Label(new Rect(24, 16, 340, 38), T("Duck Race"), title);
             bool enabled = GUI.enabled;

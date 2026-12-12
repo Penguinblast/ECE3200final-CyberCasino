@@ -5,8 +5,7 @@ internal sealed partial class DiceTerminal
 {
     internal const string AnchorId = "table.sicbo";
     internal const string PanelId = "dice";
-    static readonly Rect MiniatureArea = new Rect(140, 255, 1000, 360);
-    static readonly Color Background = PixelCasinoSkin.Ink;
+    static readonly Rect MiniatureArea = new Rect(250, 285, 760, 318);
     GUIStyle button;
     static readonly string[] Names = {"普通骰", "重复面骰 345345", "配重骰（偏向 6）", "机械骰", "数码骰"};
     readonly CasinoSession ledger;
@@ -106,7 +105,9 @@ internal sealed partial class DiceTerminal
         if (CanInteract && !game.settled)
         {
             game.SkillExposureMultiplier = ledger.Run.ExposureMultiplier(skill: true);
+            bool wasRolled = game.rolled;
             game.Tick(dt);
+            if (!wasRolled && game.rolled) CasinoSfx.Play(CasinoCue.DiceRoll, .7f);
             if(game.rolled&&!game.settled){revealWait+=dt;if(revealWait>=1f)game.Settle();}
             if (game.settled) { qte.Interrupt(); replacing = false; Commit(); }
         }
@@ -158,7 +159,7 @@ internal sealed partial class DiceTerminal
         try
         {
             GUI.skin.font = CasinoLanguage.UiFont;
-            Fill(new Rect(0, 0, Screen.width, Screen.height), Background);
+            PixelCasinoSkin.DrawTableRoom(new Rect(0, 0, Screen.width, Screen.height));
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             Vector2 origin = new Vector2(Screen.width - 1280f * scale, Screen.height - 720f * scale) * .5f;
             GUI.matrix = savedMatrix * Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1f));
@@ -175,13 +176,11 @@ internal sealed partial class DiceTerminal
 
     void DrawContent()
     {
-        Fill(new Rect(0, 81, 1280, 271), new Color(.078f, .14f, .16f));
-
-        Fill(new Rect(0, 0, 1280, 67), PixelCasinoSkin.Slate);
-        Fill(new Rect(0, 66, 1280, 2), PixelCasinoSkin.Rule);
-        if (!shop && !menu && Button(new Rect(1015, 18, 154, 44), L("规则  F1", "Rules  F1")))
+        Fill(new Rect(0, 0, 1280, 76), new Color32(21, 21, 27, 176));
+        Fill(new Rect(58, 76, 1164, 1), PixelCasinoSkin.Rule);
+        if (!shop && !menu && Button(new Rect(365, 26, 116, 34), L("规则  F1", "Rules  F1")))
             RulesRequested?.Invoke();
-        if (CasinoGear.Button(new Rect(1185, 18, 44, 44)))
+        if (CasinoGear.Button(new Rect(1178, 18, 44, 44)))
         {
             if (menu || shop || SettingsRequested == null) ToggleMenu();
             else SettingsRequested.Invoke();
@@ -262,10 +261,11 @@ internal sealed partial class DiceTerminal
 
     void Chips(float x, float y, int amount, bool wallet = false)
     {
-        var position = new Vector2(x, y);
-        if (wallet) CasinoChipStack.DrawWallet(position, amount, .85f);
+        bool hovered = new Rect(x - 8, y - 47, 85, 62).Contains(Event.current.mousePosition);
+        var position = new Vector2(x, y - (wallet && hovered ? 6 : 0));
+        if (wallet) CasinoChipStack.DrawWallet(position, amount);
         else CasinoChipStack.Draw(position, amount, .75f);
-        if(new Rect(x-8,y-45,85,60).Contains(Event.current.mousePosition))Text(new Rect(x-15,y-68,140,25),amount.ToString(),16);
+        if (hovered) Text(new Rect(x - 15, y - 68, 140, 25), amount.ToString(), 16);
     }
 
     void DrawShop()
@@ -305,9 +305,9 @@ internal sealed partial class DiceTerminal
     {
         var feltArt = PixelCasinoSkin.Art("PokerFelt") ?? felt;
         if (feltArt)
-            SpriteAt(feltArt, new Rect(35, 220, 1210, 420));
+            SpriteAt(feltArt, CasinoTableLayout.Felt);
         else
-            Fill(new Rect(35, 220, 1210, 420), new Color(.04f, .22f, .18f));
+            Fill(CasinoTableLayout.Felt, new Color(.04f, .22f, .18f));
         DrawGuests();
         if (visual != null)
         {
@@ -373,6 +373,7 @@ internal sealed partial class DiceTerminal
             }
             else if (reveal && game.Roll())
             {
+                CasinoSfx.Play(CasinoCue.DiceRoll, .7f);
                 notice = "";
                 Save();
             }

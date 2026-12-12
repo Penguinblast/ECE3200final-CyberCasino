@@ -134,6 +134,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         {
             if (!PlayPaused) console.TickJohnny(Session, Time.unscaledDeltaTime, Input.GetKeyDown(KeyCode.Space));
             SetLens(Zone, 1f);
+            HandleFloorInput(Input.mousePosition, Input.GetMouseButtonDown(0), false);
             return;
         }
         if (!PlayPaused)
@@ -188,6 +189,16 @@ public sealed class CasinoNetwork : MonoBehaviour
             return;
         }
         if (pauseMenu.IsOpen) return;
+        if (TryGetRoomExit(out var exit, out _) && exit.Contains(new Vector2(pointer.x, Screen.height - pointer.y)))
+        {
+            hover = null;
+            if (primaryDown)
+            {
+                if (Panel.Length != 0) DisconnectPanel();
+                BeginConnection(Lobby, null);
+            }
+            return;
+        }
         if (primaryDown && Panel == SlotPanelId && !PlayPaused) console.HandleSlotSkillPress(Session, pointer);
         bool onMap = focused && Panel.Length == 0 && feed.pixelRect.Contains(pointer)
             && !console.HandlePointer(Zone, pointer, primaryDown, Session.SlotMachine);
@@ -487,6 +498,36 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     CasinoAnchor ZoneArea(string zone) => nodes[zone == MarketZone ? MarketStreet : "room." + zone];
 
+    bool TryGetRoomExit(out Rect bounds, out string arrow)
+    {
+        bounds = default;
+        arrow = null;
+        if (Zone == Lobby || IsConnecting || PlayPaused || Session.Run.HasOffer || claimedUpgrade.HasValue) return false;
+
+        float scale = CasinoConsole.ViewportScale(Screen.width, Screen.height);
+        Rect viewport = feed.pixelRect;
+        float inset = 20 * scale, size = 50 * scale;
+        float centerY = Screen.height - viewport.center.y;
+        switch (Zone)
+        {
+            case "office":
+                bounds = new Rect(viewport.xMin + inset, centerY - size / 2, size, size);
+                arrow = "←";
+                break;
+            case "restroom":
+                bounds = new Rect(viewport.xMax - inset - size, centerY - size / 2, size, size);
+                arrow = "→";
+                break;
+            case MarketZone:
+                float doorX = feed.WorldToScreenPoint(nodes[MarketExit].transform.position).x;
+                float x = Mathf.Clamp(doorX - size / 2, viewport.xMin + inset, viewport.xMax - inset - size);
+                bounds = new Rect(x, Screen.height - viewport.yMin - inset - size, size, size);
+                arrow = "↓";
+                break;
+        }
+        return arrow != null;
+    }
+
     float TransitionLight(string zone, float idle, float progress)
     {
         if (nextZone == zone) return Mathf.Lerp(idle, 1f, progress);
@@ -556,6 +597,8 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
         console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
             DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball);
+        if (Event.current.type == EventType.Repaint && TryGetRoomExit(out var exit, out var arrow))
+            overlay.DrawRoomExit(exit, arrow);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }

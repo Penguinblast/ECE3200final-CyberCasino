@@ -93,7 +93,8 @@ public sealed partial class CasinoConsole
         else if (step == BaccaratStep.Intervene)
         {
             Text(new Rect(366, 331, 300, 65), (Chinese ? "牌靴  " : "Shoe  ") + Rank(baccarat.Top) + "  /  " + Rank(baccarat.Second), 20, Gold, true);
-            if (!baccarat.Swapped && Button(new Rect(687, 339, 276, 48), Chinese ? "交换两张牌" : "Swap the two cards", Jade)) baccarat.Swap();
+            if (!baccarat.Swapped && Button(new Rect(687, 339, 276, 48), Chinese ? "交换两张牌" : "Swap the two cards", Jade) &&
+                baccarat.Swap()) CasinoSfx.Play(CasinoCue.CardSwap, .68f);
             if (baccarat.Swapped) Text(new Rect(687, 339, 276, 48), Chinese ? "本局已交换" : "Swap used", 17, Mist);
         }
         else if (step == BaccaratStep.Settle || step == BaccaratStep.Finished)
@@ -105,9 +106,15 @@ public sealed partial class CasinoConsole
         if (step == BaccaratStep.Finished || !Button(new Rect(366, 422, 597, 58), primary, Jade, true)) return;
         switch (step)
         {
-            case BaccaratStep.Bet: baccarat.LockBet(baccaratBet); break;
-            case BaccaratStep.Intervene: baccarat.Reveal(); break;
-            case BaccaratStep.Draw: baccarat.DrawThird(); break;
+            case BaccaratStep.Bet:
+                if (baccarat.LockBet(baccaratBet)) CasinoSfx.DealCard();
+                break;
+            case BaccaratStep.Intervene:
+                if (baccarat.Reveal()) CasinoSfx.Play(CasinoCue.CardFlip, .52f);
+                break;
+            case BaccaratStep.Draw:
+                if (baccarat.DrawThird()) CasinoSfx.DealCard();
+                break;
             case BaccaratStep.Settle:
                 if (baccarat.Settle(session)) tableResultVisibleUntil = Time.unscaledTime + 1.0f;
                 break;

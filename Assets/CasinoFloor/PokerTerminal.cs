@@ -202,6 +202,7 @@ internal sealed class PokerTerminal
             command.Skill == Skill.Advance || command.Skill == Skill.Shuffle)
         {
             bool performed = hand.TryStartAction(command, out var error);
+            if (performed && command.Skill == Skill.Shuffle) CasinoSfx.Play(CasinoCue.CardShuffle, .65f);
             operationMessage = performed ? "Completed " + command.Skill : error;
             Render();
             return performed;
@@ -220,6 +221,7 @@ internal sealed class PokerTerminal
                 if (result == QteResult.Success)
                 {
                     bool applied = hand.CompleteSleight(command, out var error);
+                    if (applied) PlayTechniqueSound(command.Skill);
                     operationMessage = applied ? "Completed " + command.Skill : error;
                     Render();
                     return applied;
@@ -230,6 +232,36 @@ internal sealed class PokerTerminal
                 Render();
                 return false;
             });
+    }
+
+    static void PlayTechniqueSound(Skill skill)
+    {
+        switch (skill)
+        {
+            case Skill.SecondDeal: case Skill.BottomDeal: case Skill.DealStash:
+            case Skill.ControlledDeal: case Skill.ControlledCommunity:
+                // DealCompleted already plays the card sliding onto the table.
+                return;
+            case Skill.PreserveShuffle:
+                CasinoSfx.Play(CasinoCue.CardShuffle, .65f);
+                break;
+            case Skill.Cut: case Skill.SortTop: case Skill.ExchangeEnds:
+                CasinoSfx.Play(CasinoCue.CardCut, .68f);
+                break;
+            case Skill.BuryTop: case Skill.StashTop: case Skill.SwapStashHole:
+            case Skill.SwapHole: case Skill.SwapBoard:
+                CasinoSfx.Play(CasinoCue.CardSwap, .68f);
+                break;
+            case Skill.Distract: case Skill.PartnerCover: case Skill.PartnerSignal:
+                CasinoSfx.Play(CasinoCue.ChipTap, .52f);
+                break;
+            case Skill.MarkCard:
+                CasinoSfx.Play(CasinoCue.Switch, .4f);
+                break;
+            default:
+                CasinoSfx.Play(CasinoCue.CardFlip, .52f);
+                break;
+        }
     }
 
     static QtePattern SleightPattern(Command command)

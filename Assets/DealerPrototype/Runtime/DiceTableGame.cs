@@ -9,10 +9,11 @@ namespace DealerPrototype
     public sealed class DiceTableGame
     {
         internal static readonly IReadOnlyList<int> Price = Array.AsReadOnly(new[] { 0, 6, 10, 15, 12 });
+        internal const int SeatCount = 3;
 
         public int[] dice = {1, 1, 1}, equipment = {0, 0, 0}, cash = {240, 800, 360}, stakes = {0, 0, 0};
         public bool[] big = {false, true, false};
-        public int house = 10000, round, net, allyWins, visitors = 2;
+        public int house = 10000, round, net, visitors = SeatCount;
         public bool rolled, settled = true, failed, allySignal, cupCovered;
         public int[] sleeve = {0,0,0};
         public float seconds = 20, alert;
@@ -79,11 +80,13 @@ namespace DealerPrototype
             if (!settled || ReceptionEnded || house < 240)
                 return false;
             bool funded = false;
-            for (int i = 0; i < visitors; i++)
+            for (int i = 0; i < SeatCount; i++)
                 if (!left[i] && cash[i] > 0)
                     funded = true;
             if (!funded)
                 return false;
+            // A saved round keeps its existing wagers. Seat the third guest when the next round opens.
+            visitors = SeatCount;
             bool wasFailed = failed;
             round++;
             roundId = Guid.NewGuid().ToString("N");
@@ -323,7 +326,6 @@ namespace DealerPrototype
             if (settled || !rolled)
                 return false;
             net = 0;
-            bool allyWon = false;
             for (int i = 0; i < 3; i++)
             {
                 bool won = GuestWon(i);
@@ -331,18 +333,7 @@ namespace DealerPrototype
                 cash[i] += payout;
                 house -= payout;
                 net += stakes[i] - payout;
-                if (i == 0)
-                    allyWon = won;
             }
-
-            if (allyWon && allySignal)
-            {
-                allyWins++;
-                if (allyWins >= 2)
-                    visitors = 3;
-            }
-            else
-                allyWins = 0;
             AssessGuests();
             failed = failed || alert >= 80;
             if (failed)

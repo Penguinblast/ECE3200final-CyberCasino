@@ -86,9 +86,14 @@ public sealed partial class CasinoConsole
         var panel = LiveTableArea(Screen.width / scale, Screen.height / scale);
         var point = ConsolePoint(screenPointer, scale) - panel.position;
         if (SlotSkillButton(panel.height, SlotMachineSkill.PayoutSkim).Contains(point))
-            session.TryActivateSlotSkill(SlotMachineSkill.PayoutSkim);
-        else if (SlotSkillButton(panel.height, SlotMachineSkill.PlantGuests).Contains(point))
-            session.TryActivateSlotSkill(SlotMachineSkill.PlantGuests);
+        {
+            if (session.TryActivateSlotSkill(SlotMachineSkill.PayoutSkim)) CasinoSfx.Play(CasinoCue.Mechanism, .65f);
+        }
+        else if (SlotSkillButton(panel.height, SlotMachineSkill.PlantGuests).Contains(point) &&
+            session.TryActivateSlotSkill(SlotMachineSkill.PlantGuests))
+        {
+            CasinoSfx.Play(CasinoCue.ChipTap, .59f);
+        }
     }
 
     public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice, Action openSettings,
@@ -105,8 +110,12 @@ public sealed partial class CasinoConsole
         {
             float width = Screen.width / scale, height = Screen.height / scale;
             bool modal = !string.IsNullOrEmpty(panel);
-            if (modal) Fill(new Rect(0, 0, width, height), new Color(0.065f, 0.045f, 0.06f, 0.69f));
-            DrawHeader(session, zone, width, modal, table, back, openPractice, openSettings);
+            var viewport = new Rect(0, 0, width, height);
+            if (modal && table && table.anchorId.StartsWith("table.", StringComparison.Ordinal))
+                PixelCasinoSkin.DrawTableRoom(viewport);
+            else if (modal)
+                Fill(viewport, new Color(0.065f, 0.045f, 0.06f, 0.69f));
+            DrawHeader(session, zone, width, modal, table, openPractice, openSettings);
             DrawFooter(session, width, height);
             var tableArea = LiveTableArea(width, height);
             if (panel == "roulette") drawRoulette(tableArea);
@@ -132,7 +141,7 @@ public sealed partial class CasinoConsole
         hitArea = new GUIStyle(GUIStyle.none);
     }
 
-    void DrawHeader(CasinoSession session, string zone, float width, bool modal, bool atTable, Action back, Action openPractice, Action openSettings)
+    void DrawHeader(CasinoSession session, string zone, float width, bool modal, bool atTable, Action openPractice, Action openSettings)
     {
         Fill(new Rect(0, 0, width, Header), Ink);
         Fill(new Rect(0, Header - 2, width, 2), Rule);
@@ -146,15 +155,8 @@ public sealed partial class CasinoConsole
         Text(new Rect(71, 32, 150, 16), "REMOTE ACCESS", 11, Jade, true);
         Fill(new Rect(222, 13, 1, 32), Rule);
         Text(new Rect(244, 9, 225, 40), ZoneName(zone), 19, Paper);
-        if (!modal)
-        {
-            bool lobby = zone == "lobby";
-            if (Button(new Rect(478, 10, 148, 36), lobby ? "Poker practice" : "Return to lobby", Jade))
-            {
-                if (lobby) openPractice();
-                else back();
-            }
-        }
+        if (!modal && zone == "lobby" && Button(new Rect(478, 10, 148, 36), "Poker practice", Jade))
+            openPractice();
         if (modal && atTable && Button(new Rect(478, 10, 148, 36), Chinese ? "规则  F1" : "Rules  F1", Jade)) RulesRequested?.Invoke();
         if (CasinoGear.Button(new Rect(width - 82, 6, 40, 40))) openSettings();
         if (session.Run.active)
@@ -215,7 +217,7 @@ public sealed partial class CasinoConsole
     void DrawSlotDetails(CasinoSession session, Rect bounds, bool paused, Action back)
     {
         SlotMachineGame game = session.SlotMachine;
-        Fill(bounds, Ink);
+        Fill(bounds, new Color32(21, 21, 27, 112));
         Border(bounds, Rule);
         Fill(new Rect(bounds.x, bounds.y, bounds.width, 3), Jade);
         GUI.BeginGroup(bounds);
@@ -307,17 +309,30 @@ public sealed partial class CasinoConsole
         {
             bool market = panel == CasinoNetwork.MarketPanel;
             Color accent = panel == "manager" || market ? Gold : Jade;
-            PixelCasinoSkin.Frame(new Rect(0, 0, w - 4, h - 5), Slate);
+            var surface = new Rect(0, 0, w - 4, h - 5);
+            if (panel == "table")
+            {
+                Fill(surface, new Color32(21, 21, 27, 112));
+                Border(surface, Rule);
+            }
+            else
+            {
+                PixelCasinoSkin.Frame(surface, Slate);
+            }
             Fill(new Rect(0, 0, w, 3), accent);
             string title = panel == "mirror" ? "Wishing mirror" :
                 panel == "manager" ? "Manager's computer" :
                 market ? "Black-market merchant" : table ? table.displayName : "Table";
             Text(new Rect(28, 13, 560, 21), T(ZoneName(zone)).ToUpperInvariant(), 12, accent, true);
             Text(new Rect(26, 35, 650, 45), title, 32, Paper, true);
-            string exit = panel == "table" ? "Return to lobby" : "Disconnect";
             if (panel == "table" && table && table.anchorId == BaccaratRound.Table && BaccaratLocked)
                 DrawButton(new Rect(w - 222, 25, 192, 38), Chinese ? "结算后可离桌" : "Leave after payout", Mist, enabled: false);
-            else if (Button(new Rect(w - 160, 25, 130, 38), exit, Mist)) { back(); return; }
+            else
+            {
+                bool atTable = panel == "table";
+                var exit = new Rect(w - (atTable ? 160 : 66), 25, atTable ? 130 : 38, 38);
+                if (Button(exit, atTable ? "Return to lobby" : "×", Mist)) { back(); return; }
+            }
             Fill(new Rect(1, 91, w - 2, 1), Rule);
             if (market)
             {

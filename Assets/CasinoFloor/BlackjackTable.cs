@@ -203,6 +203,7 @@ internal sealed partial class BlackjackTable
                 if (!dealerRevealed)
                 {
                     dealerRevealed = true;
+                    CasinoSfx.Play(CasinoCue.CardFlip, .52f);
                     SetAction("Dealer reveals the hole card");
                 }
                 else if (game.TrySettle()) RecordResult();
@@ -251,6 +252,8 @@ internal sealed partial class BlackjackTable
             return;
         }
 
+        CasinoSfx.Play(skill == BlackjackSkill.PeekShoe ? CasinoCue.CardFlip :
+            skill == BlackjackSkill.BuryTop ? CasinoCue.CardCut : CasinoCue.CardSwap, .62f);
         skillNotice = "Skill complete";
         int baseExposure = skill == BlackjackSkill.PeekShoe ? 2 : skill == BlackjackSkill.DivertHit ? 6 : 10;
         int exposure = Mathf.RoundToInt(baseExposure * session.Run.ExposureMultiplier(skill: true));
@@ -308,6 +311,7 @@ internal sealed partial class BlackjackTable
         int handIndex = game.ActiveHandIndex ?? 0;
         int cardIndex = hand?.Cards.Count ?? game.DealerCardCount;
         if (!game.TryDealNext()) return false;
+        CasinoSfx.DealCard();
 
         Card? face = hand != null ? hand.Cards[cardIndex] :
             cardIndex < VisibleDealerCount ? game.VisibleDealerCards[cardIndex] : (Card?)null;

@@ -46,7 +46,7 @@ internal sealed partial class PinballTable
         try
         {
             OpenBetting();
-            board = new PinballBoard();
+            board = new PinballBoard(PlayBallImpact);
         }
         catch (Exception error) when (error is ArgumentException || error is InvalidOperationException)
         {
@@ -56,6 +56,19 @@ internal sealed partial class PinballTable
     }
 
     readonly DealerQte technique = new DealerQte();
+    float nextImpactTime;
+
+    void PlayBallImpact(Collision2D collision)
+    {
+        if (collision.contactCount == 0 || Time.unscaledTime < nextImpactTime) return;
+        float speed = Mathf.Abs(Vector2.Dot(collision.relativeVelocity, collision.GetContact(0).normal));
+        if (speed < .65f) return;
+
+        nextImpactTime = Time.unscaledTime + .055f;
+        bool pin = collision.collider is CircleCollider2D;
+        CasinoSfx.Play(pin ? CasinoCue.MarblePin : CasinoCue.MarbleRail,
+            Mathf.Lerp(.26f, .73f, Mathf.InverseLerp(.65f, 7f, speed)));
+    }
     internal void TickTechnique(float seconds) => technique.Tick(seconds);
 
     internal void Close()
@@ -142,6 +155,7 @@ internal sealed partial class PinballTable
     void ActivateSkill(PinballSkill skill, PinballSide side)
     {
         board.StartSkill(skill, side);
+        CasinoSfx.Play(skill == PinballSkill.Magnet ? CasinoCue.Magnet : CasinoCue.Switch, .7f);
         guests.ObserveAction(roundId + "-skill", snapshot.Guests.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(),
             SkillExposure(skill, session.Run));
         RefreshAlertness();
@@ -187,6 +201,8 @@ internal sealed partial class PinballTable
             if (game.TryLaunch())
             {
                 board.Launch((float)random.NextDouble());
+                nextImpactTime = 0;
+                CasinoSfx.Play(CasinoCue.MarbleLaunch, .55f);
                 decisionUnits = 0;
                 previousDecisionPosition = board.BallPosition;
             }
@@ -224,7 +240,10 @@ internal sealed partial class PinballTable
         }
 
         board.Step(seconds);
-        if (board.LandedSlot is int slot) game.TryRecordLanding(slot);
+        if (board.LandedSlot is int slot)
+        {
+            if (game.TryRecordLanding(slot)) CasinoSfx.Play(CasinoCue.MarbleLand, .63f);
+        }
         else if (board.Faulted) game.TryVoid();
     }
 
