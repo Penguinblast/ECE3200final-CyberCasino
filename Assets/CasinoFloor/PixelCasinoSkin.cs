@@ -5,6 +5,8 @@ using UnityEngine.UI;
 
 internal static class PixelCasinoSkin
 {
+    internal const string TableRoom = "TableRoom";
+
     internal static readonly Color32 Ink = new Color32(21, 21, 27, 255);
     internal static readonly Color32 Slate = new Color32(37, 33, 40, 255);
     internal static readonly Color32 Rule = new Color32(99, 71, 68, 255);
@@ -88,6 +90,23 @@ internal static class PixelCasinoSkin
     {
         var texture = Texture(name);
         if (texture && Event.current.type == EventType.Repaint) GUI.DrawTexture(area, texture, scale, true);
+    }
+
+    internal static void DrawTableRoom(Rect area)
+    {
+        if (Event.current.type != EventType.Repaint) return;
+
+        var texture = Texture(TableRoom);
+        if (!texture)
+        {
+            CasinoFeedOverlay.Fill(area, Ink);
+            return;
+        }
+
+        var previousColor = GUI.color;
+        GUI.color = Color.white;
+        GUI.DrawTexture(area, texture, ScaleMode.ScaleAndCrop, false);
+        GUI.color = previousColor;
     }
 
     // IMGUI's color multiplier is sampled in the project's output color space.

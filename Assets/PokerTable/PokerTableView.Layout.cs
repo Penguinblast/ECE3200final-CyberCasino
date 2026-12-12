@@ -181,18 +181,32 @@ namespace CyberCasino.Poker
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             var canvasRect = (RectTransform)canvas.transform;
-            var backdrop = Block(canvasRect, "Room background", 0, 0, 0, 0, PixelCasinoSkin.Ink).rectTransform;
+            var background = new GameObject("Room background", typeof(RectTransform), typeof(RawImage));
+            var backdrop = (RectTransform)background.transform;
+            backdrop.SetParent(canvasRect, false);
             backdrop.anchorMin = Vector2.zero;
             backdrop.anchorMax = Vector2.one;
             backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
+            var roomImage = background.GetComponent<RawImage>();
+            roomImage.raycastTarget = false;
+            var roomTexture = PixelCasinoSkin.Texture(PixelCasinoSkin.TableRoom);
+            if (roomTexture)
+            {
+                roomImage.texture = roomTexture;
+                var aspect = background.AddComponent<AspectRatioFitter>();
+                aspect.aspectRatio = (float)roomTexture.width / roomTexture.height;
+                aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            }
+            else
+            {
+                roomImage.color = PixelCasinoSkin.Ink;
+            }
+
             layout = Place(canvasRect, "Fixed dealer composition", 0, 0, 1280, 720);
             layout.anchorMin = layout.anchorMax = layout.pivot = new Vector2(0.5f, 0.5f);
             layout.anchoredPosition = Vector2.zero;
 
-            Block(layout, "Back wall", 0, 77, 1280, 523, Rgb(0x201C23));
-            for (int y = 102; y < 563; y += 44)
-                Block(layout, "Wall seam", 0, y, 1280, 1, Rgb(0x2C242B));
-            Block(layout, "Top rail", 0, 0, 1280, 76, PixelCasinoSkin.Slate);
+            Block(layout, "Top rail", 0, 0, 1280, 76, new Color32(21, 21, 27, 176));
             Block(layout, "Title rule", 58, 76, 1164, 1, Edge);
             Block(layout, "Title accent", 58, 27, 4, 35, Gold);
             titleText = Label(layout, "Table title", "", 0, 0, 1, 1, 10, Ink, TextAnchor.MiddleLeft);
@@ -212,12 +226,13 @@ namespace CyberCasino.Poker
             languageLabel = languageButton.GetComponentInChildren<Text>();
             languageLabel.text = SwitchLabel;
 
-            feltImage = Block(layout, "Perspective table", 133, 240, 1007, 361, Color.white);
+            var feltBounds = CasinoTableLayout.Felt;
+            feltImage = Block(layout, "Perspective table", feltBounds.x, feltBounds.y, feltBounds.width, feltBounds.height, Color.white);
             feltImage.sprite = PixelCasinoSkin.Art("PokerFelt") ?? tableFelt;
             feltImage.enabled = feltImage.sprite != null;
 
             for (int i = 0; i < seats.Length; i++)
-                seats[i] = BuildSeat(i, 202 + i * 252, 92);
+                seats[i] = BuildSeat(i);
 
             streetText = Label(layout, "Street", "", 65, 397, 112, 25, 16, Ink, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < cards.Length; i++)
@@ -288,18 +303,21 @@ namespace CyberCasino.Poker
             reactionNotice.SetActive(false);
         }
 
-        const float MoneyX = 163, MoneyY = 159;
+        const float MoneyX = CasinoTableLayout.MoneyX, MoneyY = CasinoTableLayout.MoneyY;
 
-        private SeatDisplay BuildSeat(int index, float x, float y)
+        private SeatDisplay BuildSeat(int index)
         {
-            var root = Place(layout, "Standing guest " + index, x, y, 240, 168);
-            var portrait = Block(root, "Standing character", 68, 0, 100, 146, Color.white);
+            var seat = CasinoTableLayout.SeatOrigin(index);
+            var root = Place(layout, "Standing guest " + index, seat.x, seat.y, 240, 168);
+            var portraitBounds = CasinoTableLayout.Portrait;
+            var portrait = Block(root, "Standing character", portraitBounds.x, portraitBounds.y, portraitBounds.width, portraitBounds.height, Color.white);
             portrait.preserveAspect = true;
             var turn = Block(root, "Turn marker", 83, 141, 68, 3, Gold);
             var reaction = Block(root, "Reaction marker", 83, 138, 68, 3, Alert).gameObject;
             reaction.SetActive(false);
-            var alertTrack = Block(root, "Alertness track", 172, 14, 10, 66, Edge);
-            var alertFill = Block(alertTrack.rectTransform, "Alertness fill", 1, 1, 8, 64, Alert);
+            var alertBounds = CasinoTableLayout.Alertness;
+            var alertTrack = Block(root, "Alertness track", alertBounds.x, alertBounds.y, alertBounds.width, alertBounds.height, Edge);
+            var alertFill = Block(alertTrack.rectTransform, "Alertness fill", 1, 1, alertBounds.width - 2, alertBounds.height - 2, Alert);
             // Bottom-anchored height is animated in Update; no sprite or filled-image dependency.
             alertFill.rectTransform.anchorMin = alertFill.rectTransform.anchorMax = new Vector2(0,0);
             alertFill.rectTransform.pivot = new Vector2(0,0);

@@ -85,6 +85,7 @@ internal sealed partial class DiceTerminal
             game.SetDigital(die, ControllerPoint(die).GetValueOrDefault() + direction, true);
         if (!applied) return false;
 
+        CasinoSfx.Play(type == 3 ? CasinoCue.Switch : CasinoCue.Mechanism, .6f);
         int? known = ControllerPoint(die);
         controlFeedback = (known.HasValue ? L("已调至 ", "Set to ") + known.Value + L(" 点", " face") :
             L("已执行盲调", "Blind adjustment applied")) +

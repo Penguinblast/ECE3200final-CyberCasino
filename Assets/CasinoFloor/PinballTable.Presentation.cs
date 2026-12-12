@@ -90,7 +90,6 @@ internal sealed partial class PinballTable
         GUI.matrix = previous * layout.ToConsole;
         try
         {
-            Fill(layout.Bounds, Ink);
             Fill(new Rect(0, 0, layout.Bounds.width, 2), Mint);
             DrawLabel(new Rect(24, 14, layout.Exit.xMin - 36, 42), T("Pinball"), title);
             if (DrawButton(layout.Exit, "Return to lobby", CanLeave && session?.Run.HasOffer != true))

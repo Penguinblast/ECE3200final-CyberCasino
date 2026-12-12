@@ -15,10 +15,16 @@ internal sealed partial class DiceTerminal
     readonly List<ChipFlight> flights = new List<ChipFlight>();
     float payoutUntil; int rulesPage;
     sealed class ChipFlight { internal Vector2 From,To; internal float Started,Delay; }
-    float GuestCenter(int seat) => 640 + (seat - (game.visitors - 1) * .5f) * 330;
-    Vector2 GuestMoney(int seat) => new Vector2(GuestCenter(seat) + 85, 239);
-    Vector2 Wager(int seat) => new Vector2(GuestCenter(seat) - 15, 315);
-    static readonly Vector2 HouseMoney = new Vector2(1130,465);
+    static Rect GuestPortrait(int seat)
+    {
+        var portrait = CasinoTableLayout.Portrait;
+        portrait.position += CasinoTableLayout.SeatOrigin(seat);
+        return portrait;
+    }
+    static Vector2 GuestMoney(int seat) => CasinoTableLayout.SeatOrigin(seat) +
+        new Vector2(CasinoTableLayout.MoneyX, CasinoTableLayout.MoneyY + CasinoChipStack.ChipRect(0).y);
+    static Vector2 Wager(int seat) => new Vector2(GuestPortrait(seat).center.x - 11, 324);
+    static readonly Vector2 HouseMoney = new Vector2(984,448);
     bool CanSwap => game.seconds > 0 && !game.betting && !game.settled && !game.rolled && game.shakes==0 && !game.replacementUsed;
 
     void ResetGuestFeedback()
@@ -65,32 +71,45 @@ internal sealed partial class DiceTerminal
     }
     void DrawGuests()
     {
-        for(int i=0;i<game.visitors;i++) {
-            float x=GuestCenter(i);bool win=game.settled&&game.rolled&&Won(i),lose=game.settled&&game.rolled&&game.stakes[i]>0&&!win;
+        for(int i=0;i<DiceTableGame.SeatCount;i++) {
+            bool waiting = i >= game.visitors;
+            var portrait = GuestPortrait(i);
+            float x=portrait.center.x;bool win=game.settled&&game.rolled&&Won(i),lose=game.settled&&game.rolled&&game.stakes[i]>0&&!win;
             float y=CasinoGuestFeedback.PortraitY(win,lose,Time.unscaledTime<payoutUntil);
             float leaving=game.left[i]&&game.settled?Mathf.Clamp01((Time.unscaledTime-(payoutUntil-3.5f)-2f)/1.5f):0;
-            var portrait=new Rect(x-55+leaving*65,90-y,110,173);
+            portrait.position += new Vector2(leaving * 65, -y);
             var previous=GUI.color;GUI.color=CasinoGuestFeedback.Tint(false,lose);var faded=GUI.color;faded.a*=1-leaving;GUI.color=faded;
             string patron = i == 0 ? ledger.SeatName(AnchorId) : null;
-            if (patron != null) SpriteAt(CasinoCharacterArt.SpriteFor(ledger.SeatLook), portrait);
-            else if (people != null && i < people.Length) SpriteAt(people[i], portrait);
+            var guest = patron != null ? CasinoCharacterArt.SpriteFor(ledger.SeatLook) :
+                people != null && i < people.Length ? people[i] : null;
+            CasinoCharacterArt.DrawPortrait(portrait, guest);
             GUI.color=previous;
+            if (waiting)
+            {
+                if (portrait.Contains(Event.current.mousePosition))
+                    Text(new Rect(x - 92, 69, 184, 23), L("下一轮入桌", "Joins next round"), 16);
+                continue;
+            }
             if (i == 0 && ledger.Tracks(AnchorId) && portrait.Contains(Event.current.mousePosition))
                 Text(new Rect(x - 120, 68, 240, 26), ledger.TrackedLabel, 18);
-            if(win) {Fill(new Rect(x-35,263,70,3),new Color(.9f,.72f,.3f));}
-            Fill(new Rect(x+65,110,7,85),new Color(.12f,.16f,.18f));
-            float height=85*Mathf.Clamp01(displayedAlert[i]/100f);
-            Fill(new Rect(x+65,195-height,7,height),new Color(.8f,.3f,.18f));
-            bool hoverMoney=new Rect(x+75,190,100,65).Contains(Event.current.mousePosition);
-            Chips(x+85,hoverMoney?233:239,Mathf.RoundToInt(displayedCash[i]), wallet: true);
+            if(win) Fill(new Rect(x-34,233,68,3),PixelCasinoSkin.Gold);
+            var alert = CasinoTableLayout.Alertness;
+            alert.position += CasinoTableLayout.SeatOrigin(i);
+            Fill(alert, PixelCasinoSkin.Rule);
+            float height=(alert.height-2)*Mathf.Clamp01(displayedAlert[i]/100f);
+            Fill(new Rect(alert.x+1,alert.yMax-height-1,alert.width-2,height),PixelCasinoSkin.Alert);
+            var money = GuestMoney(i);
+            Chips(money.x,money.y,Mathf.RoundToInt(displayedCash[i]), wallet: true);
             if(!game.settled) {
-                Chips(x-15,315,game.stakes[i]);
-                if(game.stakes[i]>0)Text(new Rect(x-35,275,100,26),game.big[i]?"大":"小",17);
+                var wager = Wager(i);
+                Chips(wager.x,wager.y,game.stakes[i]);
+                if(game.stakes[i]>0)Text(new Rect(x-37,277,74,24),game.big[i]?L("大","Big"):L("小","Small"),16);
             }
             if(game.left[i]&&leaving>0){speech[i]=L("我先走了。","I am leaving.");reactionUntil[i]=payoutUntil;}
-            if(Time.unscaledTime<reactionUntil[i])Text(new Rect(x-85,55,230,32),speech[i],18);
+            if(Time.unscaledTime<reactionUntil[i])Text(new Rect(x-115,65,230,24),speech[i],17);
+            if(i==0) Text(new Rect(x-120,146,64,23),L("内应","Ally"),15);
             if(portrait.Contains(Event.current.mousePosition)) {
-                Text(new Rect(x-60,30,220,25),i==0?L("内应 · 同伴","Ally · Partner"):i==1?L("富翁 · 大胆 · 贪婪","Wealthy · Bold · Greedy"):L("新赌客 · 谨慎 · 守财","New guest · Cautious · Miser"),16);
+                Text(new Rect(x-115,241,230,24),i==0?L("内应 · 同伴","Ally · Partner"):i==1?L("富翁 · 大胆 · 贪婪","Wealthy · Bold · Greedy"):L("新赌客 · 谨慎 · 守财","New guest · Cautious · Miser"),15);
                 var ev=Event.current;
                 if(ev.type==EventType.MouseDown&&ev.button==0&&ev.clickCount==2&&GUI.enabled&&CanInteract&&!replacing&&!qte.Active) {
                     if (game.betting && game.Encourage(i))
@@ -102,6 +121,7 @@ internal sealed partial class DiceTerminal
                     else if (i == 0 && game.CanSignal && StartDiceSleight(L("内应掩护", "Ally cover"),
                         QtePattern.Quick, false, () => {
                             if (!game.Signal(true)) return false;
+                            CasinoSfx.Play(CasinoCue.ChipTap, .5f);
                             GuestSpeech(0, L("我来吸引他们注意。", "I'll distract them."));
                             return true;
                         }))

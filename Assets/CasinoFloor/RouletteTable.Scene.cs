@@ -23,7 +23,7 @@ internal sealed partial class RouletteTable {
   for(int i=0;i<2;i++){betOptions[i]=speech[i]="";speechUntil[i]=0;if(game!=null){cashShown[i]=game.Snapshot.Guests[i].Chips;alertShown[i]=(float)game.Snapshot.Guests[i].Alertness;}}
  }
  void CloseTableAudio(){if(tableAudio)UnityEngine.Object.Destroy(tableAudio.gameObject);tableAudio=null;}
- void TableSound(AudioClip clip){if(tableAudio&&clip)tableAudio.PlayOneShot(clip);}
+ void TableSound(AudioClip clip){if(tableAudio&&clip)tableAudio.PlayOneShot(clip,CasinoAudioSettings.Effects);}
  static Vector2 GuestCoins(int i)=>new Vector2(360+i*348,176);
  static readonly Vector2 HouseCoins=new Vector2(852,397);
  static Vector2 BetPlace(string option,int seat){int zone=option==RouletteGame.Red?0:option==RouletteGame.Black?1:option==RouletteGame.Gray?2:option==RouletteGame.Zero?3:4;return new Vector2(534+zone*77+seat*24,330);}
@@ -105,19 +105,19 @@ internal sealed partial class RouletteTable {
      (result, _) =>
      {
       if (result != QteResult.Success || !motion.TrimSpeed(multiplier)) return false;
-      ApplyTrickRisk(7);
+      ApplyTrickRisk(7, CasinoCue.Mechanism);
       return true;
      });
     return trimUsed;
    }
    if(key==KeyCode.Q&&!IsSpinning&&!game.BetweenSpins){ballSleeve=!ballSleeve;CancelSpinPress();return true;}
    if((key==KeyCode.A||key==KeyCode.D)&&!IsSpinning&&!game.BetweenSpins){CancelSpinPress();sector=(sector+(key==KeyCode.A?3:1))%4;motion.ConfigureBias(ballKind,sector,tilted);return true;}
-   if(key==KeyCode.T&&!IsSpinning&&!game.BetweenSpins&&!tiltChanged){CancelSpinPress();tilted=!tilted;tiltChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(7);return true;}
-   if((key==KeyCode.LeftArrow||key==KeyCode.RightArrow)&&motion.ShiftOnePocket(key==KeyCode.LeftArrow?-1:1)){ApplyTrickRisk(9);return true;}
+   if(key==KeyCode.T&&!IsSpinning&&!game.BetweenSpins&&!tiltChanged){CancelSpinPress();tilted=!tilted;tiltChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(7,CasinoCue.Switch);return true;}
+   if((key==KeyCode.LeftArrow||key==KeyCode.RightArrow)&&motion.ShiftOnePocket(key==KeyCode.LeftArrow?-1:1)){ApplyTrickRisk(9,CasinoCue.MarblePin);return true;}
    if(key==KeyCode.Space&&game.BetweenSpins){OpenBetting();return true;}
   }
-  if(motion.CanShift&&type==EventType.MouseDown&&buttonIndex==0){for(int direction=-1;direction<=1;direction+=2)if(ShiftPad(wheel,direction).Contains(pointer)&&motion.ShiftOnePocket(direction)){ApplyTrickRisk(9);return true;}}
-  if(ballSleeve){if(type==EventType.MouseDown&&buttonIndex==0){for(int i=0;i<2;i++)if(BallChoice(i).Contains(pointer)){if(!ballChanged&&ballKind!=i){ballKind=i;ballChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(6);}ballSleeve=false;return true;}}return false;}
+  if(motion.CanShift&&type==EventType.MouseDown&&buttonIndex==0){for(int direction=-1;direction<=1;direction+=2)if(ShiftPad(wheel,direction).Contains(pointer)&&motion.ShiftOnePocket(direction)){ApplyTrickRisk(9,CasinoCue.MarblePin);return true;}}
+  if(ballSleeve){if(type==EventType.MouseDown&&buttonIndex==0){for(int i=0;i<2;i++)if(BallChoice(i).Contains(pointer)){if(!ballChanged&&ballKind!=i){ballKind=i;ballChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(6,CasinoCue.DiceSwap);}ballSleeve=false;return true;}}return false;}
   Vector2 delta=pointer-wheel.center;
   bool hub=delta.magnitude<wheel.width*.19f;
   if(game.BetweenSpins&&type==EventType.MouseUp&&buttonIndex==0&&hub){OpenBetting();return true;}
@@ -135,8 +135,9 @@ internal sealed partial class RouletteTable {
   var old=GUI.color;GUI.color=new Color(1,.75f,.3f,.65f+.35f*Mathf.Sin(Time.unscaledTime*7));var style=new GUIStyle(accent){fontSize=34,alignment=TextAnchor.MiddleCenter};
   GUI.Label(ShiftPad(wheel,-1),"←",style);GUI.Label(ShiftPad(wheel,1),"→",style);GUI.color=old;
  }
- void ApplyTrickRisk(int exposure)
+ void ApplyTrickRisk(int exposure, CasinoCue cue)
  {
+  CasinoSfx.Play(cue, .6f);
   game.ObserveAction(true, false, Mathf.RoundToInt(exposure * session.Run.ExposureMultiplier(true)));
   if (HasInspection) session.NoteInspection();
  }

@@ -137,10 +137,12 @@ public static class PokerStrategyExample
 
 ## 音效来源
 
-三段音效均由 Kenney 提供，授权为 CC0 1.0。
+下列德州基础音效由 Kenney 提供，授权为 CC0 1.0。
 
 | 项目音效 | 原始文件 | 长度 |
 | --- | --- | --- |
-| `DealCard.ogg` | [Casino Audio](https://kenney.nl/assets/casino-audio) 的 `cardSlide1.ogg` | 0.601 秒 |
+| `CasinoSfx/CardDeal.ogg` | [Casino Audio](https://kenney.nl/assets/casino-audio) 的 `cardSlide1.ogg`，已裁剪 | 0.167 秒 |
 | `ButtonClick.ogg` | [Interface Sounds](https://kenney.nl/assets/interface-sounds) 的 `click_001.ogg` | 0.100 秒 |
 | `NpcSuspicion.ogg` | [Interface Sounds](https://kenney.nl/assets/interface-sounds) 的 `error_002.ogg` | 0.165 秒 |
+
+`Assets/Resources/CasinoSfx` 中的纸牌、骰子和筹码录音取自 [Kenney Casino Audio](https://kenney.nl/assets/casino-audio)。按键撞击和弹珠碰撞取自 [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds)，机械开关取自 [Kenney RPG Audio](https://kenney.nl/assets/rpg-audio)，授权均为 CC0 1.0。赛鸭欢呼取自 Nocturnal_Vanguard 的 [Cheers](https://opengameart.org/content/cheers-0)，授权为 CC0 1.0。其余短提示音为项目合成。

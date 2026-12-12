@@ -68,7 +68,7 @@ public sealed partial class CasinoConsole
             Fill(new Rect(0, 0, w - 4, 3), Rose);
             Text(new Rect(28, 13, 320, 21), T("Black Market").ToUpperInvariant(), 12, Rose, true);
             Text(new Rect(26, 35, 610, 45), "Johnny Silverhand", 32, Paper, true);
-            if (Button(new Rect(838, 25, 130, 38), "Disconnect", Mist)) { back(); return; }
+            if (Button(new Rect(934, 25, 38, 38), "×", Mist)) { back(); return; }
             Fill(new Rect(1, 91, w - 6, 1), Rule);
             var portrait = new Rect(24, 110, 242, 372);
             Fill(portrait, Ink);
