@@ -12,8 +12,6 @@ internal sealed partial class NeonShuttleTable
     static readonly Color Mint = PixelCasinoSkin.Mint;
     static readonly Color Coral = PixelCasinoSkin.Alert;
     static readonly Color Amber = PixelCasinoSkin.Gold;
-    const float TrackStart = 154f;
-    const float GateSpacing = 182f;
     GUIStyle title, heading, body, readout, gateHeading, gateBody, secondary;
     const float RiderTransitionSeconds = .28f;
     float riderFold;
@@ -86,11 +84,12 @@ internal sealed partial class NeonShuttleTable
                 Label(new Rect(28, 90, 740, 23), L("无法读取赌客名册", "Guest catalog unavailable"), body, Muted);
                 return;
             }
-            DrawTrack(state);
+            var display = ShowingCrash ? feedback.ContactState : state;
+            DrawTrack(display);
             bool preview = requestDemo != null;
             if (preview)
             {
-                Label(new Rect(766, 20, 206, 23), L("练习点数 ", "Practice credits ") + state.Credits, body, Muted);
+                Label(new Rect(766, 20, 206, 23), L("练习点数 ", "Practice credits ") + display.Credits, body, Muted);
                 DrawScenarioButtons(state, demo, primeInspection, requestDemo, requestPrime);
             }
             else if (session.Tracks(NeonShuttleGame.AnchorId))
@@ -98,7 +97,7 @@ internal sealed partial class NeonShuttleTable
                 Label(new Rect(40, 69, 920, 33), CasinoLanguage.F("{0} requests {1}",
                     CasinoLanguage.T(session.VisitorName), CasinoLanguage.T(session.WishAction)), heading, Amber);
             }
-            DrawRiders(state);
+            DrawRiders(display);
             DrawActions(state, preview);
         }
         finally { GUI.matrix = previous; }
@@ -107,7 +106,7 @@ internal sealed partial class NeonShuttleTable
     void DrawScenarioButtons(ViewState state, NeonShuttleDemo demo, bool primeInspection,
         Action<NeonShuttleDemo> requestDemo, Action requestPrime)
     {
-        bool canChoose = !state.Active && !state.HasInspection;
+        bool canChoose = !state.Active && !ShowingCrash && !state.HasInspection;
         DrawScenario(Layout.Demo(0), L("自然通过", "Natural pass"), NeonShuttleDemo.NaturalPass,
             demo, canChoose, requestDemo);
         DrawScenario(Layout.Demo(1), L("可延迟救回", "Delay can save"), NeonShuttleDemo.Recoverable,
@@ -141,42 +140,75 @@ internal sealed partial class NeonShuttleTable
         DrawViewport(state);
     }
 
-    void DrawRoad(ViewState state)
+    void DrawRoad(ViewState state, TrackView view)
     {
         for (int i = 1; i <= state.Gates.Count; i++)
-            DrawGate(Layout.Gate(i), Motion(i));
-        DrawVehicle(DrawnCar(state));
-        DrawCrash();
-        DrawClear();
+        {
+            Rect gate = Layout.Gate(i);
+            float anchor = gate.x + 12;
+            gate.x += view.SceneX(anchor) - anchor;
+            if (feedback.Hit && i == feedback.Closing)
+                gate.x += Mathf.Round(3 * Mathf.Sin(Released * 155) * Mathf.Clamp01(1 - Released / .19f));
+            DrawGate(gate, Motion(i));
+        }
+
+        Rect car = DrawnCar(state);
+        float travel = car.xMax - TrackStart;
+        float anchorX = feedback.Hit ? Contact(feedback.Closing).x : car.xMax;
+        car.x += view.SceneX(anchorX) - anchorX;
+        DrawVehicle(car, travel);
+
+        Matrix4x4 parent = GUI.matrix;
+        if (feedback.Hit)
+        {
+            float contact = Contact(feedback.Closing).x;
+            GUI.matrix = parent * Matrix4x4.Translate(new Vector3(view.SceneX(contact) - contact, 0, 0));
+            DrawCrash();
+        }
+        if (feedback.Passed != 0)
+        {
+            float contact = Contact(feedback.Passed).x;
+            GUI.matrix = parent * Matrix4x4.Translate(new Vector3(view.SceneX(contact) - contact, 0, 0));
+            DrawClear();
+        }
+        GUI.matrix = parent;
     }
 
-    // The viewport pan is the sole source of world displacement.
-    void DrawCity(float pan, float height)
+    void DrawCity(Rect world)
     {
         Texture2D atlas = PixelCasinoSkin.Texture("NeonShuttleCity");
         if (!atlas) return;
-        float buildings = pan * .40f;
-        float rail = pan * .80f;
+        float pan = world.x - Layout.Cabinet.x;
+        float buildings = pan * BuildingParallax;
+        float rail = pan * RailParallax;
         int sign = (int)(citySeconds * 2) % 3;
         int strip = (int)(citySeconds * 6) % 4;
 
-        CityBand(atlas, pan, 0, 0, 246, pan * .035f);
-        CityBand(atlas, pan, 82, 0, 246, pan * .16f);
-        CityBand(atlas, pan, 164, 0, 246, buildings);
-        CityBand(atlas, pan, 411 + sign * 16, 44, 48, buildings);
-        CityBand(atlas, pan, 246, 0, 279, rail);
-        CityBand(atlas, pan, 459 + strip, 86, 3, rail);
-        CityBand(atlas, pan, 346, 93, height - 279, pan);
+        CityBand(atlas, world, 0, 0, 246, pan * FarParallax);
+        CityBand(atlas, world, 82, 0, 246, pan * SkylineParallax);
+        CityBand(atlas, world, 164, 0, 246, buildings);
+        CityBand(atlas, world, 411 + sign * 16, 44, 48, buildings);
+        CityBand(atlas, world, 246, 0, 279, rail);
+        CityBand(atlas, world, 459 + strip, 86, 3, rail);
+        CityBand(atlas, world, 346, 93, Layout.Cabinet.height + 44 - 279, pan);
+
+        for (float x = Mathf.Ceil(world.x / RoadMarkerSpacing) * RoadMarkerSpacing;
+            x < world.xMax; x += RoadMarkerSpacing)
+        {
+            Fill(new Rect(x, 422, 27, 3), new Color32(105, 134, 172, 160));
+            Fill(new Rect(x + 2, 430, 2, 12), new Color32(42, 56, 87, 160));
+            Fill(new Rect(x, 328, 8, 3), new Color32(80, 232, 248, 180));
+        }
     }
 
     // Top-origin atlas rows. Repeat U in one draw, including the partial right pixel.
-    static void CityBand(Texture2D atlas, float pan, int row, int top, float height, float offset)
+    static void CityBand(Texture2D atlas, Rect world, int row, int top, float height, float offset)
     {
         Rect bounds = Layout.Cabinet;
         float width = atlas.width * 3f;
-        GUI.DrawTextureWithTexCoords(new Rect(bounds.x + pan, bounds.y + top * 3, bounds.width, height), atlas,
+        GUI.DrawTextureWithTexCoords(new Rect(world.x, bounds.y + top * 3, world.width, height), atlas,
             new Rect(offset / width, 1f - (row + height / 3f) / atlas.height,
-                bounds.width / width, height / (3f * atlas.height)));
+                world.width / width, height / (3f * atlas.height)));
     }
 
     void DrawMetric(float x, float width, string label, string value, Color accent)
@@ -228,11 +260,11 @@ internal sealed partial class NeonShuttleTable
             else if (state.Phase == NeonShuttlePhase.Voided) status = L("作废 · 解除下注", "Void · Stake released");
             else if (fold > 0)
                 status = locked ? Format(L("兑现 {0}", "Paid {0}"), rider.ReturnChips)
-                    : state.Phase == NeonShuttlePhase.Failed ? L("未兑现", "Lost")
+                    : state.Phase == NeonShuttlePhase.Failed && !ShowingCrash ? L("未兑现", "Lost")
                     : Format(L("目标第 {0} 关", "Target {0}"), rider.TargetGate);
             else if (locked) status = Format(L("已兑现 · 第 {0} 关 · 返还 {1}", "Gate {0} cash-out · {1} chips"),
                 rider.CashOutGate.Value, rider.ReturnChips);
-            else if (state.Phase == NeonShuttlePhase.Failed) status = L("未兑现 · 返还 0", "Lost · Return 0");
+            else if (state.Phase == NeonShuttlePhase.Failed && !ShowingCrash) status = L("未兑现 · 返还 0", "Lost · Return 0");
             else status = Format(L("继续 · 目标第 {0} 关", "Continuing · Target gate {0}"), rider.TargetGate);
             Rect line = Layout.RiderStatus(i);
             if (fold > 0) line = new Rect(x + 10 + inset, line.y, 172 - inset, line.height);
@@ -254,7 +286,7 @@ internal sealed partial class NeonShuttleTable
                 case NeonShuttlePhase.Preparing: status = Format(L("第 {0} 关 · 准备发车", "Gate {0} · Preparing"), state.GateNumber); break;
                 case NeonShuttlePhase.Running: status = Format(L("第 {0} 关 · 穿越中", "Gate {0} · Crossing"), state.GateNumber); break;
                 case NeonShuttlePhase.Completed: status = L("全员兑现", "All riders cashed out"); break;
-                case NeonShuttlePhase.Failed: status = state.ForcedCloseGate.HasValue && !HasCrashed
+                case NeonShuttlePhase.Failed: status = ShowingCrash ? Format(L("第 {0} 关 · 撞击", "Gate {0} · Impact"), state.GateNumber) : state.ForcedCloseGate.HasValue && !HasCrashed
                     ? Format(L("第 {0} 关 · 闸门落下", "Gate {0} · Closing"), state.GateNumber)
                     : Format(L("第 {0} 关 · 闸门已关", "Gate {0} · Closed"), state.GateNumber); break;
                 case NeonShuttlePhase.Voided: status = L("确认作弊 · 整局作废", "Tampering confirmed · Round void"); break;
@@ -267,7 +299,7 @@ internal sealed partial class NeonShuttleTable
         if (state.ForcedCloseGate is int gate && !recorded)
             Label(Layout.StatusDetail, L("已锁定第 {0} 关 · 实际通过率 0%", "Gate {0} locked · 0% effective pass"),
                 body, Red, gate);
-        else if (recorded || state.Phase == NeonShuttlePhase.Voided)
+        else if ((recorded && !ShowingCrash) || state.Phase == NeonShuttlePhase.Voided)
             Label(Layout.StatusDetail, L("赌场净额 {0}", "House net {0}"), body, Muted, state.HouseNetChips);
         else if (state.Phase == NeonShuttlePhase.Running && state.DelayedGate == state.GateNumber)
             Label(Layout.StatusDetail, L("本关已延迟，无法强制落闸", "Gate delayed · Force Close unavailable"), body, Muted);
@@ -289,7 +321,7 @@ internal sealed partial class NeonShuttleTable
             if (Button(Layout.MainAction, L("开始", "Start"), true, CasinoControls.Kind.Primary))
                 RequestStart();
         }
-        else if (state.Active)
+        else if (state.Active || ShowingCrash)
         {
             if (Button(Layout.Pause, state.Paused ? L("继续", "Resume") : L("暂停", "Pause"),
                 !pauseRequested && !audioSuspended))

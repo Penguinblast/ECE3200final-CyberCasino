@@ -22,13 +22,20 @@ internal static class CasinoAudioSettings
         }
     }
 
+    static float musicGain = 1;
+    internal static void SetMusicGain(float gain)
+    {
+        musicGain = Mathf.Clamp01(gain);
+        if (musicSource) musicSource.volume = Music * musicGain;
+    }
+
     internal static float Music
     {
         get => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .15f));
         set
         {
             if (value != Music) PlayerPrefs.SetFloat(MusicKey, value);
-            if (musicSource) musicSource.volume = value;
+            if (musicSource) musicSource.volume = value * musicGain;
         }
     }
 

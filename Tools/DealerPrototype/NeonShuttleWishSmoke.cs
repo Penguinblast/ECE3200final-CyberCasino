@@ -131,7 +131,7 @@ public sealed class NeonShuttleWishSmoke : MonoBehaviour
         LockAndStart(table);
         Require(voided.Bets.Single(bet => bet.GuestId == target.Id).TargetGateNumber == 3,
             "The bound rare-wish guest locks a gate-three target.");
-        table.Tick(12);
+        table.Tick(3 * (NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks) * NeonShuttleGame.StepSeconds);
         Require(voided.ClearedGateCount == 3 && voided.Bets.Single(bet => bet.GuestId == target.Id).CashOutGateNumber == 3 &&
             ledger.WishActive && table.RequestDelay(4), "A locked 3× payout is provisional until the shared ride settles.");
         table.Tick(NeonShuttleGame.StepSeconds);
@@ -156,7 +156,8 @@ public sealed class NeonShuttleWishSmoke : MonoBehaviour
         var fulfilled = NaturalRound();
         SetGame(table, fulfilled);
         LockAndStart(table);
-        table.Tick(20);
+        table.Tick(NeonShuttleGame.GateCount * (NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks) *
+            NeonShuttleGame.StepSeconds);
         Require(fulfilled.Results.Single(result => result.GuestId == newTargetId).CashOutGateNumber == 3 &&
             !ledger.WishActive && ledger.VisitorName == "Vale" && ledger.FavouriteTable(4) == "table.blackjack" &&
             network.ActiveWishAnchor == null, "Kit's own 3× return grants the wish and the six-table rotation advances normally.");
@@ -227,7 +228,7 @@ public sealed class NeonShuttleWishSmoke : MonoBehaviour
         throw new InvalidOperationException("Could not seat a rider who continues to gate four.");
     }
 
-    static NeonShuttleGame NaturalRound() => new NeonShuttleGame(new[] { 56, 56, 56, 56 });
+    static NeonShuttleGame NaturalRound() => new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
 
     static NeonShuttleGame SettledRound(string target, string other, string third, int targetGate, int otherGate,
         int targetChips = 400)
@@ -237,7 +238,7 @@ public sealed class NeonShuttleWishSmoke : MonoBehaviour
             game.TryPlaceBet(third, 20, 400) && game.TryLockBets() && game.TryStart(), "Start the controlled payout fixture.");
         for (int gate = 1; gate <= Math.Max(targetGate, otherGate); gate++)
         {
-            for (int tick = 0; tick < 200; tick++) game.AdvanceStep();
+            for (int tick = 0; tick < NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks; tick++) game.AdvanceStep();
             if (gate == 1) Require(game.TryCashOut(third, gate), "Lock the third guest early.");
             if (gate == targetGate) Require(game.TryCashOut(target, gate), "Lock the target guest.");
             if (gate == otherGate) Require(game.TryCashOut(other, gate), "Lock the other guest.");

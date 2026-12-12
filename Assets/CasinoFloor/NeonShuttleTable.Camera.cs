@@ -3,24 +3,41 @@ using static CasinoFeedOverlay;
 
 internal sealed partial class NeonShuttleTable
 {
-    const float FollowZoom = 1.46f;
-    const float FollowAnchor = .32f;
+    const float TrackStart = 154f;
+    const float OverviewSpacing = 182f;
+    const float GateSpacing = 1092f;
+    const float RoadRunout = 640f;
+    const float OverviewZoom = 1f;
+    const float FollowZoom = 1.24f;
+    const float FollowAnchor = .28f;
+    const float ZoomInSeconds = 2.4f;
+    const float FarParallax = .035f, SkylineParallax = .16f, BuildingParallax = .40f, RailParallax = .86f;
+    const int RoadMarkerSpacing = 96;
+    const float CruiseGlow = .83f;
+    const int CruiseFlamePixels = 21;
+    const int SpeedLineCount = 16;
     const float RoadPivot = 360f;
     const float ResultHold = .64f;
     const float ReturnSeconds = 1.08f;
 
-    // Coordinates use the overview's console units. Left is the world coordinate
-    // at the viewport's left edge. Only the repeating approach extends behind start.
+    // The panorama compresses distances between objects while preserving their pixel proportions.
+    // During the run, the scene uses full track distances.
     internal readonly struct TrackView
     {
-        internal readonly float Left, Zoom;
-        internal TrackView(float left, float zoom) { Left = left; Zoom = zoom; }
-        internal float ProjectX(float x) => Layout.Cabinet.x + (x - Left) * Zoom;
+        internal readonly float Left, Zoom, DistanceScale;
+        internal TrackView(float left, float zoom, float distanceScale)
+        {
+            Left = left;
+            Zoom = zoom;
+            DistanceScale = distanceScale;
+        }
+        internal float SceneX(float x) => TrackStart + (x - TrackStart) * DistanceScale;
+        internal float ProjectX(float x) => Layout.Cabinet.x + (SceneX(x) - Left) * Zoom;
         internal float ProjectY(float y) => RoadPivot + (y - RoadPivot) * Zoom;
         internal float Right => Left + Layout.Cabinet.width / Zoom;
     }
 
-    static readonly TrackView Overview = new TrackView(Layout.Cabinet.x, 1);
+    static readonly TrackView Overview = new TrackView(Layout.Cabinet.x, OverviewZoom, OverviewSpacing / GateSpacing);
     internal TrackView CameraView { get; private set; } = Overview;
 
     void UpdateTrackView()
@@ -31,32 +48,22 @@ internal sealed partial class NeonShuttleTable
         if (state.Phase == NeonShuttlePhase.Betting || state.Phase == NeonShuttlePhase.BetsLocked)
             blend = 0;
         else if (state.Phase == NeonShuttlePhase.Preparing && state.ClearedGates == 0)
-            blend = Mathf.SmoothStep(0, 1, Charge);
+            blend = Mathf.SmoothStep(0, 1, (float)(state.PhaseTicks * NeonShuttleGame.StepSeconds) / ZoomInSeconds);
         else if (feedback.Hit || state.Phase == NeonShuttlePhase.Completed)
         {
             float age = feedback.Hit ? feedback.CrashAge : feedback.PassAge;
-            blend = Mathf.SmoothStep(1, 0, (age - ResultHold) / ReturnSeconds);
+            blend = Mathf.SmoothStep(1, 0, (age - (feedback.Hit ? ResultAt : ResultHold)) / ReturnSeconds);
         }
 
         if (blend <= 0) { CameraView = Overview; return; }
         Rect car = DrawnCar(state);
         float center = feedback.Hit ? Contact(feedback.Closing).x - car.width * .5f : car.center.x;
-        // A bounded positional lag peaks mid-crossing and vanishes at both ends.
-        // Evaluating it from revealed travel keeps batched and single ticks identical.
-        float progress = Mathf.Repeat((center - Layout.Car(0).center.x) / GateSpacing, 1);
-        float lag = 32 * progress * (1 - progress);
         float width = Layout.Cabinet.width / FollowZoom;
-        float target = center - FollowAnchor * width - lag;
-        float end = Layout.Cabinet.xMax - width;
-        const float ease = 36;
-        if (target > end - ease)
-        {
-            float t = Mathf.Clamp01((end + ease - target) / (2 * ease));
-            target = end - ease * t * t;
-        }
-        // Interpolate visible width so the right edge stays bounded throughout the pullback.
-        float zoom = 1 / Mathf.Lerp(1, 1 / FollowZoom, blend);
-        CameraView = new TrackView(Mathf.Lerp(Overview.Left, target, blend), zoom);
+        float roadEnd = Layout.Car(NeonShuttleGame.GateCount).xMax + RoadRunout;
+        float target = Mathf.Min(center - FollowAnchor * width, roadEnd - width);
+        float zoom = Mathf.Lerp(OverviewZoom, FollowZoom, blend);
+        CameraView = new TrackView(Mathf.Lerp(Overview.Left, target, blend), zoom,
+            Mathf.Lerp(Overview.DistanceScale, 1, blend));
     }
 
     static readonly string[] GateRates = BuildGateRates();
@@ -110,7 +117,8 @@ internal sealed partial class NeonShuttleTable
         Matrix4x4 parent = GUI.matrix;
         var view = CameraView;
         Vector2 shake = TrackOffset();
-        float zoom = view.Zoom;
+        float punch = feedback.Hit ? PunchZoom * (1 - Mathf.SmoothStep(0, 1, Released / .24f)) : 0;
+        float zoom = view.Zoom * (1 + punch);
         float pan = Mathf.Round((bounds.x - view.Left) * zoom) + shake.x;
         float rise = Mathf.Round((RoadPivot - bounds.y) * (1 - zoom)) + shake.y;
         var world = new Rect(bounds.x - pan / zoom, bounds.y - rise / zoom,
@@ -120,9 +128,10 @@ internal sealed partial class NeonShuttleTable
         GUI.BeginClip(world, -world.position, Vector2.zero, false);
         try
         {
-            DrawCity(world.x - bounds.x, bounds.height);
+            DrawCity(world);
             DrawSpeedLines(world);
-            DrawRoad(state);
+            DrawRoad(state, view);
+            if (feedback.Hit) Fill(world, new Color(0, 0, .04f, Dim * Mathf.SmoothStep(0, 1, (feedback.CrashAge - .43f) / .36f)));
         }
         finally
         {
@@ -133,7 +142,7 @@ internal sealed partial class NeonShuttleTable
         GUI.BeginClip(bounds, -bounds.position, Vector2.zero, false);
         try
         {
-            DrawGateLabels(state, pan, zoom);
+            DrawGateLabels(state, Mathf.Round((bounds.x - view.Left) * view.Zoom), view.Zoom);
         }
         finally { GUI.EndClip(); }
         DrawProgress(state);
@@ -145,10 +154,11 @@ internal sealed partial class NeonShuttleTable
         {
             Rect titleRect = Layout.GateTitle(n);
             Rect info = Layout.GateInfo(n);
-            float anchor = n == 0 ? titleRect.center.x : Layout.Gate(n).center.x;
-            float center = Layout.Cabinet.x + pan + (anchor - Layout.Cabinet.x) * zoom;
+            float anchor = n == 0 ? TrackStart : Layout.Gate(n).x + 12;
+            float sceneX = CameraView.SceneX(anchor) + (n == 0 ? 0 : 24);
+            float center = Layout.Cabinet.x + pan + (sceneX - Layout.Cabinet.x) * zoom;
             if (center < Layout.Cabinet.x + 42 || center > Layout.Cabinet.xMax - 42) continue;
-            center = Mathf.Clamp(center, Layout.Cabinet.x + 73, Layout.Cabinet.xMax - 73);
+            center = Mathf.Clamp(center, Layout.Cabinet.x + titleRect.width / 2, Layout.Cabinet.xMax - titleRect.width / 2);
             titleRect.x = info.x = Mathf.Round(center - titleRect.width * .5f);
             Fill(new Rect(titleRect.x + 5, titleRect.y, titleRect.width - 10, 50),
                 new Color32(10, 14, 31, 188));

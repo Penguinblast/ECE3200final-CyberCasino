@@ -95,7 +95,10 @@ public sealed class NeonShuttleGame
     public const int StepsPerSecond = 50;
     public const double StepSeconds = 1.0 / StepsPerSecond;
     public const int PreparationTicks = 150;
-    public const int CrossingTicks = 50;
+    public const int CrossingTicks = 165;
+    internal const int NaturalPassTick = CrossingTicks + 6;
+    internal const int RecoverableCloseTick = CrossingTicks - 6;
+    internal const int HardCloseTick = CrossingTicks - DelayTicks;
     public const int DelayTicks = 15;
 
     static readonly int[] CashOutPercents = { 125, 180, 300, 500 };
@@ -362,7 +365,8 @@ public sealed class NeonShuttleGame
     internal static int GetSampleCloseTick(int gateNumber, int roll)
     {
         int naturalPass = NaturalPassPercents[gateNumber - 1];
-        return roll < naturalPass ? 56 : roll < naturalPass + RecoverablePercents[gateNumber - 1] ? 44 : 35;
+        return roll < naturalPass ? NaturalPassTick :
+            roll < naturalPass + RecoverablePercents[gateNumber - 1] ? RecoverableCloseTick : HardCloseTick;
     }
 
     static int[] SampleGateCloseTicks(int seed)

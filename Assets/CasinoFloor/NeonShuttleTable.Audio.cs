@@ -4,8 +4,9 @@ using UnityEngine;
 internal sealed partial class NeonShuttleTable
 {
     enum Cue { Launch, Motor, GateClear, Delay, GateClosed, Inspection, Purge, Void, Finish, Warning, Slide, Crash, Failure, Interference,
-        ForceActivate, ForceLock, ForceWarning }
-    const int ForceWarningTick = 26;
+        ForceActivate, ForceLock, ForceWarning, Thump, Scrape, Stall }
+    const int ForceWarningTick = NeonShuttleGame.CrossingTicks * 52 / 100;
+    const int ApproachWarningTick = NeonShuttleGame.CrossingTicks * 55 / 100;
 
     GameObject audioHost;
     AudioSource effectsAudio, motorAudio, chimeAudio;
@@ -44,7 +45,9 @@ internal sealed partial class NeonShuttleTable
 
         ApplyAudioPause();
         if (cue == Cue.Inspection || cue == Cue.Purge || cue == Cue.Void) effectsAudio.Stop();
-        effectsAudio.PlayOneShot(clips[(int)cue]);
+        float gain = cue == Cue.Crash || (int)cue >= (int)Cue.Thump ? ImpactGain :
+            cue == Cue.GateClosed ? .54f : 1;
+        effectsAudio.PlayOneShot(clips[(int)cue], gain);
     }
 
     void PlayStepAudio(NeonShuttlePhase previousPhase, int clearedGates)
@@ -63,7 +66,7 @@ internal sealed partial class NeonShuttleTable
             {
                 PlayForceWarningIfDue();
             }
-            else if (game.PhaseTicks == 20) PlayCue(Cue.Warning);
+            else if (game.PhaseTicks == ApproachWarningTick) PlayCue(Cue.Warning);
         }
         if (game.ClearedGateCount <= clearedGates) return;
 
@@ -102,7 +105,7 @@ internal sealed partial class NeonShuttleTable
         float pulse = Boost;
         float release = finished ? Mathf.Clamp01(1 - feedback.PassAge / .27f) : 1;
         motorGain = (.14f + rev * .4f + pulse * .14f) * release;
-        motorAudio.pitch = .68f + rev * .52f + Launch * .12f + pulse * .38f +
+        motorAudio.pitch = .68f + rev * .60f + Launch * .10f + pulse * .18f +
             .018f * Mathf.Sin(DriveClock * 12);
         ApplyAudioPause();
         if (motorStarted || sourcesPaused) return;
@@ -148,8 +151,16 @@ internal sealed partial class NeonShuttleTable
         }
     }
 
+    bool musicDucked;
+    void SetCrashMusic(float gain)
+    {
+        musicDucked = gain < 1;
+        CasinoAudioSettings.SetMusicGain(gain);
+    }
+
     void StopRoundAudio()
     {
+        if (musicDucked) SetCrashMusic(1);
         if (effectsAudio) effectsAudio.Stop();
         if (chimeAudio) chimeAudio.Stop();
         StopMotor();

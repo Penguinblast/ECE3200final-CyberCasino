@@ -94,16 +94,7 @@ internal sealed partial class NeonShuttleTable
             for (int i = 0; i < gates.Length; i++) gates[i] = table.GateAt(i + 1);
             CarPosition = ClearedGates;
             if (Phase == NeonShuttlePhase.Running || Phase == NeonShuttlePhase.Failed)
-            {
-                float progress = (float)PhaseTicks / NeonShuttleGame.CrossingTicks;
-                // Never brake on a future close. Stop no earlier than the last visible approach tick.
-                if (gates[GateNumber - 1] == GateState.Closed)
-                {
-                    float lastOpen = (game.GetEffectiveGateCloseTick(GateNumber) - 1f) / NeonShuttleGame.CrossingTicks;
-                    progress = Mathf.Min(progress, Mathf.Max(.82f, lastOpen));
-                }
-                CarPosition += progress;
-            }
+                CarPosition += (float)PhaseTicks / NeonShuttleGame.CrossingTicks;
             Gates = Array.AsReadOnly(gates);
         }
     }
@@ -155,6 +146,8 @@ internal sealed partial class NeonShuttleTable
     internal void Close()
     {
         CloseAudio();
+        feedback = default;
+        CameraView = Overview;
         foreach (var motion in motions) motion.ClearForceClose();
         session = null;
         guests = null;
@@ -251,7 +244,7 @@ internal sealed partial class NeonShuttleTable
 
     internal bool RequestPause()
     {
-        if (pauseRequested || audioSuspended || State?.HasInspection != false || !State.Active) return false;
+        if (pauseRequested || audioSuspended || State?.HasInspection != false || (!State.Active && !ShowingCrash)) return false;
         pauseRequested = true;
         return true;
     }
@@ -281,7 +274,7 @@ internal sealed partial class NeonShuttleTable
 
     internal void Tick(double seconds)
     {
-        if (game == null) return;
+        if (game == null || (audioSuspended && ShowingCrash)) return;
         TickRound(seconds);
         UpdateTrackView();
         UpdateMotor();
@@ -326,11 +319,10 @@ internal sealed partial class NeonShuttleTable
             return;
         }
         // Presentation follows the same pause and inspection guards as simulation.
-        riderFold = Mathf.MoveTowards(riderFold, State.Phase == NeonShuttlePhase.Running ? 1f : 0f,
+        riderFold = Mathf.MoveTowards(riderFold, State.Phase == NeonShuttlePhase.Running || ShowingCrash ? 1f : 0f,
             Mathf.Max(0f, (float)seconds) / RiderTransitionSeconds);
         if (!State.Active)
         {
-            citySeconds += Math.Max(0, seconds);
             AdvanceGates(Mathf.Max(0, (float)seconds));
             if (TryPostResult()) Publish();
             return;
@@ -351,7 +343,6 @@ internal sealed partial class NeonShuttleTable
 
             NeonShuttlePhase previousPhase = game.Phase;
             int clearedGates = game.ClearedGateCount;
-            citySeconds += NeonShuttleGame.StepSeconds;
             AdvanceGates((float)NeonShuttleGame.StepSeconds);
             game.AdvanceStep();
             SyncGates();
@@ -461,8 +452,9 @@ internal sealed partial class NeonShuttleTable
         {
             bool approaching = game.Phase == NeonShuttlePhase.Running && game.CurrentGateNumber == i + 1;
             var next = GateAt(i + 1);
-            if (next == GateState.Closed && motions[i].State != next) BeginSlide(i + 1);
+            bool closing = next == GateState.Closed && motions[i].State != next;
             motions[i].Set(next, approaching);
+            if (closing) BeginSlide(i + 1);
         }
     }
 

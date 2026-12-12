@@ -19,8 +19,11 @@ internal sealed partial class NeonShuttleTable
         internal float DelayLeft { get; private set; }
         internal bool ForcedClose { get; private set; }
         internal float LockAge { get; private set; }
-        internal float Drop => State == GateState.Closed ? Mathf.Clamp01(Age / DropSeconds) : 0;
-        internal float Bounce => State == GateState.Closed ? Mathf.Clamp01((Age - DropSeconds) / BounceSeconds) : 0;
+        internal float DropDuration { get; private set; } = DropSeconds;
+        internal float Drop => State == GateState.Closed
+            ? DropDuration > 0 ? Mathf.Clamp01(Age / DropDuration) : 1
+            : 0;
+        internal float Bounce => State == GateState.Closed ? Mathf.Clamp01((Age - DropDuration) / BounceSeconds) : 0;
         internal float Open => 1 - Drop * Drop + BounceHeight * 4 * Bounce * (1 - Bounce);
         internal float Sweep => Lamp == Signal.Go ? Mathf.Clamp01(Age / SweepSeconds) : 0;
         internal float Pulse => ForcedClose && State == GateState.Open
@@ -60,14 +63,20 @@ internal sealed partial class NeonShuttleTable
             Lamp = lamp;
         }
 
+        internal bool BeginDrop(float secondsToContact)
+        {
+            DropDuration = Mathf.Clamp(secondsToContact, 0, DropSeconds);
+            return DropDuration == 0;
+        }
+
         internal bool Advance(float dt)
         {
-            bool beforeContact = State == GateState.Closed && Age < DropSeconds;
+            bool beforeContact = State == GateState.Closed && Age < DropDuration;
             Age += dt;
-            if (beforeContact && Age + 1e-6f >= DropSeconds) Age = Mathf.Max(Age, DropSeconds);
+            if (beforeContact && Age + 1e-6f >= DropDuration) Age = Mathf.Max(Age, DropDuration);
             DelayLeft = Mathf.Max(0, DelayLeft - dt);
             if (ForcedClose) LockAge += dt;
-            return beforeContact && Age >= DropSeconds;
+            return beforeContact && Age >= DropDuration;
         }
     }
 
@@ -78,7 +87,8 @@ internal sealed partial class NeonShuttleTable
 
     void AdvanceGates(float dt)
     {
-        AdvanceFeedback(dt);
+        dt = AdvanceFeedback(dt);
+        citySeconds += dt;
         for (int i = 0; i < motions.Length; i++)
         {
             if (!motions[i].Advance(dt)) continue;
