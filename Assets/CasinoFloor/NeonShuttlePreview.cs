@@ -60,6 +60,14 @@ public sealed class NeonShuttlePreview : MonoBehaviour
         if (!table.State.Active && !table.State.HasInspection) primeRequest = true;
     }
 
+#if UNITY_EDITOR
+    internal void ResetForCapture(NeonShuttleDemo selection)
+    {
+        demo = selection;
+        OpenRound();
+    }
+#endif
+
     void OpenRound()
     {
         table?.Close();
@@ -70,8 +78,11 @@ public sealed class NeonShuttlePreview : MonoBehaviour
 
     internal static NeonShuttleGame CreateGame(NeonShuttleDemo demo)
     {
-        int firstGate = demo == NeonShuttleDemo.NaturalPass ? 56 : demo == NeonShuttleDemo.Recoverable ? 44 : 35;
-        return new NeonShuttleGame(new[] { firstGate, 56, 56, 56 });
+        var ticks = new int[NeonShuttleGame.GateCount];
+        for (int i = 0; i < ticks.Length; i++) ticks[i] = NeonShuttleGame.NaturalPassTick;
+        if (demo == NeonShuttleDemo.Recoverable) ticks[0] = NeonShuttleGame.RecoverableCloseTick;
+        if (demo == NeonShuttleDemo.TooLate) ticks[0] = NeonShuttleGame.HardCloseTick;
+        return new NeonShuttleGame(ticks);
     }
 
     internal static GuestTableSession CreateGuests(bool primeInspection)

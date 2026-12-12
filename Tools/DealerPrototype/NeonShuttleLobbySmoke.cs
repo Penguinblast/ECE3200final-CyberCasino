@@ -122,7 +122,8 @@ public sealed class NeonShuttleLobbySmoke : MonoBehaviour
 
         int profit = ledger.HouseProfit, successes = ledger.Run.successes;
         var openingChips = Chips(guests);
-        table.Tick(20);
+        table.Tick(NeonShuttleGame.GateCount * (NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks) *
+            NeonShuttleGame.StepSeconds);
         Require(game.Phase == NeonShuttlePhase.Completed && table.IsShowingResult && table.CanLeave &&
             ledger.Run.HasOffer && ledger.Run.rewardTable == NeonShuttleGame.AnchorId &&
             ledger.Run.successes == successes + 1 && ledger.MissionProgress == 1 &&
@@ -176,9 +177,9 @@ public sealed class NeonShuttleLobbySmoke : MonoBehaviour
         table.Tick(3.4);
         Require(table.RequestForceClose(1) && !ledger.HasRecordedRound(roundId) && game.Phase == NeonShuttlePhase.Running,
             "Live input locks the target without posting a result.");
-        table.Tick(.6);
-        Require(game.Phase == NeonShuttlePhase.Failed && !table.HasCrashed && !ledger.HasRecordedRound(roundId),
-            "Live ledger waits for the physical drop and collision.");
+        table.Tick((NeonShuttleGame.CrossingTicks - 20) * NeonShuttleGame.StepSeconds);
+        Require(game.Phase == NeonShuttlePhase.Failed && table.HasCrashed && !ledger.HasRecordedRound(roundId),
+            "The live ledger holds the result briefly after the collision.");
         table.Tick(.5);
         Require(table.HasCrashed && table.IsShowingResult && ledger.HasRecordedRound(roundId) &&
             ledger.HouseProfit - openingProfit == game.HouseNetChips &&
@@ -209,7 +210,7 @@ public sealed class NeonShuttleLobbySmoke : MonoBehaviour
         table.Tick(0);
         Require(table.RequestStart(), "Start the audit fixture.");
         table.Tick(0);
-        table.Tick(4);
+        table.Tick((NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks) * NeonShuttleGame.StepSeconds);
         Require(game.ClearedGateCount == 1 && game.Bets.Any(bet => bet.CashOutGateNumber == 1) &&
             table.RequestDelay(2), "Trigger inspection after a guest has already locked a return.");
         table.Tick(NeonShuttleGame.StepSeconds);
@@ -251,14 +252,15 @@ public sealed class NeonShuttleLobbySmoke : MonoBehaviour
 
     static NeonShuttleGame BuildResult(int gate)
     {
-        var game = new NeonShuttleGame(new[] { gate == 0 ? 35 : 56, 56, 56, 56 });
+        var game = new NeonShuttleGame(new[] { gate == 0 ? NeonShuttleGame.HardCloseTick : NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
         foreach (string guest in new[] { "a", "b", "c" })
             Require(game.TryPlaceBet(guest, 20, 400), "Place the contract wager.");
         Require(game.TryLockBets() && game.TryStart(), "Start the contract fixture.");
-        for (int i = 0; i < 200 * Math.Max(1, gate); i++)
+        const int leg = NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks;
+        for (int i = 0; i < leg * Math.Max(1, gate); i++)
         {
             game.AdvanceStep();
-            if (i == 199 && gate > 0)
+            if (i == leg - 1 && gate > 0)
                 Require(game.TryCashOut("b", 1) && game.TryCashOut("c", 1), "Two guests cash out early.");
         }
         if (gate > 0) Require(game.TryCashOut("a", gate), "The remaining guest chooses the tested multiplier.");

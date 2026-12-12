@@ -39,7 +39,7 @@ static class NeonShuttleBalanceReport
                 .Select(group => (Tick: group.Key, Weight: group.Count())).ToArray()).ToArray();
         for (int gate = 0; gate < distributions.Length; gate++)
         {
-            Require(distributions[gate].Select(sample => sample.Tick).SequenceEqual(new[] { 56, 44, 35 }) &&
+            Require(distributions[gate].Select(sample => sample.Tick).SequenceEqual(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.RecoverableCloseTick, NeonShuttleGame.HardCloseTick }) &&
                 distributions[gate].Select(sample => sample.Weight).SequenceEqual(ExpectedWeights[gate]),
                 "Unexpected closing tick distribution for gate " + (gate + 1));
         }
@@ -111,7 +111,7 @@ static class NeonShuttleBalanceReport
         if (failures > 0) throw new InvalidOperationException(failures + " seeded policy runs failed.");
     }
 
-    static int ExpectedTick(int roll, int[] weights) => roll < weights[0] ? 56 : roll < weights[0] + weights[1] ? 44 : 35;
+    static int ExpectedTick(int roll, int[] weights) => roll < weights[0] ? NeonShuttleGame.NaturalPassTick : roll < weights[0] + weights[1] ? NeonShuttleGame.RecoverableCloseTick : NeonShuttleGame.HardCloseTick;
 
     static void Run(NeonShuttleGame game, GuestTableSession guests, int delayGate)
     {

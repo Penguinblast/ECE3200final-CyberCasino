@@ -34,7 +34,7 @@ static class NeonShuttleTests
     {
         var game = new NeonShuttleGame(5);
         Check(NeonShuttleGame.StepsPerSecond == 50 && NeonShuttleGame.StepSeconds == 0.02 &&
-            NeonShuttleGame.PreparationTicks == 150 && NeonShuttleGame.CrossingTicks == 50,
+            NeonShuttleGame.PreparationTicks == 150 && NeonShuttleGame.CrossingTicks == 165,
             "Use the specified fixed tick rate and windows");
         Check(!game.TryStart() && !game.TryLockBets() && !game.TryDelayGate(1) && !game.TryVoid(),
             "A new round waits for three wagers");
@@ -58,39 +58,39 @@ static class NeonShuttleTests
 
     static void DelayRescuesAtLastPreparationTick()
     {
-        var samples = new[] { 44, 44, 56, 56 };
+        var samples = new[] { NeonShuttleGame.RecoverableCloseTick, NeonShuttleGame.RecoverableCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick };
         NeonShuttleGame game = Start(samples);
         samples[0] = 35;
         Advance(game, 149);
         Check(game.Phase == NeonShuttlePhase.Preparing && game.PhaseTicks == 149 &&
-            game.GetEffectiveGateCloseTick(1) == 44, "The last preparation tick uses the copied sample");
+            game.GetEffectiveGateCloseTick(1) == NeonShuttleGame.RecoverableCloseTick, "The last preparation tick uses the copied sample");
         Check(game.TryDelayGate(1) && game.DelayedGateNumber == 1 &&
-            !game.TryDelayGate(1) && game.GetEffectiveGateCloseTick(1) == 59, "44 becomes 59 exactly once");
+            !game.TryDelayGate(1) && game.GetEffectiveGateCloseTick(1) == NeonShuttleGame.RecoverableCloseTick + NeonShuttleGame.DelayTicks, "The recoverable sample is delayed exactly once");
         game.AdvanceStep();
         Check(game.Phase == NeonShuttlePhase.Running && game.PhaseTicks == 0 &&
             !game.TryDelayGate(1), "Preparation tick 150 launches the shuttle");
-        Advance(game, 49);
+        Advance(game, NeonShuttleGame.CrossingTicks - 1);
         Check(game.Phase == NeonShuttlePhase.Running && game.ClearedGateCount == 0,
-            "The shuttle has not fully crossed at tick 49");
+            "The shuttle has not fully crossed on the preceding tick");
         game.AdvanceStep();
         Check(game.Phase == NeonShuttlePhase.Preparing && game.CurrentGateNumber == 2 &&
-            game.ClearedGateCount == 1 && game.PhaseTicks == 0, "50 < 59 clears the gate on tick 50");
-        Check(!game.TryDelayGate(2) && game.GetEffectiveGateCloseTick(2) == 44,
+            game.ClearedGateCount == 1 && game.PhaseTicks == 0, "The delayed recoverable sample clears on the crossing tick");
+        Check(!game.TryDelayGate(2) && game.GetEffectiveGateCloseTick(2) == NeonShuttleGame.RecoverableCloseTick,
             "The used delay cannot be repeated in a later preparation window");
         RunGate(game);
         Check(game.Phase == NeonShuttlePhase.Failed && game.ClearedGateCount == 1,
-            "A 44 tick closure without delay fails for the shared shuttle");
+            "A recoverable closure without delay fails for the shared shuttle");
     }
 
     static void ClosingOnCrossingTickFails()
     {
-        NeonShuttleGame game = Start(35, 56, 56, 56);
-        Check(game.TryDelayGate(1) && game.GetEffectiveGateCloseTick(1) == 50, "35 becomes 50");
-        Advance(game, 150 + 49);
-        Check(game.Phase == NeonShuttlePhase.Running && game.PhaseTicks == 49, "Resolve the gate at full crossing");
+        NeonShuttleGame game = Start(NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
+        Check(game.TryDelayGate(1) && game.GetEffectiveGateCloseTick(1) == NeonShuttleGame.CrossingTicks, "The delay moves the hard closure to the crossing tick");
+        Advance(game, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks - 1);
+        Check(game.Phase == NeonShuttlePhase.Running && game.PhaseTicks == NeonShuttleGame.CrossingTicks - 1, "Resolve the gate at full crossing");
         game.AdvanceStep();
-        Check(game.Phase == NeonShuttlePhase.Failed && game.PhaseTicks == 50 &&
-            game.ClearedGateCount == 0, "A gate closes first when both ticks equal 50");
+        Check(game.Phase == NeonShuttlePhase.Failed && game.PhaseTicks == NeonShuttleGame.CrossingTicks &&
+            game.ClearedGateCount == 0, "A gate closes first when both ticks coincide");
         Check(game.Settlements.All(s => s.Outcome == GuestRoundOutcome.Loss) &&
             game.Settlements.Select(s => s.ChipDelta).SequenceEqual(new[] { -11, -13, -17 }) &&
             game.HouseNetChips == 41, "All three active wagers lose together");
@@ -98,10 +98,10 @@ static class NeonShuttleTests
 
     static void LateDelayDoesNotSpendOrCarryOver()
     {
-        NeonShuttleGame game = Start(56, 44, 56, 56);
+        NeonShuttleGame game = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.RecoverableCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         Advance(game, 150);
         Check(!game.TryDelayGate(1) && !game.DelayedGateNumber.HasValue, "Tick 150 is outside the preparation window");
-        Advance(game, 50);
+        Advance(game, NeonShuttleGame.CrossingTicks);
         Check(!game.TryDelayGate(1) && !game.DelayedGateNumber.HasValue, "A stale input cannot affect the next gate");
         Check(game.TryDelayGate(2), "The next gate accepts the still available delay");
         RunGate(game);
@@ -110,13 +110,13 @@ static class NeonShuttleTests
 
     static void LockedCashOutSurvivesLaterFailure()
     {
-        NeonShuttleGame game = Start(56, 56, 35, 56);
+        NeonShuttleGame game = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick);
         RunGate(game);
         Check(!game.TryCashOut("missing", 1) && !game.TryCashOut("a", 2) &&
             game.TryCashOut("a", 1) && !game.TryCashOut("a", 1), "Only an active guest can lock the cleared multiplier");
         Advance(game, 150);
         Check(!game.TryCashOut("b", 1), "Cash-out closes when the shuttle launches");
-        Advance(game, 50);
+        Advance(game, NeonShuttleGame.CrossingTicks);
         Check(!game.TryCashOut("b", 1) && !game.TryCashOut("a", 2) && game.TryCashOut("b", 2) &&
             game.Bets[0].CashOutGateNumber == 1 && game.Settlements.Count == 0,
             "Cash-out locks independently at each guest's chosen gate");
@@ -131,12 +131,12 @@ static class NeonShuttleTests
 
     static void EveryoneCanCashOutEarly()
     {
-        NeonShuttleGame game = Start(56, 35, 35, 35);
+        NeonShuttleGame game = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.HardCloseTick);
         RunGate(game);
         Check(game.TryCashOut("a", 1) && game.TryCashOut("b", 1) &&
             game.Phase == NeonShuttlePhase.Preparing && game.TryCashOut("c", 1),
             "The last active guest can lock a cash-out before the next launch");
-        Advance(game, 200);
+        Advance(game, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks);
         Check(game.Phase == NeonShuttlePhase.Completed && game.ClearedGateCount == 1 && game.PhaseTicks == 0 &&
             game.Settlements.Select(s => s.ChipDelta).SequenceEqual(new[] { 2, 3, 4 }) &&
             !game.TryCashOut("c", 1) && !game.TryDelayGate(2) && !game.TryStart() && !game.TryVoid(),
@@ -145,7 +145,7 @@ static class NeonShuttleTests
 
     static void FinalGateCashesOutRemainingGuests()
     {
-        NeonShuttleGame game = Start(56, 56, 56, 56);
+        NeonShuttleGame game = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         for (int gate = 1; gate <= 3; gate++) RunGate(game);
         Check(game.TryCashOut("a", 3), "A guest can cash out at 3.00x before the final gate");
         RunGate(game);
@@ -159,12 +159,12 @@ static class NeonShuttleTests
 
     static void VoidCancelsTheRound()
     {
-        NeonShuttleGame game = Start(56, 56, 56, 56);
+        NeonShuttleGame game = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         RunGate(game);
         Check(game.TryCashOut("a", 1) && game.TryDelayGate(2), "Set up a pending cash-out and a delay");
         Advance(game, 163);
         Check(game.TryVoid() && !game.TryVoid(), "An active round can be voided only once");
-        Advance(game, 200);
+        Advance(game, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks);
         Check(game.Phase == NeonShuttlePhase.Voided && game.PhaseTicks == 13 &&
             game.Bets.All(b => !b.CashOutGateNumber.HasValue) && game.Settlements.Count == 0 &&
             game.HouseNetChips == 0 && !game.TryCashOut("b", 1) && !game.TryDelayGate(2),
@@ -188,9 +188,9 @@ static class NeonShuttleTests
             for (int gate = 1; gate <= 4; gate++)
             {
                 int tick = game.GetEffectiveGateCloseTick(gate);
-                if (tick == 56) naturalPass[gate - 1]++;
-                else if (tick == 44) recoverable[gate - 1]++;
-                else if (tick != 35) throw new Exception("Unexpected gate sample: " + tick);
+                if (tick == NeonShuttleGame.NaturalPassTick) naturalPass[gate - 1]++;
+                else if (tick == NeonShuttleGame.RecoverableCloseTick) recoverable[gate - 1]++;
+                else if (tick != NeonShuttleGame.HardCloseTick) throw new Exception("Unexpected gate sample: " + tick);
             }
         }
 
@@ -206,7 +206,7 @@ static class NeonShuttleTests
 
     static void ChipBalanceLimits()
     {
-        var game = new NeonShuttleGame(new[] { 56, 35, 56, 56 });
+        var game = new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
         Check(game.TryPlaceBet("a", 100, int.MaxValue - 2) &&
             game.TryPlaceBet("b", 100, int.MaxValue) &&
             game.TryPlaceBet("c", 100, int.MaxValue) && game.TryLockBets() && game.TryStart(),
@@ -261,7 +261,7 @@ static class NeonShuttleTests
         Check(recommendations.Length == 2 && recommendations.Any(decision => decision.Amount > 100),
             "The session supplies two wagering guests and a recommendation above the cap");
 
-        var game = new NeonShuttleGame(new[] { 56, 35, 56, 56 });
+        var game = new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
         Check(game.TryLockBets(table) && !game.TryLockBets(table, recommendations[0].Guest.Id) &&
             game.Bets.Select(bet => bet.GuestId).SequenceEqual(recommendations.Select(decision => decision.Guest.Id)) &&
             game.Bets.Select(bet => bet.Amount).SequenceEqual(recommendations.Select(decision => Math.Min(100, decision.Amount))),
@@ -297,7 +297,7 @@ static class NeonShuttleTests
 
     static void NpcCompletionAtTarget()
     {
-        var game = new NeonShuttleGame(new[] { 56, 56, 56, 35 });
+        var game = new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick });
         Check(game.TryLockBets(new[]
         {
             Decision("cautious", WagerTraits.Cautious, amount: 21),
@@ -313,7 +313,7 @@ static class NeonShuttleTests
             game.Results.Select(result => result.ReturnChips).SequenceEqual(new[] { 26, 41, 63 }),
             "Round fractional returns down and finish immediately when the last rider cashes out");
 
-        var final = new NeonShuttleGame(new[] { 56, 56, 56, 56 });
+        var final = new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
         Check(final.TryLockBets(new[] { Decision("bold", WagerTraits.Bold, willingness: 85) }) &&
             final.Bets[0].TargetGateNumber == 4 && final.TryStart(), "Set up an NPC with a final-gate target");
         for (int i = 0; i < 4; i++) RunGate(final);
@@ -352,7 +352,7 @@ static class NeonShuttleTests
         NeonShuttleGame game = StartPolicyExample();
         RunGate(game);
         Check(game.Bets[0].ReturnChips == 25 && game.TryVoid() && !game.TryVoid(), "Void after the first NPC locks a return");
-        Advance(game, 200);
+        Advance(game, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks);
         Check(game.Phase == NeonShuttlePhase.Voided && game.Bets.All(bet => bet.ReturnChips == 0) &&
             game.Results.Select(result => result.ReturnChips).SequenceEqual(new[] { 20, 30, 40 }) &&
             game.Results.All(result => !result.CashOutGateNumber.HasValue && result.NetChips == 0 && result.Settlement == null) &&
@@ -362,7 +362,7 @@ static class NeonShuttleTests
 
     static NeonShuttleGame StartPolicyExample()
     {
-        var game = new NeonShuttleGame(new[] { 56, 35, 56, 56 });
+        var game = new NeonShuttleGame(new[] { NeonShuttleGame.NaturalPassTick, NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick });
         Check(game.TryLockBets(new[]
         {
             Decision("a", WagerTraits.Cautious, amount: 20),
@@ -378,7 +378,7 @@ static class NeonShuttleTests
         Check(!betting.CanForceClose && !betting.TryForceClose(1), "Force Close waits for launch");
         foreach (int target in new[] { 1, 3, 4, 1 })
         {
-            NeonShuttleGame game = Start(int.MaxValue - 15, 56, 56, 56);
+            NeonShuttleGame game = Start(int.MaxValue - 15, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
             for (int gate = 1; gate < target; gate++) RunGate(game);
             Check(!game.HasUsedForceClose && !game.CanForceClose && !game.TryForceClose(target),
                 "Fresh rounds and preparations do not spend Force Close");
@@ -387,7 +387,7 @@ static class NeonShuttleTests
                 game.TryForceClose(target) && !game.TryForceClose(target), "Lock only the current gate, once");
             Check(game.ForcedCloseGateNumber == target && game.Phase == NeonShuttlePhase.Running &&
                 game.PhaseTicks == 7 && game.Results.Count == 0, "Activation does not move the simulation or settle wagers");
-            Advance(game, 42);
+            Advance(game, NeonShuttleGame.CrossingTicks - 8);
             Check(game.Phase == NeonShuttlePhase.Running && game.ClearedGateCount == target - 1 &&
                 game.Settlements.Count == 0, "Keep the crossing open until the decision tick");
             game.AdvanceStep();
@@ -399,16 +399,16 @@ static class NeonShuttleTests
 
     static void ForceCloseAndDelayDoNotOverrideEachOther()
     {
-        var game = Start(44, 56, 56, 56);
+        var game = Start(NeonShuttleGame.RecoverableCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         Check(game.TryDelayGate(1), "Delay the recoverable first gate");
         Advance(game, 150);
         Check(game.ForceCloseBlock(1) == NeonShuttleSkillBlock.GateDelayed &&
             !game.TryForceClose(1) && !game.HasUsedForceClose, "Delayed target blocks Force Close without spending it");
-        Advance(game, 50 + 150);
+        Advance(game, NeonShuttleGame.CrossingTicks + NeonShuttleGame.PreparationTicks);
         Check(game.TryForceClose(2) && game.DelayBlock(2) == NeonShuttleSkillBlock.GateForcedClosed &&
             !game.TryDelayGate(2) && game.DelayedGateNumber == 1, "Lock gate two independently after a successful delay");
 
-        var forcedFirst = Start(56, 56, 56, 56);
+        var forcedFirst = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         Advance(forcedFirst, 150);
         Check(forcedFirst.TryForceClose(1) && !forcedFirst.TryDelayGate(1) && !forcedFirst.DelayedGateNumber.HasValue,
             "A forced target blocks delay without using it");
@@ -418,21 +418,21 @@ static class NeonShuttleTests
 
     static void ForceCloseAtTheDecisionBoundary()
     {
-        var allowed = Start(56, 56, 56, 56);
-        Advance(allowed, 199);
+        var allowed = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
+        Advance(allowed, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks - 1);
         Check(allowed.TryForceClose(1) && allowed.Results.Count == 0, "The last running tick still accepts the skill");
         allowed.AdvanceStep();
         Check(allowed.Phase == NeonShuttlePhase.Failed && !allowed.TryForceClose(1), "Resolution closes the skill window");
 
-        var stale = Start(56, 56, 56, 56);
+        var stale = Start(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
         RunGate(stale);
         Advance(stale, 150);
         Check(!stale.TryForceClose(1) && !stale.HasUsedForceClose && stale.TryForceClose(2),
             "Stale input never retargets and spends nothing");
 
-        var naturalClose = Start(35, 56, 56, 56);
-        Advance(naturalClose, 188);
-        Check(naturalClose.TryForceClose(1) && naturalClose.GetEffectiveGateCloseTick(1) == 35,
+        var naturalClose = Start(NeonShuttleGame.HardCloseTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick, NeonShuttleGame.NaturalPassTick);
+        Advance(naturalClose, NeonShuttleGame.PreparationTicks + NeonShuttleGame.HardCloseTick + 3);
+        Check(naturalClose.TryForceClose(1) && naturalClose.GetEffectiveGateCloseTick(1) == NeonShuttleGame.HardCloseTick,
             "An already visible natural drop keeps its timing");
         Advance(naturalClose, 12);
         var settlements = naturalClose.Settlements;
@@ -447,19 +447,19 @@ static class NeonShuttleTests
         RunGate(game);
         Advance(game, 150);
         Check(game.TryForceClose(2), "Intervene with an NPC return already locked");
-        Advance(game, 50);
+        Advance(game, NeonShuttleGame.CrossingTicks);
         Check(game.Results.Select(result => result.ReturnChips).SequenceEqual(new[] { 25, 0, 0 }) &&
             game.Settlements.Select(settlement => settlement.ChipDelta).SequenceEqual(new[] { 5, -30, -40 }),
             "Keep the paid return and use the normal loss settlement for the other riders");
 
-        int seed = Enumerable.Range(0, 100).First(value => new NeonShuttleGame(value).GetEffectiveGateCloseTick(1) > 50);
+        int seed = Enumerable.Range(0, 100).First(value => new NeonShuttleGame(value).GetEffectiveGateCloseTick(1) > NeonShuttleGame.CrossingTicks);
         var seeded = new NeonShuttleGame(seed);
         var untouched = new NeonShuttleGame(seed);
         Check(seeded.TryLockBets(new[] { Decision("rider", WagerTraits.Bold) }) && seeded.TryStart(), "Start a seeded round");
         Advance(seeded, 150);
         Check(seeded.TryForceClose(1) && Enumerable.Range(2, 3).All(gate =>
             seeded.GetEffectiveGateCloseTick(gate) == untouched.GetEffectiveGateCloseTick(gate)) &&
-            NeonShuttleGame.GetNaturalPassPercent(1) == 76 && untouched.GetEffectiveGateCloseTick(1) == 56,
+            NeonShuttleGame.GetNaturalPassPercent(1) == 76 && untouched.GetEffectiveGateCloseTick(1) == NeonShuttleGame.NaturalPassTick,
             "Only the target result is overridden and the original probability and seeded samples survive");
     }
 
@@ -496,7 +496,7 @@ static class NeonShuttleTests
         return game;
     }
 
-    static void RunGate(NeonShuttleGame game) => Advance(game, 150 + 50);
+    static void RunGate(NeonShuttleGame game) => Advance(game, NeonShuttleGame.PreparationTicks + NeonShuttleGame.CrossingTicks);
 
     static void Advance(NeonShuttleGame game, int steps)
     {

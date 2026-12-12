@@ -12,12 +12,20 @@ using UnityEngine;
 // -executeMethod NeonShuttlePreviewSmoke.Run and omit -quit.
 public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
 {
+    const int Prepare = NeonShuttleGame.PreparationTicks;
+    const int Crossing = NeonShuttleGame.CrossingTicks;
+    const int Leg = Prepare + Crossing;
+    const double LegSeconds = Leg * NeonShuttleGame.StepSeconds;
     public static void Run()
     {
         EditorSceneManager.OpenScene("Assets/CasinoFloor/NeonShuttlePreview.unity");
         if (FindObjectOfType<NeonShuttlePreview>() == null)
             throw new InvalidOperationException("The preview scene must contain the driver.");
-        EditorApplication.EnterPlaymode();
+        EditorApplication.delayCall += () =>
+        {
+            EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>("Assets/CasinoFloor/NeonShuttlePreview.unity");
+            EditorApplication.EnterPlaymode();
+        };
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -51,15 +59,31 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
             preview.SendMessage("OpenRound");
             Require(preview.Table.CameraView.Zoom == 1 && Field<double>(preview.Table, "citySeconds") == 0 && preview.Table.State.CarPosition == 0,
                 "Reopening the preview resets lights and distance.");
-            CheckLayout();
+            CheckLayout(preview.Table.CameraView);
+            if (Environment.GetCommandLineArgs().Contains("-impactOnly"))
+            {
+                CheckFeedback();
+                CheckCrashTiming();
+                CheckForceClose();
+                CheckForceCloseInspection();
+                CheckConfirmedInspection();
+                CheckGateMotion();
+                CheckTrackView();
+                CheckFrameRates();
+                Debug.Log("NEON_SHUTTLE_IMPACT_PASS");
+                EditorApplication.Exit(0);
+                yield break;
+            }
             CheckArtAndAudio();
             CheckScenarios();
             CheckGateMotion();
             CheckTrackView();
+            CheckFrameRates();
             CheckFeedback();
             CheckManualPauseAndRepeatedClick();
             CheckInspectionPriority();
             CheckConfirmedInspection();
+            CheckCrashTiming();
             CheckForceClose();
             CheckForceCloseInspection();
             Debug.Log("NEON_SHUTTLE_PREVIEW_PASS 16:9 and 4:3, bilingual controls, pixel art, audio, fixed outcomes, exposure, pause and void");
@@ -72,7 +96,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         }
     }
 
-    static void CheckLayout()
+    static void CheckLayout(NeonShuttleTable.TrackView view)
     {
         var layout = NeonShuttleTable.Layout.Bounds;
         Require(Contains(layout, NeonShuttleTable.Layout.Cabinet), "The cabinet fits inside the terminal.");
@@ -87,10 +111,15 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         CheckText(new Rect(0, 0, 118, 42), 26, FontStyle.Bold, "3.00 s");
         for (int gate = 1; gate <= NeonShuttleGame.GateCount; gate++)
         {
-            Require(Contains(cabinet, NeonShuttleTable.Layout.Gate(gate)) &&
-                Contains(cabinet, NeonShuttleTable.Layout.GateTitle(gate)) &&
-                Contains(cabinet, NeonShuttleTable.Layout.GateInfo(gate)) &&
-                Contains(cabinet, NeonShuttleTable.Layout.Car(gate)),
+            Rect frame = NeonShuttleTable.Layout.Gate(gate);
+            float hinge = frame.x + 12;
+            float shift = view.ProjectX(hinge) - hinge;
+            frame.x += shift;
+            Rect car = NeonShuttleTable.Layout.Car(gate);
+            car.x += shift;
+            Rect label = NeonShuttleTable.Layout.GateTitle(gate);
+            label.x = Mathf.Clamp(view.ProjectX(hinge) + 24 - label.width / 2, cabinet.x, cabinet.xMax - label.width);
+            Require(Contains(cabinet, frame) && Contains(cabinet, label) && Contains(cabinet, car),
                 "The whole gate, labels and car must fit at gate " + gate);
         }
         Require(Contains(cabinet, NeonShuttleTable.Layout.Car(0)), "The car fits at the origin.");
@@ -189,7 +218,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
                 $"{image.Item1} imported as {texture.width}×{texture.height}, {texture.filterMode}, " +
                 $"{texture.mipmapCount} mip level(s), {importer.textureType}, {importer.textureCompression}.");
         }
-        foreach (string cue in new[] { "Launch", "Motor", "GateClear", "Delay", "GateClosed", "Inspection", "Purge", "Void", "Finish", "Warning", "Slide", "Crash", "Failure", "Interference", "ForceActivate", "ForceLock", "ForceWarning" })
+        foreach (string cue in new[] { "Launch", "Motor", "GateClear", "Delay", "GateClosed", "Inspection", "Purge", "Void", "Finish", "Warning", "Slide", "Crash", "Thump", "Scrape", "Stall", "Failure", "Interference", "ForceActivate", "ForceLock", "ForceWarning" })
         {
             AudioClip clip = Resources.Load<AudioClip>("NeonShuttle/" + cue);
             Require(clip && clip.samples > 0 && clip.channels == 1, "Load original mono cue " + cue);
@@ -242,7 +271,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         {
             int impacts = 0;
             early.GateImpact += gate => impacts++;
-            early.Tick(3.86);
+            early.Tick(LegSeconds - .14);
             Require(impacts == 1 && !early.HasCrashed && early.TrackOffset() != Vector2.zero,
                 "A falling gate can land before the car.");
             early.Tick(.14);
@@ -252,25 +281,35 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
             Require(!Field<bool>(early, "motorStarted"), "Impact cuts the motor.");
             float original = early.State.CarPosition;
             var nose = early.DrawnCar(early.State).xMax;
-            early.Tick(.08);
+            early.Tick(.04);
+            float frozen = early.Motion(1).Age;
+            early.Tick(.04);
+            Require(early.DrawnCar(early.State).xMax == nose && early.Motion(1).Age == frozen &&
+                early.RequestPause(), "Hold motion and permit pause.");
+            early.Tick(0);
+            early.Tick(2);
+            Require(early.ShowingCrash && early.Motion(1).Age == frozen && early.RequestPause(), "Pause during hold.");
+            early.Tick(0);
+            early.Tick(.09);
             Require(early.DrawnCar(early.State).xMax < nose - 8 && early.State.CarPosition == original,
                 "Recoil affects only the rendered car.");
             early.Tick(.6);
             Require(early.TrackOffset() == Vector2.zero && impacts == 1, "No persistent shake or repeated landing.");
             Require(late.RequestDelay(1), "Test late impact.");
-            late.Tick(4);
-            Require(!late.HasCrashed && late.State.Phase == NeonShuttlePhase.Failed, "Do not hit an airborne door.");
-            late.Tick(.16);
-            Require(late.HasCrashed && late.TrackOffset() != Vector2.zero, "Last-tick crash after settlement.");
+            late.Tick(LegSeconds - NeonShuttleGame.StepSeconds);
+            Require(!late.HasCrashed && late.State.Phase == NeonShuttlePhase.Running, "No crash before contact.");
+            late.Tick(NeonShuttleGame.StepSeconds);
+            Require(late.HasCrashed && late.Motion(1).Drop == 1 && late.State.Phase == NeonShuttlePhase.Failed,
+                "An equal-tick closure collides and resolves at contact.");
             Require(saved.RequestDelay(1), "Test rescued gate.");
-            saved.Tick(4.08);
+            saved.Tick(LegSeconds + .08);
             Require(!saved.HasCrashed && saved.PassPulse > 0 && saved.RequestPause(), "Rescue produces a clear pulse.");
             float held = saved.PassPulse;
             saved.Tick(.5);
             saved.Tick(.5);
             Require(saved.PassPulse == held && saved.RequestPause(), "Paused feedback is frozen.");
             saved.Tick(0);
-            saved.Tick(3.92);
+            saved.Tick(LegSeconds - .08);
             Require(saved.State.ClearedGates == 2 && Field<AudioSource>(saved, "chimeAudio").pitch > 1,
                 "Consecutive passes raise only the chime pitch.");
         }
@@ -286,51 +325,76 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         try
         {
             Require(table.CameraView.Zoom == 1 && table.CameraView.Left == bounds.x, "Initial panorama.");
-            for (int i = 1; i <= 800; i++)
+            for (int gate = 1; gate <= NeonShuttleGame.GateCount; gate++)
             {
-                var before = table.CameraView;
-                Advance(table, 1);
-                var view = table.CameraView;
-                Require(view.Right <= bounds.xMax + .01f && Mathf.Abs(view.Left - before.Left) < 6 &&
-                    Mathf.Abs(view.Zoom - before.Zoom) < .01f, "Continuous bounded camera at tick " + i);
-                if (i <= 150) Require(view.Zoom >= before.Zoom, "Monotonic countdown zoom.");
-                if (i <= 193)
+                float hinge = NeonShuttleTable.Layout.Gate(gate).x + 12;
+                Require(table.CameraView.ProjectX(hinge) + 60 < bounds.xMax, "Panorama shows every gate.");
+            }
+
+            for (int leg = 0; leg < NeonShuttleGame.GateCount; leg++)
+            {
+                int readable = 0;
+                bool empty = false;
+                for (int i = 1; i <= Leg; i++)
                 {
-                    Advance(fail, 1);
-                    Require(view.Left == fail.CameraView.Left && view.Zoom == fail.CameraView.Zoom,
-                        "An unrevealed closure cannot influence framing.");
-                }
-                Rect car = table.DrawnCar(table.State);
-                Require(view.ProjectX(car.x) >= bounds.x && view.ProjectX(car.xMax) <= bounds.xMax &&
-                    view.ProjectY(car.yMax) <= bounds.yMax, "Car remains visible.");
-                if (table.State.Active)
-                {
-                    Rect gate = NeonShuttleTable.Layout.Gate(table.State.GateNumber);
-                    Require(view.ProjectX(gate.x) >= bounds.x && view.ProjectX(gate.xMax) <= bounds.xMax,
-                        "Upcoming gate remains visible.");
-                }
-                if (i >= 150 && i <= 400)
-                {
+                    Advance(table, 1);
+                    var view = table.CameraView;
+                    if (leg == 0 && i <= Prepare + NeonShuttleGame.RecoverableCloseTick)
+                    {
+                        Advance(fail, 1);
+                        Require(view.Left == fail.CameraView.Left && view.Zoom == fail.CameraView.Zoom &&
+                            view.DistanceScale == fail.CameraView.DistanceScale, "Outcomes cannot influence framing.");
+                    }
+                    if (table.State.Phase != NeonShuttlePhase.Running) continue;
+                    Rect car = table.DrawnCar(table.State);
                     float anchor = (view.ProjectX(car.center.x) - bounds.x) / bounds.width;
-                    Require(view.Zoom >= 1.3f && view.Zoom <= 1.6f && anchor >= .30f && anchor <= .35f,
-                        "Close follow holds the left third before the finish clamp.");
+                    Require(view.DistanceScale == 1 && view.Zoom > 1 && Mathf.Abs(anchor - .28f) < .001f,
+                        "Follow holds the car at 28 percent of the viewport.");
+                    int visible = 0;
+                    for (int gate = 1; gate <= NeonShuttleGame.GateCount; gate++)
+                    {
+                        Rect frame = NeonShuttleTable.Layout.Gate(gate);
+                        if (view.ProjectX(frame.x) < bounds.xMax && view.ProjectX(frame.xMax) > bounds.x) visible++;
+                    }
+                    empty |= visible == 0;
+                    Require(visible <= 1, "At most one gate in the running viewport.");
+                    float label = NeonShuttleTable.Layout.Gate(leg + 1).center.x;
+                    if (view.ProjectX(label) <= bounds.xMax - 42) readable++;
                 }
+                Require(empty && readable * NeonShuttleGame.StepSeconds >= 1.2, "Open road precedes a readable approach.");
             }
             Require(table.State.Phase == NeonShuttlePhase.Completed, "The natural route finishes.");
             table.Tick(2);
             Require(table.CameraView.Zoom == 1 && table.CameraView.Left == bounds.x, "Finish pulls back.");
-            Advance(fail, 7);
-            // The gate closes on tick 44. Settlement precedes physical contact by two ticks.
-            Require(!fail.HasCrashed, "Late closure still descends after settlement.");
-            fail.Tick(.04);
+            Advance(fail, Crossing - NeonShuttleGame.RecoverableCloseTick);
+            Require(fail.HasCrashed, "A recoverable sample without delay hits at the crossing tick.");
             var contact = fail.CameraView;
             fail.Tick(.12);
-            Require(fail.HasCrashed && contact.Left == fail.CameraView.Left && contact.Zoom == fail.CameraView.Zoom,
+            Require(contact.Left == fail.CameraView.Left && contact.Zoom == fail.CameraView.Zoom,
                 "Camera holds at impact during recoil.");
             fail.Tick(2);
             Require(fail.CameraView.Zoom == 1, "Failure pulls back.");
         }
         finally { table.Close(); fail.Close(); }
+    }
+
+    static void CheckFrameRates()
+    {
+        foreach (int fps in new[] { 24, 60, 144 })
+        {
+            var table = StartRound(NeonShuttleDemo.NaturalPass).Table;
+            try
+            {
+                double seconds = LegSeconds * NeonShuttleGame.GateCount;
+                int frames = (int)Math.Floor(seconds * fps);
+                for (int i = 0; i < frames; i++) table.Tick(1.0 / fps);
+                table.Tick(seconds - (double)frames / fps);
+                Require(table.State.Phase == NeonShuttlePhase.Completed &&
+                    table.State.CarPosition == NeonShuttleGame.GateCount,
+                    "Frame batching preserves the crossing schedule and position at " + fps + " FPS.");
+            }
+            finally { table.Close(); }
+        }
     }
 
     static void CheckGateMotion()
@@ -344,39 +408,34 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         Require(late.RequestDelay(1), "Apply delay");
         Advance(late, 1);
         Require(late.Motion(1).Arc >= 0 && late.Motion(2).Arc < 0, "Delay affects only the selected gate");
-        Advance(late, 198);
-        Advance(pass, 193);
-        Advance(fail, 193);
+        Advance(late, Leg - 2);
+        Advance(pass, Prepare + NeonShuttleGame.RecoverableCloseTick - 1);
+        Advance(fail, Prepare + NeonShuttleGame.RecoverableCloseTick - 1);
         Require(gate.Lamp == NeonShuttleTable.Signal.Warning && gate.Open == 1 &&
             gate.Pulse == pass.Motion(1).Pulse && pass.State.CarPosition == fail.State.CarPosition,
             "Identical approach before the 44th tick");
         Advance(fail, 1);
         Require(gate.Lamp == NeonShuttleTable.Signal.Stop && gate.Drop == 0, "Red begins exactly on closure");
-        Advance(fail, 4);
+        Advance(fail, 3);
         Require(Mathf.Abs(gate.Open - .75f) < .001f && fail.RequestPause(), "Quadratic fall");
         float held = gate.Open;
         fail.Tick(1);
         fail.Tick(1);
         Require(held == gate.Open && fail.RequestPause(), "Pause holds the falling door");
         fail.Tick(1);
-        Advance(fail, 2);
-        Require(fail.State.Phase == NeonShuttlePhase.Failed && gate.Open > 0 && impacts == 0,
-            "Settlement leaves the door in motion");
-        Advance(fail, 2);
-        Require(gate.Open < .001f && impacts == 1, "First contact at 160 ms");
+        Advance(fail, 3);
+        Require(fail.State.Phase == NeonShuttlePhase.Failed && fail.HasCrashed && gate.Open < .001f && impacts == 1,
+            "The recoverable closure finishes its drop at car contact.");
         Advance(fail, 2);
         Require(gate.Open > .03f && gate.Open <= .06f, "Small mechanical bounce");
-        Advance(fail, 5);
+        Advance(fail, 7);
         Require(gate.Open == 0 && impacts == 1, "Stable with one impact");
         Advance(pass, 6);
         Require(late.Motion(1).Arc < 0 && late.State.CarPosition == pass.State.CarPosition &&
-            late.Motion(1).Pulse == pass.Motion(1).Pulse, "No premature warning on last-tick failure");
+            late.Motion(1).Lamp == pass.Motion(1).Lamp, "No visual prediction before closure.");
         Advance(late, 1);
-        Require(late.Motion(1).Drop == 0 && late.Motion(1).Lamp == NeonShuttleTable.Signal.Stop &&
-            NeonShuttleTable.Layout.Car(late.State.CarPosition).xMax <= NeonShuttleTable.Layout.Gate(1).x + 12,
-            "Last-tick closure starts clear of the car");
-        Advance(late, 15);
-        Require(late.Motion(1).Open == 0, "Last-tick failure completes after settlement");
+        Require(late.Motion(1).Drop == 1 && late.Motion(1).Lamp == NeonShuttleTable.Signal.Stop && late.HasCrashed,
+            "A last-tick failure completes on contact.");
         Advance(pass, 1);
         Require(pass.Motion(1).Lamp == NeonShuttleTable.Signal.Go && pass.Motion(1).Sweep == 0,
             "Green only after actual pass");
@@ -405,13 +464,13 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         natural.Tick(1);
         Require(Field<float>(natural, "riderFold") == fold && natural.RequestPause(), "Pause freezes layout.");
         natural.Tick(1);
-        Advance(natural, 43);
+        Advance(natural, Crossing - 7);
         Require(Field<float>(natural, "riderFold") == 1, "The moving shuttle has compact riders.");
         Require(natural.State.ClearedGates == 1 && natural.State.CarPosition == 1 &&
             natural.State.Gates[0] == NeonShuttleTable.GateState.Cleared && natural.State.Multiplier == 1.25m &&
             natural.State.NaturalPassPercent == 70 && natural.State.Riders.Count(rider => rider.CashOutGate == 1) == 1,
             "The natural sample clears and the second gate opens at the same snapshot.");
-        Advance(natural, 600);
+        Advance(natural, 3 * Leg);
         Require(natural.State.Phase == NeonShuttlePhase.Completed && natural.State.ClearedGates == 4 &&
             natural.State.Multiplier == 5m && natural.State.Riders.All(rider => rider.CashOutGate.HasValue),
             "The natural run reaches the final gate and settles all riders.");
@@ -419,18 +478,18 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         natural.Tick(.35);
         Require(Field<float>(natural, "riderFold") == 0, "Settlement restores rider details.");
         var missed = StartRound(NeonShuttleDemo.Recoverable).Table;
-        Advance(missed, 194);
-        Require(missed.State.Phase == NeonShuttlePhase.Running && missed.State.PhaseTicks == 44 &&
+        Advance(missed, Prepare + NeonShuttleGame.RecoverableCloseTick);
+        Require(missed.State.Phase == NeonShuttlePhase.Running && missed.State.PhaseTicks == NeonShuttleGame.RecoverableCloseTick &&
             missed.State.Gates[0] == NeonShuttleTable.GateState.Closed && missed.State.CarPosition < 1 &&
-            !missed.RequestDelay(1), "The 44-tick barrier is closed in the snapshot while the shuttle is still running.");
+            !missed.RequestDelay(1), "The recoverable barrier is closed in the snapshot while the shuttle is still running.");
         Advance(missed, 6);
         Require(missed.State.Phase == NeonShuttlePhase.Failed, "The recoverable sample needs the delay.");
 
         var late = StartRound(NeonShuttleDemo.TooLate).Table;
-        Require(late.RequestDelay(1), "Delay the 35-tick sample.");
-        Advance(late, 199);
-        Require(late.State.Phase == NeonShuttlePhase.Running && late.State.PhaseTicks == 49 &&
-            late.State.Gates[0] == NeonShuttleTable.GateState.Open, "Delay keeps the hard barrier open until running tick 50.");
+        Require(late.RequestDelay(1), "Delay the hard-close sample.");
+        Advance(late, Leg - 1);
+        Require(late.State.Phase == NeonShuttlePhase.Running && late.State.PhaseTicks == Crossing - 1 &&
+            late.State.Gates[0] == NeonShuttleTable.GateState.Open, "Delay keeps the hard barrier open until car contact.");
         Advance(late, 1);
         Require(late.State.Phase == NeonShuttlePhase.Failed && late.State.Gates[0] == NeonShuttleTable.GateState.Closed,
             "Closing at the crossing tick fails even with the delay.");
@@ -481,7 +540,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
             "Pausing during flight freezes both the car and gate snapshots.");
         Require(table.RequestPause(), "Queue resume during flight.");
         table.Tick(1);
-        Advance(table, 25);
+        Advance(table, Crossing - 25);
         Require(Field<double>(table, "citySeconds") > cityTime, "Resume advances city lights.");
         Require(table.State.ClearedGates == 1 && !table.RequestDelay(2) &&
             after.Select(guest => guest.Alertness).SequenceEqual(table.State.Riders.Select(rider => rider.Alertness)),
@@ -523,7 +582,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         Advance(table, 1);
         Require(table.State.Phase == NeonShuttlePhase.Running && table.State.PhaseTicks == 0,
             "The resumed tick advances once with no catch-up leap.");
-        Advance(table, 50);
+        Advance(table, Crossing);
         Require(table.State.ClearedGates == 1, "The preserved delay still saves the recoverable gate.");
         table.Close();
     }
@@ -533,7 +592,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         var round = StartRound(NeonShuttleDemo.NaturalPass, prime: true);
         var table = round.Table;
         var opening = round.Guests.GetSnapshot().Guests.Select(guest => guest.Chips).ToArray();
-        Advance(table, 200);
+        Advance(table, Leg);
         Require(table.State.Riders.Any(rider => rider.CashOutGate == 1) && table.RequestDelay(2),
             "Trigger inspection after the first NPC has already cashed out.");
         Advance(table, 1);
@@ -541,7 +600,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         Require(paused.HasInspection && paused.PhaseTicks == 0 && table.RequestInspectionResolution(confirmed: true) &&
             !table.RequestInspectionResolution(confirmed: true), "Confirm the inspection exactly once.");
         Advance(table, 1);
-        Advance(table, 50);
+        Advance(table, Crossing);
         Require(table.State.Phase == NeonShuttlePhase.Voided && table.State.CarPosition == paused.CarPosition &&
             table.State.Gates.SequenceEqual(paused.Gates) && table.State.Riders.All(rider => !rider.CashOutGate.HasValue) &&
             round.Game.Settlements.Count == 0 && table.State.HouseNetChips == 0 && round.Session.Run.strikes == 1 &&
@@ -549,6 +608,37 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
             opening.SequenceEqual(round.Guests.GetSnapshot().Guests.Select(guest => guest.Chips)),
             "Confirmation preserves the frozen pose, voids the round, cancels payout and records one strike.");
         table.Close();
+    }
+
+    static void CheckCrashTiming()
+    {
+        foreach (int fps in new[] { 30, 60, 144 })
+        foreach (int gate in new[] { 1, 2, NeonShuttleGame.GateCount })
+        {
+            var session = CasinoSession.CreatePractice();
+            session.Run.active = true;
+            var ticks = Enumerable.Repeat(NeonShuttleGame.NaturalPassTick, NeonShuttleGame.GateCount).ToArray();
+            ticks[gate - 1] = NeonShuttleGame.HardCloseTick;
+            var table = new NeonShuttleTable(session, NeonShuttlePreview.CreateGuests(false), new NeonShuttleGame(ticks));
+            table.RequestStart();
+            table.Tick(0);
+            table.Tick(LegSeconds * gate);
+            Require(table.ShowingCrash && table.State.GateNumber == gate && !table.RequestDelay(gate) &&
+                !table.RequestForceClose(gate), "Only the selected closed gate hits.");
+            int frames = 0;
+            while (table.ShowingCrash && frames < fps * 2)
+            {
+                table.Tick(1d / fps);
+                frames++;
+            }
+            Require(Math.Abs(frames / (double)fps - .9) <= 1.01 / fps && table.TrackOffset() == Vector2.zero,
+                "Frame independent release and result.");
+            table.Close();
+        }
+        var exit = StartRound(NeonShuttleDemo.TooLate).Table;
+        exit.Tick(LegSeconds);
+        exit.Close();
+        Require(!exit.HasCrashed && exit.State == null, "Closing clears impact.");
     }
 
     static void CheckForceClose()
@@ -559,7 +649,7 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         Advance(table, 170);
         Require(table.GetForceCloseBlock(1) == NeonShuttleSkillBlock.GateDelayed && !table.RequestForceClose(1) &&
             !round.Game.HasUsedForceClose, "The delayed gate cannot be targeted during its crossing.");
-        Advance(table, 180);
+        Advance(table, Crossing - 20 + Prepare);
         Require(table.State.Riders.Any(rider => rider.CashOutGate == 1) && table.State.GateNumber == 2,
             "The first gate clears and locks a rider return before the next launch.");
         var before = table.State;
@@ -583,11 +673,11 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         table.Tick(0);
         int impacts = 0;
         table.GateImpact += gate => { if (gate == 2) impacts++; };
-        Advance(table, 45);
-        Require(table.State.Phase == NeonShuttlePhase.Failed && !table.HasCrashed && table.Motion(2).Drop == 0 &&
+        Advance(table, Crossing - 5);
+        Require(table.State.Phase == NeonShuttlePhase.Failed && table.HasCrashed && table.Motion(2).Drop == 1 &&
             !table.CanLeave && table.State.Gates[0] == NeonShuttleTable.GateState.Cleared &&
             table.State.NaturalPassPercent == before.NaturalPassPercent,
-            "The target begins the actual mechanical drop at the decision tick.");
+            "The locked door and car meet at the decision tick.");
         Advance(table, 30);
         Require(impacts == 1 && table.HasCrashed && table.CanLeave && table.Motion(2).Open == 0 &&
             table.State.Riders.Any(rider => rider.CashOutGate == 1 && rider.ReturnChips > rider.BetChips),
@@ -598,11 +688,11 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         var natural = StartRound(NeonShuttleDemo.TooLate).Table;
         int naturalImpacts = 0;
         natural.GateImpact += _ => naturalImpacts++;
-        Advance(natural, 190);
+        Advance(natural, Prepare + NeonShuttleGame.HardCloseTick + 5);
         float drop = natural.Motion(1).Drop;
         Require(drop > 0 && natural.RequestForceClose(1) && natural.Motion(1).Drop == drop,
             "Activating during an existing natural drop does not restart it.");
-        Advance(natural, 50);
+        Advance(natural, Crossing);
         Require(naturalImpacts == 1 && natural.HasCrashed && natural.CanLeave, "Natural drop still collides and settles once.");
         natural.Close();
     }
@@ -613,15 +703,15 @@ public sealed class NeonShuttlePreviewSmoke : MonoBehaviour
         {
             var round = StartRound(NeonShuttleDemo.NaturalPass, prime: true);
             var table = round.Table;
-            Advance(table, 199);
+            Advance(table, Leg - 1);
             Require(table.RequestForceClose(1) && table.HasInspection && table.State.ForceExposure == 9 &&
                 round.Guests.GetSnapshot().PendingInspection.ActionId.EndsWith("-force-close"),
                 "The skill records its own inspection-triggering action with base exposure nine.");
             table.Tick(1);
-            Require(table.State.PhaseTicks == 49 && table.State.ForcedCloseGate == 1 &&
+            Require(table.State.PhaseTicks == Crossing - 1 && table.State.ForcedCloseGate == 1 &&
                 table.RequestInspectionResolution(confirmed: confirm), "The inspection holds the last crossing tick.");
             table.Tick(0);
-            Advance(table, 50);
+            Advance(table, Crossing);
             Require(confirm ? table.State.Phase == NeonShuttlePhase.Voided && table.State.ForcedCloseGate == null &&
                 !table.Motion(1).ForcedClose && round.Game.Settlements.Count == 0 :
                 table.State.Phase == NeonShuttlePhase.Failed && table.HasCrashed && table.State.ForcedCloseGate == 1,
