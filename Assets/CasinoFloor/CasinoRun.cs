@@ -285,7 +285,8 @@ internal sealed class CasinoRun
     {
         if (id == UpgradeId.Cash || Upgrades[(int)id].AllTables) return true;
         bool poker = table == "table.poker" || table == "table.vip";
-        bool live = poker || table == "table.blackjack" || table == "table.duckrace" || table == "table.pinball";
+        bool live = poker || table == "table.blackjack" || table == "table.duckrace" || table == "table.pinball" ||
+            table == NeonShuttleGame.AnchorId;
         switch (id)
         {
             case UpgradeId.QuickStart:

@@ -75,7 +75,7 @@ internal static class PixelCasinoSkin
         return sprite;
     }
 
-    static void DrawCell(Rect area, string name, RectInt cell)
+    internal static void DrawCell(Rect area, string name, RectInt cell)
     {
         var texture = Texture(name);
         if (!texture || Event.current.type != EventType.Repaint) return;

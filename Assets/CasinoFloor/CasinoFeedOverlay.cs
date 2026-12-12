@@ -60,12 +60,13 @@ internal sealed class CasinoFeedOverlay
         }
     }
 
-    internal void DrawBeacon(Camera camera, CasinoAnchor device)
+    internal void DrawBeacon(Camera camera, CasinoAnchor device, string caption = null)
     {
         Rect r = ScreenRect(camera, device.HitRect);
         Color color = Accent(device);
         color.a = 0.38f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f);
         Brackets(r, color);
+        if (!string.IsNullOrEmpty(caption)) Caption(r, caption, Amber);
     }
 
     internal void DrawSelection(Camera camera, CasinoAnchor node)

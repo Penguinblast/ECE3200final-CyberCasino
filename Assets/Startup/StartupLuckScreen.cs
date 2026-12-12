@@ -8,7 +8,7 @@ using static CasinoStartupMenu;
 internal sealed class StartupLuckScreen
 {
     const float TossSeconds = 1.05f;
-    const float ExitMessageSeconds = 2f;
+    const float FeedbackSeconds = 2f;
 
     readonly CasinoStartupMenu owner;
     readonly RectTransform page;
@@ -17,11 +17,11 @@ internal sealed class StartupLuckScreen
     readonly Sprite tails;
     readonly Text prompt;
     readonly Button tossButton;
-    readonly Action<bool> enterMenu;
+    readonly Action enterMenu;
 
     internal Button SkipButton { get; }
 
-    internal StartupLuckScreen(CasinoStartupMenu owner, RectTransform root, Texture2D exterior, Action<bool> enterMenu)
+    internal StartupLuckScreen(CasinoStartupMenu owner, RectTransform root, Texture2D exterior, Action enterMenu)
     {
         this.owner = owner;
         this.enterMenu = enterMenu;
@@ -54,11 +54,10 @@ internal sealed class StartupLuckScreen
 
         prompt = Label(Place(layout, "Luck prompt", .04f, .275f, .96f, .405f), 48,
             Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
-        bool zh = CasinoLanguage.Chinese;
-        prompt.text = zh ? "手气好吗？" : "Feeling lucky?";
+        prompt.text = "手气好吗？";
 
-        tossButton = AddChoice(layout, "Toss coin", zh ? "爆好" : "Very", .19f, .475f, true, Toss);
-        SkipButton = AddChoice(layout, "Skip coin toss", zh ? "不好" : "No", .525f, .81f, false, Skip);
+        tossButton = AddChoice(layout, "Toss coin", "爆好", .19f, .475f, true, Toss);
+        SkipButton = AddChoice(layout, "Skip coin toss", "不好", .525f, .81f, false, Skip);
         tossButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = SkipButton };
         SkipButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = tossButton };
     }
@@ -71,7 +70,8 @@ internal sealed class StartupLuckScreen
 
     void Skip()
     {
-        if (LockChoices()) enterMenu(false);
+        if (LockChoices())
+            owner.StartCoroutine(ShowFeedback("手气不好还敢开局，胆子倒是挺好。", enterGame: true));
     }
 
     void Toss()
@@ -108,18 +108,25 @@ internal sealed class StartupLuckScreen
         rect.localScale = Vector3.one;
         coin.sprite = landedHeads ? heads : tails;
 
-        if (landedHeads)
+        yield return ShowFeedback(
+            landedHeads ? "真幸运，你可以玩游戏了" : "真倒霉:( 现在要关闭游戏了",
+            enterGame: landedHeads);
+    }
+
+    IEnumerator ShowFeedback(string message, bool enterGame)
+    {
+        tossButton.gameObject.SetActive(false);
+        SkipButton.gameObject.SetActive(false);
+        prompt.text = message;
+        prompt.fontSize = prompt.resizeTextMaxSize = 35;
+        yield return new WaitForSecondsRealtime(FeedbackSeconds);
+
+        if (enterGame)
         {
-            yield return new WaitForSecondsRealtime(.35f);
-            enterMenu(true);
+            enterMenu();
             yield break;
         }
 
-        tossButton.gameObject.SetActive(false);
-        SkipButton.gameObject.SetActive(false);
-        prompt.text = CasinoLanguage.Chinese ? "真倒霉 :( 现在要关闭游戏了" : "Tough luck :( Closing the game.";
-        prompt.fontSize = prompt.resizeTextMaxSize = 35;
-        yield return new WaitForSecondsRealtime(ExitMessageSeconds);
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.ExitPlaymode();
 #else

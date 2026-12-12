@@ -25,6 +25,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     readonly BlackjackTable blackjack = new BlackjackTable();
     readonly DuckRaceTable duckRace = new DuckRaceTable();
     readonly PinballTable pinball = new PinballTable();
+    readonly NeonShuttleTable neonShuttle = new NeonShuttleTable();
     readonly CasinoFeedOverlay overlay = new CasinoFeedOverlay();
     [SerializeField] PokerTableView pokerViewPrefab;
     [SerializeField] SlotMachineSkillSettings slotSkills = new SlotMachineSkillSettings();
@@ -48,7 +49,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
         (poker == null || !poker.IsShowingPayout) && !roulette.IsShowingResult && !blackjack.IsShowingResult &&
-        (dice == null || !dice.IsShowingResult) && !duckRace.IsShowingResult && !pinball.IsShowingResult &&
+        (dice == null || !dice.IsShowingResult) && !duckRace.IsShowingResult && !pinball.IsShowingResult && !neonShuttle.IsShowingResult &&
         !console.IsShowingTableResult);
 
     public string Zone { get; private set; } = Lobby;
@@ -56,6 +57,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     public bool IsConnecting => nextZone != null;
     public string FocusedTarget => hover ? hover.anchorId : "";
     public CasinoSession Session { get; private set; }
+    internal CasinoAnchor ActiveWishAnchor => Session?.WishActive == true &&
+        nodes.TryGetValue(Session.WishTable, out var target) ? target : null;
 
     void Awake()
     {
@@ -111,14 +114,11 @@ public sealed class CasinoNetwork : MonoBehaviour
                 console.TickEnding(Time.unscaledDeltaTime, Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space));
             return;
         }
+        duckRace.SetAudioPaused(PlayPaused);
+        if (Input.GetKeyDown(KeyCode.F1) && HandleRulesKey()) return;
         if (pauseMenu.IsOpen)
         {
-            if (Input.GetKeyDown(KeyCode.Escape) || (pauseMenu.ShowingRules && Input.GetKeyDown(KeyCode.F1))) ResumeOrGoBack();
-            return;
-        }
-        if (focused && !IsConnecting && activeTable && !RewardVisible && Input.GetKeyDown(KeyCode.F1))
-        {
-            OpenTableRules();
+            if (Input.GetKeyDown(KeyCode.Escape)) ResumeOrGoBack();
             return;
         }
         if (!IsConnecting && focused && Input.GetKeyDown(KeyCode.Escape))
@@ -148,6 +148,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             blackjack.Tick(Time.unscaledDeltaTime);
             pinball.TickTechnique(Time.unscaledDeltaTime);
         }
+        if (Panel == NeonShuttleTable.PanelId && !PlayPaused && !RewardVisible) neonShuttle.Tick(Time.unscaledDeltaTime);
         if (focused) duckRace.Tick(Time.unscaledDeltaTime);
         if (focused && !applicationPaused) dice?.Tick(Time.unscaledDeltaTime);
         if (poker != null) {
@@ -156,7 +157,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             if (focused && !applicationPaused) poker.Tick(Time.deltaTime);
             poker.CoverWithReward(RewardVisible);
         }
-        rewards.Update(RewardVisible, Session, claimedUpgrade, activeTable);
+        UpdateTableOverlays();
         if (Session.Run.HasOffer || claimedUpgrade.HasValue)
         {
             hover = null;
@@ -219,9 +220,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         dice?.CancelDrag();
         poker?.SetPausedByMenu(true);
         if (poker != null && poker.IsOpen) poker.CoverWithReward(true);
-        rewards.Update(false, Session, claimedUpgrade, activeTable);
         pauseMenu.Open(RewardVisible ? "reward" : activeTable ? activeTable.anchorId :
             Panel.Length > 0 ? Panel : Zone);
+        UpdateTableOverlays();
     }
 
     internal void OpenTableRules()
@@ -230,6 +231,21 @@ public sealed class CasinoNetwork : MonoBehaviour
         string table = activeTable.anchorId;
         OpenPauseMenu();
         pauseMenu.OpenRules(table, () => Session.AcknowledgeRules(table));
+    }
+
+    internal bool HandleRulesKey()
+    {
+        if (pauseMenu.IsOpen)
+        {
+            if (!pauseMenu.ShowingRules) return false;
+            ResumeOrGoBack();
+        }
+        else
+        {
+            if (!focused || IsConnecting || !activeTable || RewardVisible) return false;
+            OpenTableRules();
+        }
+        return true;
     }
 
     void ResumeOrGoBack()
@@ -242,7 +258,14 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         poker?.SetPausedByMenu(false);
         poker?.CoverWithReward(RewardVisible);
-        rewards.Update(RewardVisible, Session, claimedUpgrade, activeTable);
+        UpdateTableOverlays();
+    }
+
+    void UpdateTableOverlays()
+    {
+        bool reward = !pauseMenu.IsOpen && RewardVisible;
+        neonShuttle.SetAudioPaused(PlayPaused || reward);
+        rewards.Update(reward, Session, claimedUpgrade, activeTable);
     }
 
     internal bool CanMenuExit(bool save)
@@ -260,14 +283,15 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (Session.Run.HasOffer || claimedUpgrade.HasValue) return "";
         if ((poker?.HasInspection ?? false) || roulette.HasInspection || blackjack.HasInspection ||
-            duckRace.HasInspection || pinball.HasInspection)
+            duckRace.HasInspection || pinball.HasInspection || neonShuttle.HasInspection)
             return Local("Resolve the inspection before leaving or saving to title.", "请先处理核查，再离场或返回主菜单。");
         if ((poker?.HasLiveHand ?? false) || (Panel == BlackjackTable.PanelId && !blackjack.CanLeave) ||
             (AtBaccarat && console.BaccaratLocked))
             return Local("Finish dealing and settle this hand before leaving.", "请先完成发牌并结算本局，再离桌。");
         if (Panel == "roulette" && roulette.IsSpinning)
             return Local("Wait for the ball to land before leaving.", "请等待小球落定后离桌。");
-        if ((Panel == DuckRaceTable.PanelId && !duckRace.CanLeave) || (Panel == PinballTable.PanelId && !pinball.CanLeave))
+        if ((Panel == DuckRaceTable.PanelId && !duckRace.CanLeave) || (Panel == PinballTable.PanelId && !pinball.CanLeave) ||
+            (Panel == NeonShuttleTable.PanelId && !neonShuttle.CanLeave))
             return Local("Wait for the result and settlement before leaving.", "请等待比赛结束并结算后离场。");
         return "";
     }
@@ -359,6 +383,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void BeginConnection(string zone, CasinoAnchor target)
     {
+        console.CollapseSlotQuickControls();
         nextZone = zone;
         destination = target;
         hover = null;
@@ -405,6 +430,11 @@ public sealed class CasinoNetwork : MonoBehaviour
             {
                 pinball.Open(Session);
                 Panel = PinballTable.PanelId;
+            }
+            else if (id == NeonShuttleGame.AnchorId)
+            {
+                neonShuttle.Open(Session);
+                Panel = NeonShuttleTable.PanelId;
             }
             else if (id == DiceTerminal.AnchorId)
             {
@@ -463,6 +493,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (Panel == BlackjackTable.PanelId) blackjack.Close();
         if (Panel == DuckRaceTable.PanelId) duckRace.Close();
         if (Panel == PinballTable.PanelId) pinball.Close();
+        if (Panel == NeonShuttleTable.PanelId) neonShuttle.Close();
         if (Panel == DiceTerminal.PanelId) dice.Close();
         poker?.Close();
         Panel = "";
@@ -534,9 +565,11 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (Event.current.type == EventType.Repaint)
         {
             visitor.DrawCoins(feed);
-            if (Zone == Lobby && Panel.Length == 0 && Session.WishActive && !IsConnecting)
+            if (Zone == Lobby && Panel.Length == 0 && !IsConnecting && ActiveWishAnchor is CasinoAnchor wishTarget)
             {
-                overlay.DrawBeacon(feed, nodes[Session.WishTable]);
+                string caption = wishTarget.anchorId == NeonShuttleGame.AnchorId && wishTarget != hover
+                    ? CasinoLanguage.T(Session.WishTableName) + " · " + CasinoLanguage.T(Session.WishAction) : null;
+                overlay.DrawBeacon(feed, wishTarget, caption);
                 var actor = crowd.visits.TrackedActor;
                 if (actor) overlay.DrawPatron(feed, actor, Session.TrackedLabel);
             }
@@ -555,7 +588,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
         console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
-            DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball);
+            DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball, DrawNeonShuttle);
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
@@ -563,6 +596,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnApplicationPause(bool paused)
     {
         applicationPaused = paused;
+        duckRace.SetAudioPaused(PlayPaused);
+        neonShuttle.SetAudioPaused(PlayPaused);
         if (paused)
         {
             Session?.Save();
@@ -583,6 +618,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!claimedUpgrade.HasValue) return;
         claimedUpgrade = null;
         DisconnectPanel();
+        UpdateTableOverlays();
     }
 
     void ContinueAfterReward()
@@ -595,7 +631,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         else if (Panel == BlackjackTable.PanelId) blackjack.ContinueAfterReward();
         else if (Panel == DuckRaceTable.PanelId) duckRace.ContinueAfterReward();
         else if (Panel == PinballTable.PanelId) pinball.ContinueAfterReward();
+        else if (Panel == NeonShuttleTable.PanelId) neonShuttle.ContinueAfterReward();
         else if (poker != null && poker.IsOpen) poker.Prepare();
+        UpdateTableOverlays();
     }
 
     void WithdrawAfterReward()
@@ -607,6 +645,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void DrawBlackjack(Rect area) => blackjack.Draw(area, Back);
     void DrawDuckRace(Rect area) => duckRace.Draw(area, Back);
     void DrawPinball(Rect area) => pinball.Draw(area, Back);
+    void DrawNeonShuttle(Rect area) => neonShuttle.Draw(area, Back);
 
     void LeaveRoulette(bool authorizeFee)
     {
@@ -623,6 +662,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnApplicationFocus(bool hasFocus)
     {
         focused = hasFocus;
+        duckRace.SetAudioPaused(PlayPaused);
+        neonShuttle.SetAudioPaused(PlayPaused);
         if (!hasFocus)
         {
             roulette.CancelSpinPress();
@@ -635,7 +676,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         Session?.Save();
         CasinoAudioSettings.Save();
         dice?.Close();
+        duckRace.Close();
         roulette.Dispose();
         pinball.Close();
+        neonShuttle.Close();
     }
 }

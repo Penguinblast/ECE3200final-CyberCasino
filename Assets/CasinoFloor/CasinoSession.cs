@@ -35,7 +35,8 @@ public sealed partial class CasinoSession
         new Table("sicbo", "Three-Dice Table", "Triple six", 15),
         new Table("vip", "VIP Poker", "Royal flush", 20),
         new Table("duckrace", "Duck Race", "", 0),
-        new Table("pinball", "Pinball", "", 0)
+        new Table("pinball", "Pinball", "", 0),
+        new Table("neonshuttle", "Neon Shuttle", "Cash out at 3× or higher", 0)
     };
 
     private enum Disposition { Cautious, Compulsive, Generous, Superstitious, Collector, HighRoller }
@@ -149,6 +150,7 @@ public sealed partial class CasinoSession
         public int visitor;
         public int[] fulfilled = new int[Patrons.Length];
         public bool wishActive;
+        public string wishTableOverride;
         public int contract;
         public bool missionActive;
         public float seconds;
@@ -338,6 +340,7 @@ public sealed partial class CasinoSession
         SeatedTable == table && SeatedPatron >= 0 ? Patrons[SeatedPatron].Name : null;
     internal CasinoCharacterArt.Look SeatLook => SeatedPatron >= 0 ? CasinoCharacterArt.PatronLook(SeatedPatron) : VisitorLook;
     internal bool Tracks(string table) => WishActive && WishTable == table;
+    internal bool HasRareWishAt(string table) => Tracks(table) && WantsSignature;
     internal string TrackedLabel => CasinoLanguage.T("Wish guest") + " / " + CasinoLanguage.T(VisitorName);
     internal CasinoCharacterArt.Look VisitorLook => CasinoCharacterArt.PatronLook(VisitorIndex);
     internal string FavouriteTable(int index)
@@ -381,7 +384,8 @@ public sealed partial class CasinoSession
     public bool VisitorBelieves => VisitorSuccesses >= TrustNeeded;
     public bool WishActive => state.wishActive;
 
-    private int WishTableIndex => PreferredTableIndex(VisitorIndex);
+    private int WishTableIndex => WishActive && state.wishTableOverride == NeonShuttleGame.AnchorId
+        ? FindTable(NeonShuttleGame.AnchorId) : PreferredTableIndex(VisitorIndex);
 
     private bool WantsSignature
     {
@@ -401,12 +405,17 @@ public sealed partial class CasinoSession
 
     public string WishTable => Tables[WishTableIndex].Id;
     public string WishTableName => Tables[WishTableIndex].Name;
-    public string WishAction => WantsSignature ? Tables[WishTableIndex].Signature : "Guest win";
+    internal string NeonShuttleWishAction => WantsSignature
+        ? Tables[FindTable(NeonShuttleGame.AnchorId)].Signature : "Finish with a net chip gain";
+    public string WishAction => WishTable == NeonShuttleGame.AnchorId ? NeonShuttleWishAction
+        : WantsSignature ? Tables[WishTableIndex].Signature : "Guest win";
     internal string WishTier => WantsSignature ? Local("稀有愿望", "Rare wish") : Local("普通愿望", "Ordinary wish");
     public string WishTitle
     {
         get
         {
+            if (WishTable == NeonShuttleGame.AnchorId)
+                return WantsSignature ? "I want to cash out at 3× or higher." : "I want to finish the ride with more chips.";
             if (!WantsSignature)
             {
                 if (Current.Personality == Disposition.Generous) return "Just a little more than I came in with.";
@@ -451,12 +460,18 @@ public sealed partial class CasinoSession
     public float RoundDelay => Mathf.Max(0.8f, 3.2f / (1f + (Level - 1) * 0.2f));
     public float Cooldown => state.cooldown;
 
-    public void AcceptWish()
+    public void AcceptWish() => TryAcceptWish(null);
+
+    internal bool TryAcceptNeonShuttleWish() => TryAcceptWish(NeonShuttleGame.AnchorId);
+
+    bool TryAcceptWish(string tableOverride)
     {
-        if (WishActive) return;
+        if (WishActive) return false;
+        state.wishTableOverride = tableOverride;
         state.wishActive = true;
         state.credits += Offering;
         Save();
+        return true;
     }
 
     public void NextVisitor()
@@ -533,7 +548,7 @@ public sealed partial class CasinoSession
         int tableIndex = FindTable(tableId);
         if (tableIndex < 0 || mode < 0 || mode > 2 || Cooldown > 0f || Run.HasOffer ||
             tableId == "table.baccarat" || tableId == RouletteGame.AnchorId || tableId == DiceTerminal.AnchorId || tableId == DuckRaceGame.AnchorId ||
-            tableId == PinballGame.AnchorId || tableId == BlackjackGame.AnchorId ||
+            tableId == PinballGame.AnchorId || tableId == BlackjackGame.AnchorId || tableId == NeonShuttleGame.AnchorId ||
             RouletteSpinsCompleted > 0) return false;
 
         int delta = HouseDelta(tableId, mode);
@@ -545,6 +560,8 @@ public sealed partial class CasinoSession
     }
 
     readonly HashSet<string> recordedTableRounds;
+    internal bool HasRecordedRound(string roundId) => recordedTableRounds.Contains(roundId);
+
     internal bool HasSettledTable(string id)
     {
         string prefix = id == BlackjackGame.AnchorId ? "blackjack-" : id + "-";
@@ -657,6 +674,22 @@ public sealed partial class CasinoSession
             targetWon: false, signature: false);
     }
 
+    internal bool RecordNeonShuttle(string roundId, NeonShuttleGame game, string wishGuestId = null)
+    {
+        if (game.Phase != NeonShuttlePhase.Completed && game.Phase != NeonShuttlePhase.Failed) return false;
+
+        bool guestWon = game.Results.Any(result => result.CashOutGateNumber.HasValue);
+        bool signature = game.Results.Any(IsNeonShuttleSignature);
+        var target = game.Results.FirstOrDefault(result => result.GuestId == wishGuestId);
+        bool targetSignature = IsNeonShuttleSignature(target);
+        bool targetWon = HasRareWishAt(NeonShuttleGame.AnchorId) ? targetSignature : target?.NetChips > 0;
+        return RecordSettledRound(roundId, NeonShuttleGame.AnchorId, (int)game.HouseNetChips, guestWon,
+            targetWon: targetWon, signature: signature, targetSignature: targetSignature);
+    }
+
+    static bool IsNeonShuttleSignature(NeonShuttleGuestResult result) =>
+        result?.CashOutGateNumber is int gate && NeonShuttleGame.GetCashOutMultiplier(gate) >= 3m;
+
     void RecordSlotSpin(SlotMachineSpin spin)
     {
         if (state.slotCycleSpins < SlotCycleLength)
@@ -714,6 +747,7 @@ public sealed partial class CasinoSession
         bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || (targetSignature ?? signature));
         if (fulfilled)
         {
+            if (tableId == NeonShuttleGame.AnchorId) receipt.wishAction = WishAction;
             bool trusted = VisitorBelieves;
             state.fulfilled[VisitorIndex]++;
             state.result += " " + VisitorName + "'s wish fulfilled.";
@@ -723,6 +757,7 @@ public sealed partial class CasinoSession
             receipt.threshold = TrustNeeded;
             receipt.nextOffering = Offering;
             state.wishActive = false;
+            state.wishTableOverride = null;
             AdvanceVisitor();
             state.credits += Run.Value(UpgradeId.MirrorTip);
         }
@@ -769,6 +804,7 @@ public sealed partial class CasinoSession
         if (wishReceipt != null)
         {
             receipt.wish = wishReceipt.wish;
+            receipt.wishAction = wishReceipt.wishAction;
             receipt.trust = wishReceipt.trust;
             receipt.threshold = wishReceipt.threshold;
             receipt.nextOffering = wishReceipt.nextOffering;

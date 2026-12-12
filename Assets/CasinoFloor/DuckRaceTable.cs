@@ -56,6 +56,7 @@ internal sealed partial class DuckRaceTable
 
     internal void Close()
     {
+        CloseAudio();
         session = null;
         guests = null;
         snapshot = null;
@@ -67,6 +68,8 @@ internal sealed partial class DuckRaceTable
 
     void OpenBetting()
     {
+        StopRaceSound();
+        if (effectsAudio) effectsAudio.Stop();
         if (snapshot == null || snapshot.Guests.All(guest => guest.HasLeft || guest.Chips < MinimumBet))
         {
             guests = new GuestTableSession(DuckRaceGame.AnchorId, RouletteTable.Catalog, SeatCount, Options,
@@ -109,6 +112,7 @@ internal sealed partial class DuckRaceTable
             session.RouletteSpinsCompleted != 0) return false;
 
         countdownRemaining = CountdownSeconds;
+        PlayStartSound();
         return true;
     }
 
@@ -150,6 +154,7 @@ internal sealed partial class DuckRaceTable
     internal bool TryVoidRace()
     {
         if (game == null || !game.TryVoid()) return false;
+        StopRaceSound();
 
         if (HasInspection)
         {
@@ -162,7 +167,9 @@ internal sealed partial class DuckRaceTable
 
     internal void Tick(float seconds)
     {
-        if (game == null || HasInspection) return;
+        if (game == null) return;
+        ApplyRaceAudioPause();
+        if (HasInspection) return;
         if (recorded)
         {
             if (IsShowingResult) resultElapsed += seconds;
@@ -174,7 +181,7 @@ internal sealed partial class DuckRaceTable
             float countdownStep = Mathf.Min(seconds, countdownRemaining);
             countdownRemaining -= countdownStep;
             if (IsLaunching) return;
-            game.TryStart();
+            if (game.TryStart()) StartRaceSound();
             seconds -= countdownStep;
         }
 
@@ -195,6 +202,7 @@ internal sealed partial class DuckRaceTable
         snapshot = guests.GetSnapshot();
         recorded = true;
         IsShowingResult = true;
+        PlayWinSound();
     }
 
     internal void ShowUpgrades() => IsShowingResult = false;
