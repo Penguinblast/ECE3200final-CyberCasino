@@ -51,19 +51,14 @@ internal sealed class SlotCabinetLights
     }
 #endif
 
-    internal bool PullLever(CasinoSession session)
+    internal bool PullLever(CasinoSession session, bool forceSevens = false)
     {
         if (Celebrating || !Animation.CanPreview || session == null) return false;
 #if UNITY_EDITOR
-        if (ForceNext)
-        {
-            ForceNext = false;
-            Animation.Reset();
-            Animation.TryPlay(Playback.Preview, Symbol.Seven, Symbol.Seven, Symbol.Seven);
-        }
-        else
+        forceSevens |= ForceNext;
+        ForceNext = false;
 #endif
-        if (!Animation.TryPreview()) return false;
+        if (!Animation.TryPreview(forceSevens)) return false;
         player = session;
         return true;
     }
@@ -84,9 +79,10 @@ internal sealed class SlotCabinetLights
             Result = Classify(Animation.FinalSymbol(0), Animation.FinalSymbol(1), Animation.FinalSymbol(2));
             var owner = player;
             player = null;
-            if (owner != null && Animation.Mode == Playback.Preview && Result == Feedback.Jackpot)
+            if (owner != null && Animation.Mode == Playback.Preview &&
+                (Result == Feedback.Jackpot || Result == Feedback.BigWin))
             {
-                BeginSecret(owner.TryClaimSlot777());
+                BeginSecret(owner.TryClaimSlotTriple());
                 return;
             }
             State = Phase.Result;

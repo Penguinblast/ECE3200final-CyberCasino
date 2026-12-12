@@ -59,7 +59,7 @@ internal sealed class SlotCabinetAnimation
     internal Symbol FinalSymbol(int reel) => strips[reel, IsPlaying ? Steps(reel) : 0];
     static float Stop(int i) => FirstStop + i * StopGap;
 
-    internal bool TryPreview()
+    internal bool TryPreview(bool forceSevens = false)
     {
         if (!CanPreview) return false;
         // Interrupt a display without emitting completion or result events.
@@ -69,7 +69,14 @@ internal sealed class SlotCabinetAnimation
                 strips[i, 0] = strips[i, Mathf.RoundToInt(Travel(i))];
             IsPlaying = false;
         }
-        return TryPlay(Playback.Preview, Next(), Next(), Next());
+        if (forceSevens) return TryPlay(Playback.Preview, Symbol.Seven, Symbol.Seven, Symbol.Seven);
+        // Eight non-matching pairs prevent accidental triples on losing pulls.
+        Symbol left = Next();
+        if (random.Next(60) == 0) return TryPlay(Playback.Preview, left, left, left);
+        int pair = random.Next(1, 9);
+        Symbol middle = (Symbol)(((int)left + pair / 3) % 3);
+        Symbol right = (Symbol)(((int)left + pair % 3) % 3);
+        return TryPlay(Playback.Preview, left, middle, right);
     }
 
     internal bool TryPlay(Playback mode, Symbol left, Symbol middle, Symbol right)

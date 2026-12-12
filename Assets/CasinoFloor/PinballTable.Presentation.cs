@@ -9,14 +9,14 @@ internal sealed partial class PinballTable
 {
     static readonly Color Ink = PixelCasinoSkin.Ink;
     static readonly Color Slate = PixelCasinoSkin.Slate;
-    static readonly Color Rail = PixelCasinoSkin.Rule;
+    static readonly Color Rail = new Color32(187, 131, 84, 255);
     static readonly Color Paper = PixelCasinoSkin.Paper;
     static readonly Color Mist = PixelCasinoSkin.Muted;
     static readonly Color Mint = PixelCasinoSkin.Mint;
     static readonly Color Gold = PixelCasinoSkin.Gold;
     static readonly Color Rose = PixelCasinoSkin.Alert;
     static readonly string[] RegionKeys = { "Left zone", "Center zone", "Right zone" };
-    static readonly Color[] RegionColors = { Mint, Gold, new Color32(144, 184, 247, 255) };
+    static readonly Color[] RegionColors = { Mint, Gold, new Color32(186, 170, 208, 255) };
 
     GUIStyle title, heading, body, button, slotLabel;
     PinballSkill? selectedTool;
@@ -153,14 +153,14 @@ internal sealed partial class PinballTable
         }
     }
 
+    readonly CasinoGuestDisplay[] guestDisplays = new CasinoGuestDisplay[PinballGame.SeatCount];
+
     void DrawGuests(Layout layout)
     {
         for (int i = 0; i < snapshot.Guests.Count; i++)
         {
             GuestState guest = snapshot.Guests[i];
-            var actor = guest.Name == session.SeatName(PinballGame.AnchorId)
-                ? CasinoCharacterArt.SpriteFor(session.SeatLook)
-                : CasinoCharacterArt.Guest(guest.IdentityId);
+            var actor = CasinoGuestDisplay.Actor(session, PinballGame.AnchorId, guest);
             PinballBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
             var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
             string result = null;
@@ -171,7 +171,9 @@ internal sealed partial class PinballTable
             }
             CasinoArcadeSeats.Draw(layout.Guest(i), guest, actor,
                 bet == null ? T("No wager") : RegionName(bet.Region) + " · " + bet.Amount,
-                bet?.Amount ?? 0, result, heading, body, alertnessChanges[i]);
+                bet?.Amount ?? 0, result, body, ref guestDisplays[i],
+                guest.Name == session.SeatName(PinballGame.AnchorId) && session.Tracks(PinballGame.AnchorId)
+                    ? CasinoGuestDisplay.DisplayName(guest.Name, true) : null, layout.Guest(i).center.x);
         }
     }
 
@@ -252,7 +254,7 @@ internal sealed partial class PinballTable
     {
         Rect field = PlayfieldRect(cabinet);
         Rect skin = new Rect(field.x - 9, field.y - 6, field.width + 18, field.height + 12);
-        PixelCasinoSkin.DrawCabinetArt(skin, "PinballSteelFrame", ScaleMode.StretchToFill);
+        PixelCasinoSkin.Draw(skin, "PinballSteelFrame", ScaleMode.StretchToFill);
         float scale = field.height / PinballBoard.VisibleBounds.height;
         DrawMagnet(field);
 

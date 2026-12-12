@@ -4,11 +4,10 @@ using UnityEngine;
 internal static class CasinoControls
 {
     internal enum Kind { Normal, Primary, Danger, Back }
-    static readonly Color32 Ink = new Color32(14, 25, 33, 255);
-    static readonly Color32 Paper = new Color32(235, 239, 225, 255);
+    static readonly Color32 Ink = PixelCasinoSkin.Ink;
+    static readonly Color32 Paper = PixelCasinoSkin.Paper;
     static readonly Color32[] accents = {
-        new Color32(100, 150, 151, 255), new Color32(112, 225, 193, 255),
-        new Color32(248, 149, 139, 255), new Color32(174, 185, 184, 255)
+        PixelCasinoSkin.Muted, PixelCasinoSkin.Gold, PixelCasinoSkin.Alert, PixelCasinoSkin.Mint
     };
     static readonly GUIStyle[,] styles = new GUIStyle[4, 40];
     static readonly Texture2D[,] backgrounds = new Texture2D[4, 3];

@@ -16,10 +16,11 @@ internal sealed partial class NeonShuttleTable
 
     internal sealed class Rider
     {
-        internal string Name { get; }
+        internal GuestState Guest { get; }
+        internal string Name => Guest.Name;
         internal bool IsWishGuest { get; }
-        internal int Chips { get; }
-        internal decimal Alertness { get; }
+        internal int Chips => Guest.Chips;
+        internal decimal Alertness => Guest.Alertness;
         internal int BetChips { get; }
         internal int? TargetGate { get; }
         internal int? CashOutGate { get; }
@@ -27,10 +28,8 @@ internal sealed partial class NeonShuttleTable
 
         internal Rider(GuestState guest, NeonShuttleBet bet, bool isWishGuest)
         {
-            Name = guest.Name;
+            Guest = guest;
             IsWishGuest = isWishGuest;
-            Chips = guest.Chips;
-            Alertness = guest.Alertness;
             BetChips = bet?.Amount ?? 0;
             TargetGate = bet?.TargetGateNumber;
             CashOutGate = bet?.CashOutGateNumber;

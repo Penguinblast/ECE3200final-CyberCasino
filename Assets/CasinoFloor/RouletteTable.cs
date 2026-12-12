@@ -148,7 +148,9 @@ internal sealed partial class RouletteTable
         if (inside && SpinReady && game.BeginSpin())
         {
             motion.ConfigureBias(ballKind, sector, tilted);
+            motion.SelectColor(favoredColor, selectedRegion);
             motion.Launch();
+            if (Guiding) ApplyTrickRisk(3, CasinoCue.Mechanism);
             CasinoSfx.Play(CasinoCue.MarbleRail, .42f);
         }
         return true;

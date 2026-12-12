@@ -140,7 +140,6 @@ public sealed partial class CasinoSession
         public long slotCycleNet;
         public RoundRecord receipt;
         public int credits = 200;
-        public bool hasClaimedSlot777Reward;
         public int[] marketItems = new int[6];
         public int streak, runIncome;
         public bool metJohnny, ownsFactoryReset;
@@ -286,10 +285,9 @@ public sealed partial class CasinoSession
 
     internal const int Slot777Reward = 300;
 
-    internal bool TryClaimSlot777()
+    internal bool TryClaimSlotTriple()
     {
-        if (state.hasClaimedSlot777Reward || !TryAddCredits(Slot777Reward)) return false;
-        state.hasClaimedSlot777Reward = true;
+        if (!TryAddCredits(Slot777Reward)) return false;
         Save();
         return true;
     }

@@ -18,8 +18,10 @@ namespace CyberCasino.Poker
         public string ActiveOperation;
         public bool Guided;
         public string TableTip;
+        public const int DealDepth = 2;
+        public bool CanDealFromDeck;
         public bool CanOperate,Preparing,StashPresent,PartnerAvailable;
-        public PokerCard StashCard;public string Tracking,PartnerIntent;public float CoverSeconds;public int NextDealSeat;
+        public PokerCard StashCard;public string Tracking,PartnerIntent;public float CoverSeconds;public int NextDealSeat = -1;
         public float ActionProgress;
         public int ActiveIndex,DistractionsLeft,CompletedActions;
         public float DistractionRemaining;

@@ -116,6 +116,7 @@ internal sealed partial class DiceTerminal
         if (CanInteract) qte.Tick(dt);
         UpdateGuestFeedback(dt);
         visual.Update(game, dt, dragging && moving, cupOffset);
+        visual.UpdateSleeve(game.sleeve, replacing && !menu && !shop);
     }
 
     void Commit()
@@ -178,7 +179,7 @@ internal sealed partial class DiceTerminal
     {
         Fill(new Rect(0, 0, 1280, 76), new Color32(21, 21, 27, 176));
         Fill(new Rect(58, 76, 1164, 1), PixelCasinoSkin.Rule);
-        if (!shop && !menu && Button(new Rect(365, 26, 116, 34), L("规则  F1", "Rules  F1")))
+        if (!shop && !menu && Button(new Rect(996, 26, 116, 34), L("规则  F1", "Rules  F1")))
             RulesRequested?.Invoke();
         if (CasinoGear.Button(new Rect(1178, 18, 44, 44)))
         {
@@ -247,7 +248,7 @@ internal sealed partial class DiceTerminal
     static void Fill(Rect rect, Color color)
     {
         var old = GUI.color;
-        GUI.color = PixelCasinoSkin.Tint(color);
+        GUI.color = color;
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = old;
     }

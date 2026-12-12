@@ -39,21 +39,19 @@ public sealed partial class CasinoConsole
 
     void Hand(float y, BaccaratSide side, IReadOnlyList<int> cards, int points)
     {
-        Text(new Rect(367, y, 97, 66), Side(side), 21, Paper, true);
+        Text(new Rect(440, y, 82, 54), Side(side), 21, Paper, true);
         for (int i = 0; i < 3; i++)
         {
-            var box = new Rect(470 + i * 64, y, 52, 64);
-            bool face = i < cards.Count;
-            Fill(box, face ? Paper : Slate);
-            Border(box, Rule);
-            if (face)
+            var box = new Rect(525 + i * 60, y, 42, 54);
+            if (i < cards.Count)
             {
                 int card = cards[i];
-                string suit = new[] { "♠", "♦", "♣", "♥" }[card / 13];
-                Text(box, Rank(card) + suit, 19, card / 13 % 2 == 0 ? Ink : (Color)new Color32(156, 49, 72, 255), true, TextAnchor.MiddleCenter);
+                // Baccarat's suit order is the reverse of the shared deck's.
+                PixelCasinoSkin.DrawCard(box, Rank(card), 3 - card / 13);
             }
+            else if (i < 2) PixelCasinoSkin.DrawCard(box, null);
         }
-        Text(new Rect(679, y, 230, 64), (Chinese ? "点数  " : "Total  ") + points, 23, Gold, true);
+        Text(new Rect(715, y, 194, 54), (Chinese ? "点数  " : "Total  ") + points, 23, Gold, true);
     }
 
     void DrawBaccarat(CasinoSession session)
@@ -61,10 +59,13 @@ public sealed partial class CasinoConsole
         if (baccarat == null) baccarat = new BaccaratRound(baccaratRandom);
         var step = baccarat.Step;
         var patron = session.SeatName(BaccaratRound.Table);
-        CasinoCharacterArt.DrawPortrait(new Rect(76, 110, 155, 154),
+        var portrait = new Rect(104, 118, 100, 146);
+        CasinoCharacterArt.DrawPortrait(portrait,
             patron == null ? CasinoCharacterArt.Guest(1) : CasinoCharacterArt.SpriteFor(session.SeatLook));
-        Text(new Rect(24, 270, 287, 56), session.Tracks(BaccaratRound.Table) ? session.TrackedLabel :
-            patron == null ? (Chinese ? "本桌赌客" : "Table guest") : T(patron), 22, Gold, true, TextAnchor.MiddleCenter, true);
+        if (portrait.Contains(Event.current.mousePosition))
+            CasinoGuestDisplay.Info(new Vector2(portrait.center.x, portrait.yMax + 34),
+                patron == null ? (Chinese ? "本桌赌客" : "Table guest") : CasinoGuestDisplay.DisplayName(patron, session.Tracks(BaccaratRound.Table)),
+                session.SeatedPatron >= 0 ? T("Baccarat") + " · " + T(CasinoSession.PatronTrait(session.SeatedPatron)) : T("Baccarat"));
         var side = step == BaccaratStep.Bet ? baccaratBet : baccarat.Bet;
         CasinoChipStack.Draw(new Vector2(35, 362), 20, .8f);
         Text(new Rect(69, 333, 226, 44), (Chinese ? "下注  " : "Wager  ") + Side(side) + "   /   20", 19, Paper);
@@ -73,8 +74,9 @@ public sealed partial class CasinoConsole
             "Net win on 20 chips: Player +20, Banker +19, Tie +160. A tie returns Player and Banker stakes."), 15, Mist, false, TextAnchor.UpperLeft, true);
 
         Text(new Rect(365, 104, 600, 60), BaccaratHint, 19, Paper, true, TextAnchor.MiddleLeft, true);
-        Hand(181, BaccaratSide.Player, baccarat.Player, baccarat.PlayerPoints);
-        Hand(254, BaccaratSide.Banker, baccarat.Banker, baccarat.BankerPoints);
+        PixelCasinoSkin.DrawTableFelt(new Rect(333, 146, 662, 193));
+        Hand(178, BaccaratSide.Player, baccarat.Player, baccarat.PlayerPoints);
+        Hand(239, BaccaratSide.Banker, baccarat.Banker, baccarat.BankerPoints);
         if (step == BaccaratStep.Bet)
         {
             if (!chooseBaccaratBet)

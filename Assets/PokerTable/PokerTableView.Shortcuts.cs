@@ -11,14 +11,14 @@ public sealed partial class PokerTableView {
     RectTransform leftArm;CanvasGroup armGroup;CardDisplay wristCard;
     GameObject fan;readonly CardDisplay[] fanCards=new CardDisplay[7];
     void BuildShortcutVisuals(){
-        leftArm=Place(layout,"Left wrist",-310,427,300,96);
+        leftArm=Place(layout,"Left wrist",-310,382,300,165);
         armGroup=leftArm.gameObject.AddComponent<CanvasGroup>();
-        var sleeve = Block(leftArm, "Sleeve and hand art", 0, 10, 300, 96, Color.white);
+        var sleeve = Block(leftArm, "Sleeve and hand art", 0, 0, 300, 165, Color.white);
         sleeve.sprite = PixelCasinoSkin.Art("SleevePoker");
-        var palm = Block(leftArm, "Sleeve drop zone", 204, 24, 88, 55, Color.clear);
-        BindPointer(palm.gameObject, "stash", false); // Keep the original drop geometry.
+        var palm = Block(leftArm, "Sleeve drop zone", 184, 34, 112, 96, Color.clear);
+        BindPointer(palm.gameObject, "stash", false);
         palm.raycastTarget = false;
-        wristCard=BuildCard(leftArm,"Card from sleeve",219,-7,52,73,true);
+        wristCard=BuildCard(leftArm,"Card from sleeve",207,15,58,80,true);
         wristCard.Face.raycastTarget=true;
         BindPointer(wristCard.Root,"stash",true);
         var fanRoot=Panel(layout,"Seven card glance",420,418,497,112,Gold,PanelFill);fan=fanRoot.parent.gameObject;
@@ -43,7 +43,7 @@ public sealed partial class PokerTableView {
         bool showWrist=q&&!IsPaused&&liveState.CanOperate;
         WristVisible=showWrist;
         float blend=1-Mathf.Exp(-18*Time.unscaledDeltaTime);
-        leftArm.anchoredPosition=Vector2.Lerp(leftArm.anchoredPosition,new Vector2(showWrist?-5:-310,-427),blend);
+        leftArm.anchoredPosition=Vector2.Lerp(leftArm.anchoredPosition,new Vector2(showWrist?-5:-310,-382),blend);
         armGroup.alpha=showWrist?1:Mathf.Lerp(armGroup.alpha,0,blend);armGroup.blocksRaycasts=showWrist;
         RenderCard(wristCard,showWrist?liveState.StashCard:default(PokerCard));
         wristCard.Root.SetActive(showWrist&&liveState.StashPresent);

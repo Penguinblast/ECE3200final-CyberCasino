@@ -18,7 +18,7 @@ internal sealed class CasinoFeedOverlay
     {
         if (area.width <= 0 || area.height <= 0) return;
         var original = GUI.color;
-        GUI.color = PixelCasinoSkin.Tint(color);
+        GUI.color = color;
         GUI.DrawTexture(area, Texture2D.whiteTexture);
         GUI.color = original;
     }

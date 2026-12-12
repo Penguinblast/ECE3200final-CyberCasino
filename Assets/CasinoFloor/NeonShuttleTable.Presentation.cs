@@ -229,6 +229,8 @@ internal sealed partial class NeonShuttleTable
         finally { GUI.matrix = previous; }
     }
 
+    readonly CasinoGuestDisplay[] guestDisplays = new CasinoGuestDisplay[NeonShuttleGame.GuestCount];
+
     void DrawRiders(ViewState state)
     {
         float fold = Mathf.SmoothStep(0, 1, riderFold);
@@ -238,22 +240,18 @@ internal sealed partial class NeonShuttleTable
             Rect card = Layout.Rider(i);
             card.yMin += Mathf.Round(44 * fold);
             float x = card.x;
-            float inset = Mathf.Round(24 * fold); // Space for a future portrait.
             bool locked = rider.CashOutGate.HasValue;
             Color accent = locked ? Mint : Amber;
             Fill(card, Panel);
             Fill(new Rect(x, card.y, card.width, 2), locked ? Mint : Rail);
-            string name = CasinoLanguage.T(rider.Name);
-            if (rider.IsWishGuest) name += L(" · 委托", " · Wish");
             bool betting = state.Phase == NeonShuttlePhase.Betting;
-            Label(new Rect(x + 10 + inset, card.y + 4, 200 - inset, 28), name, rider.IsWishGuest || fold > 0 ? body : heading, rider.IsWishGuest ? Amber : Paper);
-            Label(new Rect(x + 212, card.y + 4, 93, 28), L("下注 {0}", "Bet {0}"), body, Paper, rider.BetChips);
-            float detailAlpha = 1 - Mathf.Clamp01(fold * 2.5f);
-            if (detailAlpha > 0)
-                Label(new Rect(x + 10, card.y + 36, 175, 23), L("余额 {0}", "Balance {0}"),
-                    body, new Color(Muted.r, Muted.g, Muted.b, detailAlpha), rider.Chips);
-            Label(new Rect(x + 186, Mathf.Lerp(card.y + 36, 544, fold), 118, 24),
-                L("警觉 {0}", "Alert {0}"), body, rider.Alertness > 0 ? Coral : Muted, rider.Alertness.ToString("0.#"));
+            var actor = CasinoGuestDisplay.Actor(session, NeonShuttleGame.AnchorId, rider.Guest);
+            var portrait = new Rect(x + 6, card.y + 5, 39, 57);
+            guestDisplays[i].Draw(portrait, actor, rider.Guest, new Vector2(x + 60, card.y + 47), .52f,
+                new Vector2(card.center.x, card.y - 34), rider.IsWishGuest ? CasinoGuestDisplay.DisplayName(rider.Name, true) : null);
+            if (rider.IsWishGuest)
+                Label(new Rect(x + 104, card.y + 4, 82, 28), L("委托", "Wish"), body, Amber);
+            Label(new Rect(x + 195, card.y + 4, 108, 28), L("下注 {0}", "Bet {0}"), body, Paper, rider.BetChips);
             string status;
             if (betting) status = L("等待锁注", "Awaiting wagers");
             else if (rider.BetChips == 0) status = L("未下注", "No wager");
@@ -267,7 +265,7 @@ internal sealed partial class NeonShuttleTable
             else if (state.Phase == NeonShuttlePhase.Failed && !ShowingCrash) status = L("未兑现 · 返还 0", "Lost · Return 0");
             else status = Format(L("继续 · 目标第 {0} 关", "Continuing · Target gate {0}"), rider.TargetGate);
             Rect line = Layout.RiderStatus(i);
-            if (fold > 0) line = new Rect(x + 10 + inset, line.y, 172 - inset, line.height);
+            if (fold > 0) line = new Rect(x + 104, line.y, 200, line.height);
             Label(line, status, fold > 0 ? body : heading, accent);
         }
     }

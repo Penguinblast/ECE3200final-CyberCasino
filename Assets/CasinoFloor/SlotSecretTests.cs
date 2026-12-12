@@ -43,30 +43,29 @@ public static class SlotSecretTests
         Check(session.Credits == 153 && File.ReadAllText(file) == old, "interrupted");
         session.Save();
         string before = File.ReadAllText(file);
-        void Win(CasinoSession owner, bool first)
+        void Win(CasinoSession owner)
         {
-            lights.ForceNext = true;
-            Check(lights.PullLever(owner) && !lights.PullLever(owner) && !lights.ForceNext, "lock");
+            Check(lights.PullLever(owner, forceSevens: true) && !lights.PullLever(owner) && !lights.ForceNext, "lock");
             lights.Tick(1.51f,true);
-            Check(lights.Celebrating && lights.Awarded == first, "award");
+            Check(lights.Celebrating && lights.Awarded && lights.Result == SlotCabinetLights.Feedback.Jackpot, "award");
             lights.Tick(.45f,true);
             display.Update(lights,10,true);
             lights.RespondToPower();
             Check(!lights.PullLever(owner) && lights.Celebrating && !lights.Animation.IsPlaying, "priority");
         }
-        Win(session,true);
+        Win(session);
         lights.Reset();
         Check(session.Credits == 453 && !lights.Active, "exit");
         Check(File.ReadAllText(file) == before.Replace("\"credits\":153","\"credits\":453")
             .Replace("\"hasClaimedSlot777Reward\":false","\"hasClaimedSlot777Reward\":true"), "ledger isolation");
         var loaded = new CasinoSession(file);
-        Win(loaded,false);
+        Win(loaded);
         lights.Tick(3,true);
-        Check(loaded.Credits == 453 && lights.State == SlotCabinetLights.Phase.Idle,"reload");
+        Check(loaded.Credits == 753 && lights.State == SlotCabinetLights.Phase.Idle,"reload");
         var fresh = new CasinoSession(Path.Combine(dir,"fresh.json"));
-        Win(fresh,true);
+        Win(fresh);
         lights.Tick(3,false);
-        Check(fresh.Credits == 500 && !lights.Active && new CasinoSession(file).Credits == 453,"independent");
+        Check(fresh.Credits == 500 && !lights.Active && new CasinoSession(file).Credits == 753,"independent");
         Check(fresh.SpendCredits(400) && fresh.Credits == 100, "spendable");
         Debug.Log("PASS SlotSecretTests");
     }

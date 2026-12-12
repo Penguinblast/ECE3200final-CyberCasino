@@ -26,6 +26,12 @@ internal sealed class DiceTableVisual
     readonly Mesh cupMesh;
     readonly int[] shownTypes = {-1, -1, -1};
     internal readonly RenderTexture Texture;
+    Camera sleeveCamera;
+    RenderTexture sleeveTexture;
+    readonly Transform[] reserves = new Transform[3];
+    readonly Mesh[] reserveMeshes = new Mesh[3];
+    readonly int[] reserveTypes = { -1, -1, -1 };
+
     readonly Material ivory, ink, red, brass;
     float motion, soundWait;
     bool alternateRattle;
@@ -101,7 +107,71 @@ internal sealed class DiceTableVisual
         light.GetComponent<Light>().cullingMask = 1 << 30;
     }
 
-    Mesh Body(Transform parent)
+    // A separate orthographic strip keeps the actual table dice and hit tests untouched.
+    internal void UpdateSleeve(int[] types, bool visible)
+    {
+        if (!visible)
+        {
+            if (sleeveCamera) sleeveCamera.enabled = false;
+            return;
+        }
+        if (!sleeveCamera)
+        {
+            var rack = new GameObject("Sleeve dice").transform;
+            rack.SetParent(root.transform, false);
+            rack.localPosition = Vector3.right * 30;
+            sleeveCamera = new GameObject("Sleeve camera", typeof(Camera)).GetComponent<Camera>();
+            sleeveCamera.transform.SetParent(rack, false);
+            sleeveCamera.CopyFrom(camera);
+            sleeveCamera.transform.localPosition = new Vector3(0, 5, -8);
+            sleeveCamera.transform.LookAt(rack.position);
+            sleeveCamera.orthographicSize = .94f;
+            sleeveCamera.aspect = 3;
+            sleeveTexture = new RenderTexture(384, 128, 24) { filterMode = FilterMode.Bilinear };
+            sleeveTexture.Create();
+            sleeveCamera.targetTexture = sleeveTexture;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset)
+                sleeveCamera.GetUniversalAdditionalCameraData().SetRenderer(ForwardRendererIndex);
+            for (int i = 0; i < reserves.Length; i++)
+            {
+                var die = new GameObject("Reserve " + i).transform;
+                die.SetParent(rack, false);
+                die.localPosition = Vector3.right * ((i - 1) * 1.88f);
+                reserves[i] = die;
+                reserveMeshes[i] = Body(die, types[i]);
+                reserveTypes[i] = types[i];
+                OrientReserve(i, types[i]);
+            }
+        }
+        for (int i = 0; i < reserves.Length; i++)
+        {
+            if (reserveTypes[i] == types[i]) continue;
+            reserveTypes[i] = types[i];
+            BuildFaces(reserves[i], types[i]);
+            OrientReserve(i, types[i]);
+        }
+        sleeveCamera.enabled = GraphicsSettings.currentRenderPipeline != null && Application.isPlaying;
+    }
+
+    void OrientReserve(int index, int type)
+    {
+        // Display a sample face from the equipment, never a concealed roll.
+        int face = type == 1 ? 1 : type == 2 ? 6 : type == 3 ? 4 : type == 4 ? 5 : 2;
+        reserves[index].localRotation = Quaternion.Euler(0, index == 1 ? -28 : 26, 0)
+            * Quaternion.Inverse(FaceRotation(face));
+    }
+
+    internal void DrawReserve(Rect bounds, int index, int type)
+    {
+        if (!sleeveTexture || reserveTypes[index] != type)
+        {
+            PixelCasinoSkin.DrawDie(bounds, DiceTableGame.Faces[type][0], type);
+            return;
+        }
+        GUI.DrawTextureWithTexCoords(bounds, sleeveTexture, new Rect(index / 3f, 0, 1f / 3f, 1), true);
+    }
+
+    Mesh Body(Transform parent, int type = 0)
     {
         var body = new GameObject("Rounded ivory die", typeof(MeshFilter), typeof(MeshRenderer));
         body.layer = 30;
@@ -109,7 +179,7 @@ internal sealed class DiceTableVisual
         var mesh = RoundedCube();
         body.GetComponent<MeshFilter>().sharedMesh = mesh;
         body.GetComponent<Renderer>().sharedMaterial = ivory;
-        BuildFaces(parent, 0);
+        BuildFaces(parent, type);
         return mesh;
     }
 
@@ -276,7 +346,10 @@ internal sealed class DiceTableVisual
     internal void Render()
     {
         if (GraphicsSettings.currentRenderPipeline == null)
+        {
             camera.Render();
+            if (sleeveCamera) sleeveCamera.Render();
+        }
         else if (!Application.isPlaying)
             RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = Texture });
     }
@@ -285,6 +358,10 @@ internal sealed class DiceTableVisual
     {
         if (root) root.SetActive(false);
         if (camera) camera.targetTexture = null;
+        if (sleeveCamera) sleeveCamera.targetTexture = null;
+        if (sleeveTexture) sleeveTexture.Release();
+        Free(sleeveTexture);
+        foreach (var mesh in reserveMeshes) Free(mesh);
         Free(root);
         foreach (var mesh in dieMeshes) Free(mesh);
         Free(cupMesh);

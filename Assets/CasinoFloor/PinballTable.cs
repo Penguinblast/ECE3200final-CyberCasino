@@ -18,7 +18,6 @@ internal sealed partial class PinballTable
     };
 
     readonly System.Random random = new System.Random();
-    readonly decimal[] alertnessChanges = new decimal[PinballGame.SeatCount];
     CasinoSession session;
     GuestTableSession guests;
     GuestTableSnapshot snapshot;
@@ -106,7 +105,6 @@ internal sealed partial class PinballTable
         launchRequested = recorded = IsShowingResult = false;
         skillRequest = null;
         SkillUsed = false;
-        Array.Clear(alertnessChanges, 0, alertnessChanges.Length);
     }
 
     internal static GuestTableSession SeatGuests(int seed, string name = null) => new GuestTableSession(PinballGame.AnchorId,
@@ -162,15 +160,8 @@ internal sealed partial class PinballTable
         CasinoSfx.Play(skill == PinballSkill.Magnet ? CasinoCue.Magnet : CasinoCue.Switch, .7f);
         guests.ObserveAction(roundId + "-skill", snapshot.Guests.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(),
             SkillExposure(skill, session.Run));
-        RefreshAlertness();
-        if (HasInspection) session.NoteInspection();
-    }
-
-    void RefreshAlertness()
-    {
-        var before = snapshot.Guests;
         snapshot = guests.GetSnapshot();
-        for (int i = 0; i < before.Count; i++) alertnessChanges[i] = snapshot.Guests[i].Alertness - before[i].Alertness;
+        if (HasInspection) session.NoteInspection();
     }
 
     internal bool TryPurgeInspection()
@@ -179,7 +170,7 @@ internal sealed partial class PinballTable
         if (inspection == null || !session.SpendCredits(PurgeCost)) return false;
 
         guests.ResolveInspection(inspection.Id, confirmed: false);
-        RefreshAlertness();
+        snapshot = guests.GetSnapshot();
         return true;
     }
 
@@ -190,7 +181,7 @@ internal sealed partial class PinballTable
 
         board.StopBall();
         guests.ResolveInspection(inspection.Id, confirmed: true);
-        RefreshAlertness();
+        snapshot = guests.GetSnapshot();
         session.RecordRunStrike();
         return true;
     }

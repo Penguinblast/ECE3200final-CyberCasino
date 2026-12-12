@@ -72,6 +72,9 @@ public sealed partial class CasinoConsole
 
     internal void CollapseSlotQuickControls() => slotQuickExpanded = false;
 
+    static Rect SlotPanelArea(float width, float height) =>
+        new Rect((width - 1000) / 2, (height - 574) / 2 + 6, 1000, 574);
+
     internal static Rect SlotSkillButton(float panelHeight, SlotMachineSkill skill) =>
         new Rect(522, panelHeight - (skill == SlotMachineSkill.PayoutSkim ? 194 : 117), 383, 34);
 
@@ -113,7 +116,7 @@ public sealed partial class CasinoConsole
     internal void HandleSlotSkillPress(CasinoSession session, Vector2 screenPointer)
     {
         float scale = Scale;
-        var panel = LiveTableArea(Screen.width / scale, Screen.height / scale);
+        var panel = SlotPanelArea(Screen.width / scale, Screen.height / scale);
         var point = ConsolePoint(screenPointer, scale) - panel.position;
         if (SlotCabinetAnimation.HandleArea.Contains(point))
         {
@@ -177,9 +180,10 @@ public sealed partial class CasinoConsole
             else if (panel == NeonShuttleTable.PanelId) drawNeonShuttle(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId)
             {
-                DrawSlotDetails(session, tableArea, playPaused, back);
+                var cabinet = SlotPanelArea(width, height);
+                DrawSlotDetails(session, cabinet, playPaused, back);
                 if (SlotLights.Celebrating && Event.current.type == EventType.Repaint)
-                    DrawSecret(tableArea.position, width);
+                    DrawSecret(cabinet.position, width);
             }
             else if (panel == CasinoNetwork.JohnnyPanel) DrawJohnny(session, width, height, back);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
@@ -311,7 +315,7 @@ public sealed partial class CasinoConsole
             if (PixelCasinoSkin.DrawPaletteArt(rear, "SlotCabinetRear", ScaleMode.StretchToFill))
                 SlotCircuits.Draw(rear);
 
-            var serviceHeader = new Rect(521, rearY + 41, 384, 30);
+            var serviceHeader = new Rect(521, rearY + 28, 384, 30);
             string status = game.IsInspecting
                 ? F(paused ? "Inspection paused · {0:0.0} s" : "Inspection · {0:0.0} s", game.InspectionSecondsRemaining)
                 : paused ? "Machine paused" : game.TargetTraffic == 0 ? "No guests"
@@ -824,7 +828,7 @@ public sealed partial class CasinoConsole
     {
         lettering.fontSize = size;
         lettering.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-        lettering.normal.textColor = color;
+        lettering.normal.textColor = lettering.hover.textColor = color;
         lettering.alignment = align;
         lettering.wordWrap = wrap;
         lettering.clipping = TextClipping.Clip;
@@ -843,7 +847,7 @@ public sealed partial class CasinoConsole
     {
         if (Event.current.type != EventType.Repaint) return;
         Color previous = GUI.color;
-        GUI.color = PixelCasinoSkin.Tint(color);
+        GUI.color = color;
         GUI.DrawTexture(r, Texture2D.whiteTexture);
         GUI.color = previous;
     }

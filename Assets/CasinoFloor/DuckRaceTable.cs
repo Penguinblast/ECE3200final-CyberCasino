@@ -23,7 +23,6 @@ internal sealed partial class DuckRaceTable
     static readonly Color Gold = PixelCasinoSkin.Gold;
 
     readonly System.Random random = new System.Random(Guid.NewGuid().GetHashCode());
-    readonly decimal[] latestExposure = new decimal[SeatCount];
     CasinoSession session;
     GuestTableSession guests;
     GuestTableSnapshot snapshot;
@@ -88,7 +87,6 @@ internal sealed partial class DuckRaceTable
         recorded = false;
         inspectionCleared = false;
         IsShowingResult = false;
-        Array.Clear(latestExposure, 0, latestExposure.Length);
 
         var publicBets = new List<PublicBet>(SeatCount);
         foreach (GuestState guest in snapshot.Guests)
@@ -136,7 +134,6 @@ internal sealed partial class DuckRaceTable
         guests.ObserveAction(roundId + "-" + skill, before.Where(guest => !guest.HasLeft).Select(guest => guest.Id).ToArray(), exposure);
         snapshot = guests.GetSnapshot();
         if (HasInspection) session.NoteInspection();
-        for (int i = 0; i < before.Count; i++) latestExposure[i] = snapshot.Guests[i].Alertness - before[i].Alertness;
         inspectionCleared = false;
         return true;
     }
@@ -148,7 +145,6 @@ internal sealed partial class DuckRaceTable
 
         guests.ResolveInspection(inspection.Id, confirmed: false);
         snapshot = guests.GetSnapshot();
-        Array.Clear(latestExposure, 0, latestExposure.Length);
         inspectionCleared = true;
         return true;
     }
@@ -243,7 +239,7 @@ internal sealed partial class DuckRaceTable
             DrawStartLights();
             GUI.Label(new Rect(672, 69, 302, 28), F("Round {0}", roundNumber), accent);
             GUI.Label(new Rect(672, 98, 302, 23), T("Win pays 5:2 plus stake"), body);
-            PixelCasinoSkin.DrawCabinetArt(new Rect(24, 102, 624, 340), "DuckPool", ScaleMode.StretchToFill);
+            PixelCasinoSkin.Draw(new Rect(24, 102, 624, 340), "DuckPool", ScaleMode.StretchToFill);
             for (int number = 1; number <= DuckRaceGame.DuckCount; number++) DrawLane(number, 119 + (number - 1) * 74);
             CasinoArcadeSeats.Floor(new Rect(660, 241, 321, 87));
             DrawGuests();
@@ -314,20 +310,23 @@ internal sealed partial class DuckRaceTable
             TrySelectDuck(number);
     }
 
+    readonly CasinoGuestDisplay[] guestDisplays = new CasinoGuestDisplay[SeatCount];
+
     void DrawGuests()
     {
         foreach (GuestState guest in snapshot.Guests)
         {
-            var actor = guest.Name == session.SeatName(DuckRaceGame.AnchorId)
-                ? CasinoCharacterArt.SpriteFor(session.SeatLook)
-                : CasinoCharacterArt.Guest(guest.IdentityId);
+            var actor = CasinoGuestDisplay.Actor(session, DuckRaceGame.AnchorId, guest);
             var bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
             var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
             var seat = new Rect(659 + (guest.Seat - 1) * 164, 138, 157, 177);
             CasinoArcadeSeats.Draw(seat, guest, actor,
                 bet == null ? T("No wager") : (Chinese ? bet.DuckNumber + " 号鸭" : F("Duck #{0}", bet.DuckNumber)) + " · " + bet.Amount,
                 bet?.Amount ?? 0,
-                settlement == null ? null : F("Net {0}", Signed(settlement.ChipDelta)), accent, body);
+                settlement == null ? null : F("Net {0}", Signed(settlement.ChipDelta)), body,
+                ref guestDisplays[guest.Seat - 1],
+                guest.Name == session.SeatName(DuckRaceGame.AnchorId) && session.Tracks(DuckRaceGame.AnchorId)
+                    ? CasinoGuestDisplay.DisplayName(guest.Name, true) : null, Mathf.Min(849, seat.center.x));
         }
     }
 

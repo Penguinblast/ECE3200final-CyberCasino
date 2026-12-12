@@ -20,7 +20,6 @@ internal sealed class PokerTerminal
     readonly Transform host;
     readonly CasinoSession session;
     readonly Dictionary<string, GuestTableSession> guestTables = new Dictionary<string, GuestTableSession>();
-    readonly List<PokerTableReaction> reactions = new List<PokerTableReaction>();
     readonly PokerTableView view;
     readonly DealerQte qte = new DealerQte();
     GuestTableSession guests;
@@ -78,7 +77,6 @@ internal sealed class PokerTerminal
     {
         if (hand != null) Close();
         table = anchor;
-        view.SetVipFelt(anchor.anchorId == "table.vip");
         if (EventSystem.current == null)
         {
             input = new GameObject("Poker input", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -127,7 +125,6 @@ internal sealed class PokerTerminal
         dealSounds = 0;
         targetSeat = UsesReserve(seatedGuests[0]) && !UsesReserve(seatedGuests[1]) ? 1 : 0;
         delayExposure = 0; peekSelected = peekHoleSelected = false; selectedTop = -1; operationMessage = "Inspect the deck or deal the first card.";
-        reactions.Clear();
         BeginHand();
         Render();
     }
@@ -312,11 +309,11 @@ internal sealed class PokerTerminal
     bool RequestGesture(string source,string target,bool shaken){
         if(IsPaused||qte.Active||hand==null||!string.IsNullOrEmpty(settlement)||hand.Inspecting)return false;
         if((source=="stash"||target=="stash")&&!view.WristVisible&&!(shaken&&target=="stash"&&source.StartsWith("top:")))return false;
+        if(source.StartsWith("top:") && int.Parse(source.Substring(4)) >= PokerTableState.DealDepth && !target.StartsWith("top:")) return false;
+        if(source.StartsWith("bottom:") && int.Parse(source.Substring(7)) >= PokerTableState.DealDepth) return false;
         var snapshot=hand.GetSnapshot();
         if(snapshot.Preparing&&(target.StartsWith("seat:")||target.StartsWith("hole:"))){if(!StartCommand(new Command{Skill=Skill.StartHand}))return false;snapshot=hand.GetSnapshot();}
         if(target.StartsWith("hole:")&&snapshot.Phase==Phase.Hole){var parts=target.Split(':');int seat=int.Parse(parts[1]),slot=int.Parse(parts[2]);if(snapshot.Holes[seat].Length==slot)target="seat:"+seat;}
-        if(source.StartsWith("top:")&&int.Parse(source.Substring(4))>=2&&!target.StartsWith("top:"))return false;
-        if(source.StartsWith("bottom:")&&int.Parse(source.Substring(7))>=2)return false;
         var from=source.Split(':');var to=target.Split(':');var command=new Command();
         if(from[0]=="top"&&to[0]=="top"){
             int a=int.Parse(from[1]),b=int.Parse(to[1]);if(a>=7||b>=7||a==b)return false;command.Skill=Skill.SortTop;command.Order=new[]{0,1,2,3,4,5,6};command.Order[a]=b;command.Order[b]=a;
@@ -340,14 +337,13 @@ internal sealed class PokerTerminal
     {
         var pending = guests.GetSnapshot().PendingInspection;
         if (pending == null) return;
-        var verdict = guests.ResolveInspection(pending.Id, confirmed);
+        guests.ResolveInspection(pending.Id, confirmed);
         if (hand != null && hand.Inspecting) hand.ResolveInspection(confirmed);
         if (confirmed)
         {
             settlement = "FAILED: inspection confirmed tampering.";
             session.RecordRunStrike();
         }
-        if (verdict.Reaction != null) QueueReaction(verdict.Reaction);
     }
 
     void BeginHand()
@@ -410,7 +406,6 @@ internal sealed class PokerTerminal
             if (risk > 0) {
                 delayExposure -= risk;
                 var observation = guests.ObserveAction(handId + "-action-" + ++eventNumber, Enumerable.Range(0, 2).Where(i => !reserveInHand[i]).Select(i => seatIds[i]).ToArray(), risk);
-                foreach (var reaction in observation.Reactions) QueueReaction(reaction);
                 if (observation.NewInspection != null) { session.NoteInspection(); hand.RequestInspection(); }
             }
         }
@@ -477,7 +472,7 @@ internal sealed class PokerTerminal
             var outcome = delta > 0 ? GuestRoundOutcome.Win : delta < 0 ? GuestRoundOutcome.Loss : GuestRoundOutcome.Push;
             rounds.Add(new RoundSettlement(seatIds[i], outcome, delta));
         }
-        foreach (var reaction in guests.SettleRound(handId, rounds)) QueueReaction(reaction);
+        guests.SettleRound(handId, rounds);
         bool houseWon = hand.Winners.Length == 1 && hand.Winners[0] == 2;
         int winner = hand.Winners.Length == 1 ? hand.Winners[0] : -1;
         int mode = 0;
@@ -495,30 +490,10 @@ internal sealed class PokerTerminal
             resultText = winner < 0 ? "Split pot. No credits entered the ledger." : "This hand could not reach the ledger.";
 
         resultText = (winner < 0 ? "SPLIT POT" : "WINNER: " + SeatName(winner)) + "\n" + resultText;
-        resultText += "\n" + string.Join("\n",Enumerable.Range(0,3).Select(i=>SeatName(i)+": received "+hand.Awards[i]+", net "+(hand.Bets.Stacks[i]-startingStacks[i]).ToString("+0;-0;0")+", balance "+hand.Bets.Stacks[i]).ToArray());
         var updatedGuests = guests.GetSnapshot().Guests;
         if (Enumerable.Range(0, 2).Any(i => !previousGuests[i].HasLeft && updatedGuests[i].HasLeft))
             resultText += "\nA guest left the table.";
         needsRender = true;
-    }
-
-    void QueueReaction(GuestReaction reaction)
-    {
-        int seat = Array.IndexOf(seatIds, reaction.Guest.Id);
-        string label = seat >= 0 ? SeatName(seat) : reaction.Guest.Name;
-        string message;
-        switch (reaction.Type)
-        {
-            case GuestReactionType.InspectionRequested: message = "requests an inspection"; break;
-            case GuestReactionType.InspectionCleared: message = "accepted the clean trace"; break;
-            case GuestReactionType.InspectionConfirmed: message = "found evidence of tampering"; break;
-            case GuestReactionType.LeftTable: message = "left the table"; break;
-            case GuestReactionType.Suspicious: message = "noticed the altered feed"; break;
-            default: return;
-        }
-        reactions.Add(new PokerTableReaction(handId + "-reaction-" + ++eventNumber, reaction.Guest.Id,
-            label + " " + message, "Alertness " + reaction.Guest.Alertness + "/100",
-            null));
     }
 
     void Render()
@@ -538,14 +513,14 @@ internal sealed class PokerTerminal
             seats[i] = new PokerSeatState
             {
                 Id = seatIds[i],
-                Name = i == targetSeat && session.Tracks(table.anchorId) ? session.TrackedLabel : name, PositionLabel=i==dealerSeat?"D":i==(dealerSeat+1)%3?"SB":"BB",
+                Name = CasinoGuestDisplay.DisplayName(name, i == targetSeat && session.Tracks(table.anchorId)), PositionLabel=i==dealerSeat?"D":i==(dealerSeat+1)%3?"SB":"BB",
                 Folded=hand.Bets.Folded[i], LastAction=BetAction(lastActions[i]),
                 IsWinner=payoutStarted&&(hand.Winners.Contains(i)||hand.Bets.Stacks[i]>startingStacks[i]),
                 SplitWinner=payoutStarted&&hand.Winners.Length>1&&hand.Winners.Contains(i),
                 HasLost=payoutStarted&&hand.Bets.Stacks[i]<startingStacks[i],
                 NetGain=payoutStarted?hand.Bets.Stacks[i]-startingStacks[i]:0,
                 Traits = i < 2 && !vacant
-                    ? GuestTraits(tableGuests.Guests[i].Personality)
+                    ? CasinoGuestDisplay.Description(tableGuests.Guests[i])
                     : i == 2 ? "House dealer" : "Reserve player",
                 Alertness = i < 2 && !vacant ? (float)tableGuests.Guests[i].Alertness : 0,
                 IsPartner = !vacant && i == PartnerSeat,
@@ -553,7 +528,7 @@ internal sealed class PokerTerminal
                 Portrait = i == 2 ? CasinoCharacterArt.SpriteFor(CasinoCharacterArt.Look.CasinoDealer) :
                     i == targetSeat && session.SeatName(table.anchorId) != null ? CasinoCharacterArt.SpriteFor(session.SeatLook) :
                     vacant ? CasinoCharacterArt.SpriteFor(i == 0 ? CasinoCharacterArt.Look.RedJacket : CasinoCharacterArt.Look.TechHoodie) :
-                    CasinoCharacterArt.Guest(tableGuests.Guests[i].IdentityId),
+                    CasinoGuestDisplay.Actor(session, table.anchorId, tableGuests.Guests[i]),
                 Stack = snapshot.Stacks[i] - (payoutStarted?hand.Awards[i]-visibleAwards[i]:0),
                 Bet = payoutStarted?0:hand.Bets.Street[i],
                 HoleCards = snapshot == null ? Array.Empty<PokerCard>() : snapshot.VisibleHoles[i]
@@ -582,6 +557,8 @@ internal sealed class PokerTerminal
             Street = inspection ? "INSPECTION REQUESTED" : Street(snapshot),
             TopDeck = snapshot.Top.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
             BottomDeck = snapshot.Bottom.Select(slot => slot.CardId.HasValue ? ToCard(new Card(slot.CardId.Value)) : PokerCard.FaceDown).ToArray(),
+            CanDealFromDeck = snapshot.Preparing || snapshot.Phase == Phase.Hole || snapshot.Phase == Phase.Flop ||
+                snapshot.Phase == Phase.Turn || snapshot.Phase == Phase.River,
             CanOperate = active && !payoutStarted && !inspection && snapshot.ActionRemaining <= 0 && snapshot.Remaining > 0,
             CompletedActions = snapshot.CompletedActions,
             ActiveOperation = snapshot.Operation,
@@ -601,8 +578,6 @@ internal sealed class PokerTerminal
                 MainActions(snapshot),
             Settlement = Settlement(settlement)
         });
-        foreach (var reaction in reactions) view.PlayReaction(reaction);
-        reactions.Clear();
         nextRender = 0.12f;
         needsRender = false;
     }

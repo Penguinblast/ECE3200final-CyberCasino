@@ -154,6 +154,9 @@ public sealed class CasinoNetwork : MonoBehaviour
                 console.SlotPrinter.Sync(slots);
                 console.SlotCircuits.Sync(slots.ActiveSkill);
             }
+            if (Input.GetKey(KeyCode.X) && Input.GetKey(KeyCode.Y) &&
+                (Input.GetKeyDown(KeyCode.X) || Input.GetKeyDown(KeyCode.Y)))
+                console.SlotLights.PullLever(Session, forceSevens: true);
             console.SlotLights.Tick(Time.unscaledDeltaTime, !slots.IsInspecting);
             slotAudio?.Tick(Time.unscaledDeltaTime);
         }

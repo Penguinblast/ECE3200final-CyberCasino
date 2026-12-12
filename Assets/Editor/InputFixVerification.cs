@@ -22,6 +22,15 @@ public static class InputFixVerification {
   var host=new GameObject("Input verification");var t=typeof(CasinoSession).Assembly.GetType("PokerTerminal");var terminal=t.GetConstructors(f)[0].Invoke(new object[]{prefab,host.transform,ledger,(Action)(()=>{})});t.GetMethod("Open",f).Invoke(terminal,new object[]{nodes["table.poker"]});
   var qte=DealerQteVerification.Challenge(terminal);
   var hand=(DealerGame)t.GetField("hand",f).GetValue(terminal);var view=(PokerTableView)t.GetField("view",f).GetValue(terminal);
+  var seatUI = view.GetComponentsInChildren<RectTransform>(true);
+  Check(!seatUI.Any(item => item.name == "Latest reaction" || item.name == "Reaction marker"),
+      "Suspicion belongs only on the seat bars");
+  Check(seatUI.Count(item => item.name == "Alertness track") == 3 &&
+      seatUI.Count(item => item.name == "Alertness fill") == 3, "One suspicion bar per seat");
+  Check(seatUI.Count(item => item.name == "Available to deal" && item.gameObject.activeInHierarchy) == 4,
+      "Only the first two cards of each strip can be dealt");
+  Check(!(bool)t.GetMethod("RequestGesture",f).Invoke(terminal,new object[]{"top:2","seat:0",false}) && hand.Preparing,
+      "An unavailable card cannot start the hand");
   Check(hand.GetSnapshot().Stash==null,"Every hand starts with an empty sleeve");float before=hand.Remaining;view.ProcessDealerKeys(true,false,false);Check(view.WristVisible&&hand.Remaining==before,"Q is a free independent posture");
   string error;Check(hand.TryStartAction(new Command{Skill=Skill.StashTop},out error),"Stash facedown card");t.GetMethod("Render",f).Invoke(terminal,null);view.ProcessDealerKeys(true,false,false);Check(!hand.GetSnapshot().Stash.CardId.HasValue,"Sleeved unknown card stays hidden");
   var ptr=view.GetComponentsInChildren<DealerCardPointer>(true).First(p=>p.Id=="stash"&&p.Draggable);Check(ptr.Allowed(),"Wrist card remains clickable");ptr.Click("stash",false);

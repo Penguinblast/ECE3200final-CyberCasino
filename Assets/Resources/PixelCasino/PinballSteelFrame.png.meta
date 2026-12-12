@@ -4,7 +4,7 @@ TextureImporter:
   serializedVersion: 12
   mipmaps:
     enableMipMap: 0
-  isReadable: 0
+  isReadable: 1
   textureSettings:
     serializedVersion: 2
     filterMode: 0
@@ -18,6 +18,13 @@ TextureImporter:
   alphaIsTransparency: 1
   textureCompression: 0
   maxTextureSize: 2048
+  platformSettings:
+  - serializedVersion: 3
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    textureFormat: -1
+    textureCompression: 0
+    overridden: 0
   spriteSheet:
     serializedVersion: 2
     sprites: []

@@ -130,19 +130,19 @@ internal sealed class RouletteWheelDisplay
     {
         switch (pocketColor)
         {
-            case RouletteGame.Red: return new Color32(184, 55, 63, 255);
-            case RouletteGame.Black: return new Color32(37, 40, 48, 255);
-            case RouletteGame.Gray: return new Color32(101, 125, 141, 255);
-            default: return new Color32(32, 146, 105, 255);
+            case RouletteGame.Red: return new Color32(147, 69, 73, 255);
+            case RouletteGame.Black: return new Color32(45, 40, 48, 255);
+            case RouletteGame.Gray: return new Color32(98, 98, 105, 255);
+            default: return new Color32(66, 127, 98, 255);
         }
     }
 
     void EnsureTextures()
     {
         if (wheel) return;
-        wheel = PixelCasinoSkin.ImguiTexture("RouletteRotor");
-        housing = PixelCasinoSkin.ImguiTexture("RouletteCase");
-        sphere = PixelCasinoSkin.ImguiTexture("RouletteBall");
+        wheel = PixelCasinoSkin.Texture("RouletteRotor");
+        housing = PixelCasinoSkin.Texture("RouletteCase");
+        sphere = PixelCasinoSkin.Texture("RouletteBall");
         var shader = Resources.Load<Shader>("RouletteRotor");
         if (shader && shader.isSupported) rotorMaterial = new Material(shader);
     }

@@ -24,27 +24,51 @@ internal sealed partial class DiceTerminal
             return L("普通骰 · 不能直接调点","Normal die — read-only");
         }
     }
+    static void DieCaption(Rect area, string value, Color color, int size)
+    {
+        var style = new GUIStyle(GUI.skin.label)
+        {
+            font = CasinoLanguage.UiFont, alignment = TextAnchor.MiddleCenter,
+            wordWrap = false, fontSize = size, normal = { textColor = color }
+        };
+        var content = new GUIContent(value);
+        float width = style.CalcSize(content).x;
+        if (width > area.width) style.fontSize = Mathf.Max(10, Mathf.FloorToInt(size * area.width / width));
+        GUI.Label(area, content, style);
+    }
+
     void DrawDiceController(){
         if(!ControllerVisible)return;
-        Fill(ControllerArea,new Color(.025f,.055f,.065f,.96f));
-        Fill(new Rect(938,501,306,2),new Color(.65f,.54f,.3f));
-        Text(new Rect(950,506,285,23),L("桌下控制器 · 已知信息","Controller · Known information"),15);
+        PixelCasinoSkin.Frame(ControllerArea, PixelCasinoSkin.Slate);
+        var brass = PixelCasinoSkin.Gold;
+        for (int i = 0; i < 2; i++)
+        {
+            float x = ControllerArea.x + 12 + i * 276;
+            Fill(new Rect(x,513,6,6), brass);
+            Fill(new Rect(x,515,6,2), PixelCasinoSkin.Rule);
+        }
+        DieCaption(new Rect(958,505,266,23),L("骰  盅  读  数","DICE  REGISTER"),brass,15);
         for(int i=0;i<3;i++){
             var r=ControllerDieRect(i);
-            Fill(r,i==slot?new Color(.28f,.25f,.15f):new Color(.09f,.14f,.16f));
-            if(i==slot)GuideCorners(r,new Color(.94f,.77f,.4f,.95f));
-            string type=CasinoLanguage.Chinese?DieLabels[game.equipment[i]]:DieLabelsEn[game.equipment[i]];
-            var small=new GUIStyle(GUI.skin.label){fontSize=12,alignment=TextAnchor.MiddleCenter};
-            GUI.Label(new Rect(r.x,r.y+2,r.width,19),(i+1)+" · "+type,small);
-            var number=new GUIStyle(GUI.skin.label){fontSize=29,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
-            var point=ControllerPoint(i);GUI.Label(new Rect(r.x,r.y+19,r.width,40),point.HasValue?point.Value.ToString():"?",number);
+            int type = game.equipment[i];
+            bool active = i == slot;
+            Fill(r, active ? brass : PixelCasinoSkin.Rule);
+            Fill(new Rect(r.x+2,r.y+2,r.width-4,r.height-4),PixelCasinoSkin.Ink);
+            var point = ControllerPoint(i);
+            if (point.HasValue)
+                PixelCasinoSkin.DrawDie(new Rect(r.center.x-17,r.y+5,34,35),point.Value,type);
+            else
+                DieCaption(new Rect(r.x,r.y+2,r.width,40),"?",PixelCasinoSkin.Muted,25);
+            var strip = new Rect(r.x+2,r.yMax-21,r.width-4,19);
+            Fill(strip,active ? brass : PixelCasinoSkin.Slate);
+            DieCaption(strip, CasinoLanguage.Chinese ? DieLabels[type] : DieLabelsEn[type],
+                active ? PixelCasinoSkin.TicketInk : PixelCasinoSkin.Muted,12);
         }
-        Text(new Rect(950,599,285,22),L("← → 选骰位 · 点击小窗也可选择","← → choose die · Or click its readout"),13);
-        Text(new Rect(950,622,285,23),ControllerStatus,13);
-        if(Time.unscaledTime<controlFeedbackUntil){
-            var old=GUI.color;GUI.color=new Color(.98f,.75f,.35f);
-            Text(new Rect(950,646,285,22),controlFeedback,13);GUI.color=old;
-        }
+        DieCaption(new Rect(948,597,286,22),L("←  选骰  →","←  SELECT  →"), PixelCasinoSkin.Muted,13);
+        Fill(new Rect(951,621,280,1),PixelCasinoSkin.Rule);
+        bool feedback = Time.unscaledTime < controlFeedbackUntil;
+        DieCaption(new Rect(947,625,288,34), feedback ? controlFeedback : ControllerStatus,
+            feedback ? brass : PixelCasinoSkin.Paper,14);
         if(!game.rolled&&!game.settled&&!game.cupCovered){
             GuideCorners(visual.DieRect(slot,MiniatureArea),new Color(.94f,.77f,.4f,.7f));
         }

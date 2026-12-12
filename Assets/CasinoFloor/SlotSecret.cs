@@ -49,6 +49,19 @@ public sealed partial class CasinoConsole
         foreach (var b in SlotSecret.Bursts)
             Firework(origin + new Vector2(b.x,b.y), t-b.start, seed++);
 
+        for (int i = 0; i < 78; i++)
+        {
+            float age = t - (i % 13) * .065f;
+            if (age < 0) continue;
+            float x = 207 + (i % 2 == 0 ? -1 : 1) * (89 + (i * 37 % 125) * Mathf.Min(1, age * 2))
+                + 9 * Mathf.Sin(6 * age + i);
+            float y = 155 - (140 + i * 31 % 165) * age + 205 * age * age;
+            if (y > 354 || y < 42) continue;
+            bool flip = Mathf.Sin(14 * age + i) > 0;
+            Fill(new Rect(origin.x + Mathf.Round(x), origin.y + Mathf.Round(y), flip ? 3 : 7, flip ? 7 : 3), SlotSecret.Palette[i % SlotSecret.Palette.Length]);
+        }
+        bool sevens = SlotLights.Animation.FinalSymbol(0) == SlotCabinetAnimation.Symbol.Seven;
+        string title = CasinoLanguage.Chinese ? (sevens ? "777  中奖了！" : "中奖了！") : (sevens ? "777 JACKPOT!" : "YOU WIN!");
         float close = Mathf.Clamp01((t-SlotSecret.Exit)*3);
         float pop = t-SlotSecret.Title;
         if (pop >= 0 && close < 1)
@@ -64,14 +77,14 @@ public sealed partial class CasinoConsole
             {
                 Rect shadow = banner;
                 shadow.position += new Vector2(i < 2 ? 2*i-1 : 0, i >= 2 ? 2*i-5 : 0);
-                Text(shadow,"SECRET JACKPOT",24,outline,true,TextAnchor.MiddleCenter);
+                Text(shadow,title,24,outline,true,TextAnchor.MiddleCenter);
             }
-            Text(banner,"SECRET JACKPOT",24,edge,true,TextAnchor.MiddleCenter);
+            Text(banner,title,24,edge,true,TextAnchor.MiddleCenter);
             if (t >= SlotSecret.Reward)
             {
                 var prize = new Rect(origin.x+123,origin.y+254,184,32);
                 Fill(prize,new Color(.09f,.035f,.055f,edge.a));
-                string label = SlotLights.Awarded ? "+" + CasinoSession.Slot777Reward + (CasinoLanguage.Chinese ? " 筹码" : " CHIPS") : "777!";
+                string label = SlotLights.Awarded ? "+" + CasinoSession.Slot777Reward + (CasinoLanguage.Chinese ? " 筹码" : " CHIPS") : sevens ? "777!" : "×3";
                 Text(prize,label,23,edge,true,TextAnchor.MiddleCenter);
             }
         }
