@@ -1,7 +1,6 @@
 using static CasinoLanguage;
 using System;using System.Linq;using System.Collections.Generic;using CyberCasino.GuestBehavior;using UnityEngine;
 internal sealed partial class RouletteTable {
- readonly RouletteWheelDisplay tableDial=new RouletteWheelDisplay();
  Sprite tableFelt;Sprite[] portraits;AudioClip wagerClip,payoutClip;AudioSource tableAudio;
  bool menu,showRules,showGuestDetails,ballSleeve,ballChanged,tiltChanged,receptionEnded;int ballKind,sector;bool tilted;
  float betWait=1.8f,payoutUntil,pauseStarted;int rulePage;long tableBank=10000;
@@ -25,9 +24,9 @@ internal sealed partial class RouletteTable {
  }
  void CloseTableAudio(){if(tableAudio)UnityEngine.Object.Destroy(tableAudio.gameObject);tableAudio=null;}
  void TableSound(AudioClip clip){if(tableAudio&&clip)tableAudio.PlayOneShot(clip);}
- static Vector2 GuestCoins(int i)=>new Vector2(665+i*232,245);
- static readonly Vector2 HouseCoins=new Vector2(915,377);
- static Vector2 BetPlace(string option,int seat){int zone=option==RouletteGame.Red?0:option==RouletteGame.Black?1:option==RouletteGame.Gray?2:option==RouletteGame.Zero?3:4;return new Vector2(550+zone*85+seat*24,439);}
+ static Vector2 GuestCoins(int i)=>new Vector2(360+i*348,176);
+ static readonly Vector2 HouseCoins=new Vector2(852,397);
+ static Vector2 BetPlace(string option,int seat){int zone=option==RouletteGame.Red?0:option==RouletteGame.Black?1:option==RouletteGame.Gray?2:option==RouletteGame.Zero?3:4;return new Vector2(534+zone*77+seat*24,330);}
  void FlyChips(Vector2 from,Vector2 to,int amount){for(int j=0;j<Mathf.Clamp(Mathf.CeilToInt(amount/10f),3,10);j++)chipFlights.Add(new WheelChipFlight{From=from,To=to,Started=Time.unscaledTime,Delay=j*.035f});}
  void TickTablePresentation(float dt){
   if(game==null||menu||HasInspection)return;
@@ -53,41 +52,47 @@ internal sealed partial class RouletteTable {
  }
  void DrawSprite(Sprite sprite,Rect rect){if(!sprite)return;var uv=sprite.textureRect;GUI.DrawTextureWithTexCoords(rect,sprite.texture,new Rect(uv.x/sprite.texture.width,uv.y/sprite.texture.height,uv.width/sprite.texture.width,uv.height/sprite.texture.height),true);}
  void TableText(Rect rect,string text,int size=15){var style=new GUIStyle(body){fontSize=size,alignment=TextAnchor.MiddleCenter};GUI.Label(rect,text,style);}
- void TableChips(Vector2 at,int amount){
-  int unit=amount>2000?100:5,count=amount<=0?0:Mathf.CeilToInt(amount/(float)unit);float width=Mathf.Clamp(68f/Mathf.Max(1,Mathf.CeilToInt(count/12f)),3,16);
-  for(int j=0;j<count;j++)CasinoFeedOverlay.Fill(new Rect(at.x+j/12*width,at.y-j%12*3,width-1,4),j%2==0?new Color(.75f,.3f,.18f):new Color(.9f,.7f,.3f));
+ void TableChips(Vector2 at,int amount,bool wallet = false){
+  if (wallet) CasinoChipStack.DrawWallet(at, amount, .86f);
+  else CasinoChipStack.Draw(at, amount, .65f);
   if(new Rect(at.x-5,at.y-43,80,55).Contains(Event.current.mousePosition))TableText(new Rect(at.x-15,at.y-70,120,24),amount.ToString(),15);
  }
- void DrawTableScene(float height){
-  if(tableFelt)DrawSprite(tableFelt,new Rect(523,190,457,312));else CasinoFeedOverlay.Fill(new Rect(523,190,457,312),new Color(.04f,.22f,.18f));
+ void DrawTableScene(){
   var details = new Rect(730, 8, 245, 30);
   if (GUI.Button(details, showGuestDetails ? L("收起赌客资料", "Hide guest details") : L("查看赌客资料", "Guest details"), button))
    showGuestDetails = !showGuestDetails;
   for(int i=0;i<2;i++){
    var guest=game.Snapshot.Guests[i];var result=game.LastSettlements.FirstOrDefault(r=>r.GuestId==guest.Id);bool winner=result!=null&&result.ChipDelta>=0,loser=result!=null&&result.ChipDelta<0;
    float y=CasinoGuestFeedback.PortraitY(winner,loser,Time.unscaledTime<payoutUntil);float departing=guest.HasLeft?Mathf.Clamp01((Time.unscaledTime-(payoutUntil-3.5f)-2)/1.5f):0;
-   var rect=new Rect(585+i*232+departing*45,82-y,80,149);var color=GUI.color;var tint=CasinoGuestFeedback.Tint(false,loser);tint.a*=1-departing;GUI.color=tint;
+   var rect=new Rect(260+i*348+departing*45,34-y,94,140);var color=GUI.color;var tint=CasinoGuestFeedback.Tint(false,loser);tint.a*=1-departing;GUI.color=tint;
    bool reserved = guest.Name == session.SeatName(RouletteGame.AnchorId);
    if (reserved) DrawSprite(CasinoCharacterArt.SpriteFor(session.SeatLook), rect);
    else if (portraits != null && i < portraits.Length) DrawSprite(portraits[i], rect);
    GUI.color = color;
-   CasinoFeedOverlay.Fill(new Rect(677+i*232,105,6,75),new Color(.12f,.16f,.18f));float h=Mathf.Clamp01(alertShown[i]/100)*75;CasinoFeedOverlay.Fill(new Rect(677+i*232,180-h,6,h),new Color(.8f,.3f,.18f));
-   TableChips(GuestCoins(i),Mathf.RoundToInt(cashShown[i]));
-   if(Time.unscaledTime<speechUntil[i])TableText(new Rect(545+i*232,50,190,30),speech[i],16);
+   CasinoFeedOverlay.Fill(new Rect(354+i*348,52,6,67),new Color(.12f,.16f,.18f));float h=Mathf.Clamp01(alertShown[i]/100)*67;CasinoFeedOverlay.Fill(new Rect(354+i*348,119-h,6,h),new Color(.8f,.3f,.18f));
+   TableChips(GuestCoins(i),Mathf.RoundToInt(cashShown[i]), wallet: true);
+   if(Time.unscaledTime<speechUntil[i])TableText(new Rect(210+i*348,4,190,30),speech[i],16);
    bool guestHovered = rect.Contains(Event.current.mousePosition);
    if (showGuestDetails || guestHovered) {
-    TableText(new Rect(533+i*232,40,215,43),(reserved && session.Tracks(RouletteGame.AnchorId) ? session.TrackedLabel : T(guest.Name))+" · "+GuestIdentity(guest.Identity)+"\n"+GuestTraits(guest.Personality),12);
+    TableText(new Rect(122+i*348,28,150,50),(reserved && session.Tracks(RouletteGame.AnchorId) ? session.TrackedLabel : T(guest.Name))+" · "+GuestIdentity(guest.Identity)+"\n"+GuestTraits(guest.Personality),12);
     if(guestHovered&&GUI.enabled&&Event.current.type==EventType.MouseDown&&Event.current.button==0&&Event.current.clickCount==2&&!menu&&game.EncourageGuest(i)){speech[i]=L("好，再多押一点。","All right, a little more.");speechUntil[i]=Time.unscaledTime+1.5f;Event.current.Use();}
    }
   }
-  // A small, horizontally seated roulette plate mirrors the same wheel and ball, never a second outcome.
-  var matrix=GUI.matrix;
-  try{GUI.matrix=matrix*Matrix4x4.TRS(new Vector3(655,275,0),Quaternion.Euler(0,0,tilted?(sector<2?4:-4):0),new Vector3(1,.55f,1));tableDial.Draw(new Rect(0,0,190,190),motion,game.LastNumber,false);}finally{GUI.matrix=matrix;}
   string[] zones={RouletteGame.Red,RouletteGame.Black,RouletteGame.Gray,RouletteGame.Zero,"number"};
-  for(int i=0;i<5;i++){var rect=new Rect(540+i*85,402,78,49);CasinoFeedOverlay.Fill(rect,i==4?new Color(.2f,.23f,.2f):RouletteWheelDisplay.SectorColor(zones[i])*.65f);TableText(new Rect(rect.x,rect.y-2,rect.width,22),i==4?L("号码","Number"):OptionName(zones[i]),13);}
-  for(int i=0;i<2;i++)if(!game.BetweenSpins&&betAmounts[i]>0){TableChips(BetPlace(betOptions[i],i),betAmounts[i]);if(RouletteGame.TryGetNumber(betOptions[i],out int wagerNumber))TableText(new Rect(BetPlace(betOptions[i],i).x-10,452,75,20),wagerNumber.ToString(),13);}
-  TableChips(HouseCoins,(int)Math.Max(0,Math.Min(int.MaxValue,tableBank)));
-  foreach(var chip in chipFlights){float t=(Time.unscaledTime-chip.Started-chip.Delay)/1.2f;if(t<0||t>1)continue;Vector2 pos=CasinoGuestFeedback.Flight(chip.From,chip.To,t);CasinoFeedOverlay.Fill(new Rect(pos.x,pos.y,14,5),new Color(.9f,.7f,.3f));}
+  for(int i=0;i<5;i++){var rect=new Rect(520+i*77,284,73,74);CasinoFeedOverlay.Fill(rect,i==4?new Color(.2f,.23f,.2f):RouletteWheelDisplay.SectorColor(zones[i])*.65f);TableText(new Rect(rect.x,rect.y-2,rect.width,22),i==4?L("号码","Number"):OptionName(zones[i]),13);}
+  for(int i=0;i<2;i++)if(!game.BetweenSpins&&betAmounts[i]>0){TableChips(BetPlace(betOptions[i],i),betAmounts[i]);if(RouletteGame.TryGetNumber(betOptions[i],out int wagerNumber))TableText(new Rect(BetPlace(betOptions[i],i).x-10,350,75,20),wagerNumber.ToString(),13);}
+  TableChips(HouseCoins,(int)Math.Max(0,Math.Min(int.MaxValue,tableBank)), wallet: true);
+  var wheelAction = new Rect(568, 398, 238, 35);
+  if (!menu && !technique.Active && !ballSleeve && !HasInspection && Time.unscaledTime >= payoutUntil && !receptionEnded)
+  {
+   if (SpinReady && GUI.Button(wheelAction, L("转动轮盘", "Spin"), button))
+   {
+    HandleSpinPointer(EventType.MouseDown, true);
+    HandleSpinPointer(EventType.MouseUp, true);
+   }
+   else if (game.BetweenSpins && GUI.Button(wheelAction, L("下一轮", "Next spin"), button)) OpenBetting();
+  }
+  foreach(var chip in chipFlights){float t=(Time.unscaledTime-chip.Started-chip.Delay)/1.2f;if(t<0||t>1)continue;Vector2 pos=CasinoGuestFeedback.Flight(chip.From,chip.To,t);CasinoChipStack.DrawChip(new Rect(pos.x,pos.y,22,14),10);}
   chipFlights.RemoveAll(c=>Time.unscaledTime-c.Started-c.Delay>1.3f);
  }
  bool HandleTableGesture(EventType type,Vector2 pointer,int buttonIndex,KeyCode key,Rect wheel){
@@ -115,10 +120,9 @@ internal sealed partial class RouletteTable {
   if(ballSleeve){if(type==EventType.MouseDown&&buttonIndex==0){for(int i=0;i<2;i++)if(BallChoice(i).Contains(pointer)){if(!ballChanged&&ballKind!=i){ballKind=i;ballChanged=true;motion.ConfigureBias(ballKind,sector,tilted);ApplyTrickRisk(6);}ballSleeve=false;return true;}}return false;}
   Vector2 delta=pointer-wheel.center;
   bool hub=delta.magnitude<wheel.width*.19f;
-  bool plate=new Rect(655,275,190,105).Contains(pointer);
-  if(game.BetweenSpins&&type==EventType.MouseUp&&buttonIndex==0&&plate){OpenBetting();return true;}
+  if(game.BetweenSpins&&type==EventType.MouseUp&&buttonIndex==0&&hub){OpenBetting();return true;}
   if(type==EventType.MouseDown&&buttonIndex==0&&!IsSpinning&&!game.BetweenSpins&&delta.magnitude>wheel.width*.3f&&delta.magnitude<wheel.width*.5f){int pocket=RouletteWheelMotion.PocketAt(RouletteWheelMotion.AngleOf(new Vector2(delta.x,-delta.y)),motion.WheelAngle);sector=RouletteWheelMotion.SectorOf(pocket);motion.ConfigureBias(ballKind,sector,tilted);return true;}
-  if(buttonIndex==0&&(type==EventType.MouseDown||type==EventType.MouseUp))return HandleSpinPointer(type,hub||plate);
+  if(buttonIndex==0&&(type==EventType.MouseDown||type==EventType.MouseUp))return HandleSpinPointer(type,hub);
   return false;
  }
  static Rect ShiftPad(Rect wheel,int direction)=>new Rect(wheel.center.x+(direction<0?-85:35),wheel.center.y+40,50,40);
@@ -137,10 +141,10 @@ internal sealed partial class RouletteTable {
   if (HasInspection) session.NoteInspection();
  }
  static Rect BallChoice(int kind)=>new Rect(550+kind*145,350,135,90);
- void DrawTrickPanel(float height){
+ void DrawTrickPanel(){
   int first=RouletteWheelMotion.SectorStart(sector),last=RouletteWheelMotion.SectorEnd(sector);
-  TableText(new Rect(530,height-98,445,24),(ballKind==0?L("普通球","Normal ball"):L("偏心球","Biased ball"))+" · "+L("区域 ","Sector ")+(sector+1)+" ("+first+"–"+last+") · "+(tilted?L("已倾斜","Tilted"):L("水平","Level")),14);
-  TableText(new Rect(530,height-73,445,22),L("Q 换球   A / D 选区域   T 倾斜","Q change ball   A / D sector   T tilt"),13);
+  TableText(new Rect(510,218,370,25),(ballKind==0?L("普通球","Normal ball"):L("偏心球","Biased ball"))+" · "+L("区域 ","Sector ")+(sector+1)+" ("+first+"–"+last+") · "+(tilted?L("已倾斜","Tilted"):L("水平","Level")),14);
+  TableText(new Rect(510,246,370,24),L("Q 换球   A / D 选区域   T 倾斜","Q change ball   A / D sector   T tilt"),13);
   if(!ballSleeve)return;
   CasinoFeedOverlay.Fill(new Rect(535,335,310,115),new Color(.04f,.08f,.1f,.98f));
   for(int i=0;i<2;i++){var r=BallChoice(i);CasinoFeedOverlay.Fill(r,ballKind==i?new Color(.3f,.27f,.17f):new Color(.13f,.18f,.2f));TableText(new Rect(r.x,r.y+2,r.width,45),i==0?"●":"◉",31);TableText(new Rect(r.x,r.y+49,r.width,30),i==0?L("普通球","Normal ball"):L("偏心球","Biased ball"),16);}
@@ -150,7 +154,7 @@ internal sealed partial class RouletteTable {
   if(game.Snapshot.Failure!=null)return L("接待结束，请返回大厅","Reception ended — return to lobby");
   if(Time.unscaledTime<payoutUntil)return L("筹码结算中，稍等片刻","Paying out chips — wait a moment");
   if(receptionEnded)return L("本次接待结束，可接待新顾客或返回大厅","Reception ended — seat new guests or return to lobby");
-  if(game.BetweenSpins)return L("点击桌上转盘，继续下一轮 · 空格也可","Click the table wheel for the next spin · Or Space");
+  if(game.BetweenSpins)return L("点击轮盘中心，继续下一轮 · 空格也可","Click the wheel hub for the next spin · Or Space");
   if(ballSleeve)return L("点击要换入的小球 · 换球会增加警觉","Choose a ball · Changing balls raises suspicion");
   if(motion.CanShift)return L("落点窗口：现在按 ← / →，偏移一格","Landing window: press ← / → to shift one pocket");
   if (IsSpinning && !trimUsed && motion.SecondsRemaining > 3f)
@@ -174,7 +178,7 @@ internal sealed partial class RouletteTable {
    GUI.Label(new Rect(150,55,700,45),L("轮盘玩法与机关","Roulette & tricks"),title);
    if(GUI.Button(new Rect(150,110,330,32),L("玩法","Rules"),button))rulePage=0;
    if(GUI.Button(new Rect(510,110,330,32),L("机关","Tricks"),button))rulePage=1;
-   string rules=L("顾客自主选择颜色或号码下注，金额受性格和盈亏影响。双击尚未下注的顾客可以劝注；悬停筹码查看金额。\n\n点击左侧轮盘中心或桌上小转盘开转。两处展示同一颗球、同一个结果，不是两场赌博。\n\n颜色区域及号码区摆放公开下注。红／黑净赢 5:3、灰 3:1、绿零／单号 31:1，返还本金另计。球停下后自动派彩，赢家欢呼，输家沮丧。3.5 秒后点击桌上转盘或按空格继续。\n\n累计净赚 200、顾客离场或被抓才结束接待。齿轮或 Esc 暂停。", "Guests choose colors or numbers and affordable stakes based on personality and profit. Double-click before they bet to encourage. Hover over chips for amounts.\n\nClick either wheel hub to launch. Both views show the same ball and outcome.\n\nWagers sit on color / number zones. Settlement is automatic, with celebration or disappointment. After the 3.5-second payout, click the table wheel or Space to continue.\n\nReception ends at 200 net profit, a guest departure or exposure. Gear / Esc pauses.");
+   string rules=L("顾客自主选择颜色或号码下注，金额受性格和盈亏影响。双击尚未下注的顾客可以劝注；悬停筹码查看金额。\n\n点击轮盘中心或桌上按钮开转。\n\n颜色区域及号码区摆放公开下注。红／黑净赢 5:3、灰 3:1、绿零／单号 31:1，返还本金另计。球停下后自动派彩，赢家欢呼，输家沮丧。3.5 秒后点击下一轮或按空格继续。\n\n累计净赚 200、顾客离场或被抓才结束接待。齿轮或 Esc 暂停。", "Guests choose colors or numbers and affordable stakes based on personality and profit. Double-click before they bet to encourage. Hover over chips for amounts.\n\nClick the wheel hub or the table button to launch.\n\nWagers sit on color / number zones. Settlement is automatic, with celebration or disappointment. After the 3.5-second payout, click Next spin or press Space to continue.\n\nReception ends at 200 net profit, a guest departure or exposure. Gear / Esc pauses.");
    string tricks=L("Q：开转前换普通球／偏心球，每轮一次，基础警觉 +6。\n\nA / D：选偏向区域，也可点击左侧轮盘对应区域。普通球且水平时，选区域不影响结果。\n\nT：开转前切换倾斜，每轮一次，基础警觉 +7。\n\n← / →：落点前短窗口偏移相邻一格，每轮一次，基础警觉 +9；窗口出现时底部会提示。\n\n偏心球与倾斜只改变运动倾向，可能落在别处；它们不会提前告诉你号码。警觉达到阈值会暂停并核查。", "Q: swap normal / biased ball before launch, once per spin; base suspicion +6.\n\nA / D: select a favored sector, or click the left wheel. Selecting a sector has no effect with a normal ball on a level wheel.\n\nT: toggle tilt before launch, once per spin; base suspicion +7.\n\nLeft / Right: shift to an adjacent pocket during the late landing window, once per spin; base suspicion +9. Watch the prompt.\n\nBias and tilt influence motion but can miss. They never reveal a future number. Suspicion can trigger an inspection.");
    GUI.Label(new Rect(150,165,700,275),rulePage==0?rules:tricks,body);
    if(GUI.Button(new Rect(320,455,360,38),L("返回设置","Back"),button))showRules=false;return;

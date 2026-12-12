@@ -15,8 +15,9 @@ internal sealed partial class DiceTerminal
     readonly List<ChipFlight> flights = new List<ChipFlight>();
     float payoutUntil; int rulesPage;
     sealed class ChipFlight { internal Vector2 From,To; internal float Started,Delay; }
-    static Vector2 GuestMoney(int i) => new Vector2(355+i*360,245);
-    static Vector2 Wager(int i) => new Vector2(255+i*360,315);
+    float GuestCenter(int seat) => 640 + (seat - (game.visitors - 1) * .5f) * 330;
+    Vector2 GuestMoney(int seat) => new Vector2(GuestCenter(seat) + 85, 239);
+    Vector2 Wager(int seat) => new Vector2(GuestCenter(seat) - 15, 315);
     static readonly Vector2 HouseMoney = new Vector2(1130,465);
     bool CanSwap => game.seconds > 0 && !game.betting && !game.settled && !game.rolled && game.shakes==0 && !game.replacementUsed;
 
@@ -65,7 +66,7 @@ internal sealed partial class DiceTerminal
     void DrawGuests()
     {
         for(int i=0;i<game.visitors;i++) {
-            float x=270+i*360;bool win=game.settled&&game.rolled&&Won(i),lose=game.settled&&game.rolled&&game.stakes[i]>0&&!win;
+            float x=GuestCenter(i);bool win=game.settled&&game.rolled&&Won(i),lose=game.settled&&game.rolled&&game.stakes[i]>0&&!win;
             float y=CasinoGuestFeedback.PortraitY(win,lose,Time.unscaledTime<payoutUntil);
             float leaving=game.left[i]&&game.settled?Mathf.Clamp01((Time.unscaledTime-(payoutUntil-3.5f)-2f)/1.5f):0;
             var portrait=new Rect(x-55+leaving*65,90-y,110,173);
@@ -81,7 +82,7 @@ internal sealed partial class DiceTerminal
             float height=85*Mathf.Clamp01(displayedAlert[i]/100f);
             Fill(new Rect(x+65,195-height,7,height),new Color(.8f,.3f,.18f));
             bool hoverMoney=new Rect(x+75,190,100,65).Contains(Event.current.mousePosition);
-            Chips(x+85,hoverMoney?239:245,Mathf.RoundToInt(displayedCash[i]));
+            Chips(x+85,hoverMoney?233:239,Mathf.RoundToInt(displayedCash[i]), wallet: true);
             if(!game.settled) {
                 Chips(x-15,315,game.stakes[i]);
                 if(game.stakes[i]>0)Text(new Rect(x-35,275,100,26),game.big[i]?"大":"小",17);
@@ -110,7 +111,7 @@ internal sealed partial class DiceTerminal
                 }
             }
         }
-        Chips(HouseMoney.x,HouseMoney.y,game.house);
+        Chips(HouseMoney.x,HouseMoney.y,game.house, wallet: true);
     }
     void GuestSpeech(int guest, string line)
     {
@@ -124,8 +125,7 @@ internal sealed partial class DiceTerminal
             float t=(Time.unscaledTime-chip.Started-chip.Delay)/1.2f;
             if(t<0||t>1)continue;
             var point=CasinoGuestFeedback.Flight(chip.From,chip.To,t);
-            Fill(new Rect(point.x,point.y,17,5),new Color(.88f,.65f,.25f));
-            Fill(new Rect(point.x,point.y+3,17,3),new Color(.7f,.23f,.12f));
+            CasinoChipStack.DrawChip(new Rect(point.x, point.y, 23, 14), 10);
         }
         flights.RemoveAll(c=>Time.unscaledTime-c.Started-c.Delay>1.3f);
     }

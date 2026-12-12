@@ -16,8 +16,7 @@ public sealed partial class PokerTableView {
         if(Mathf.Abs(seat.DisplayedStack-seat.TargetStack)<.5f)seat.DisplayedStack=seat.TargetStack;
         seat.DisplayedAlert=Mathf.Lerp(seat.DisplayedAlert,seat.TargetAlert,blend);
         seat.AlertFill.sizeDelta=new Vector2(8,64*seat.DisplayedAlert/100f);
-        // 50 chips per visible token, capped at three stacks of ten; exact amount is on hover.
-        int visible=seat.DisplayedStack<=0?0:Mathf.Clamp(Mathf.CeilToInt(seat.DisplayedStack/50f),1,30);
+        int visible = CasinoChipStack.VisibleWalletChips(seat.DisplayedStack);
         for(int i=0;i<seat.ChipPieces.Length;i++)seat.ChipPieces[i].SetActive(i<visible);
         bool nearGuest=RectTransformUtility.RectangleContainsScreenPoint(seat.Root,Input.mousePosition,null);
         Vector2 localPointer;

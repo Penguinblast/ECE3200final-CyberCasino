@@ -260,16 +260,11 @@ internal sealed partial class DiceTerminal
         GUI.DrawTextureWithTexCoords(rect, sprite.texture, uv, true);
     }
 
-    void Chips(float x, float y, int amount)
+    void Chips(float x, float y, int amount, bool wallet = false)
     {
-        int unit=amount>2000?100:5;
-        int count=amount<=0?0:Mathf.CeilToInt(amount/(float)unit);
-        int columns=Mathf.Max(1,Mathf.CeilToInt(count/12f));
-        float width=Mathf.Clamp(70f/columns,4f,18f);
-        for(int i=0;i<count;i++){
-            int column=i/12,row=i%12;
-            Fill(new Rect(x+column*width,y-row*3,width-1,4),i%2==0?new Color(.75f,.3f,.18f):new Color(.9f,.7f,.3f));
-        }
+        var position = new Vector2(x, y);
+        if (wallet) CasinoChipStack.DrawWallet(position, amount, .85f);
+        else CasinoChipStack.Draw(position, amount, .75f);
         if(new Rect(x-8,y-45,85,60).Contains(Event.current.mousePosition))Text(new Rect(x-15,y-68,140,25),amount.ToString(),16);
     }
 
@@ -308,7 +303,7 @@ internal sealed partial class DiceTerminal
 
     void DrawTable()
     {
-        var feltArt = PixelCasinoSkin.Art("SicBoFelt") ?? felt;
+        var feltArt = PixelCasinoSkin.Art("PokerFelt") ?? felt;
         if (feltArt)
             SpriteAt(feltArt, new Rect(35, 220, 1210, 420));
         else

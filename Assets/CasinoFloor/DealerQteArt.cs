@@ -17,16 +17,42 @@ internal static class DealerQteArt
     static Texture2D RingTexture => ring ? ring : ring = DrawCircle(true, 1);
     static Texture2D SweepTexture => sweep ? sweep : sweep = DrawCircle(true, Frames);
 
+    internal static readonly Color Hold = new Color32(100, 207, 255, 255);
+    internal static readonly Color Repeat = new Color32(218, 152, 255, 255);
+    static readonly Color Precision = new Color32(255, 151, 94, 255);
+
+    static Color StepColor(DealerQte qte, int step) =>
+        qte.IsHoldStep(step) || qte.Balancing ? Hold :
+        qte.TapsRequired(step) == 3 ? Repeat : qte.IsPrecisionStep(step) ? Precision : Gold;
+
     internal static Color HintColor(DealerQte qte) => qte.Active ?
-        (qte.InWindow ? Green : Gold) :
+        (qte.InWindow ? Green : StepColor(qte, qte.Index)) :
         qte.Result == QteResult.Success ? Green : qte.Result == QteResult.Interrupted ? Dim : Red;
 
-    internal static float Amount(DealerQte qte, int node) =>
-        qte.Active && node == qte.Index ? qte.Progress :
-        node < qte.Index || !qte.Active && node == qte.Index ? 1 : 0;
+    internal static int KeycapCount(DealerQte qte)
+    {
+        int count = 0;
+        for (int step = 0; step < qte.Count; step++) count += qte.TapsRequired(step);
+        return count;
+    }
 
-    internal static Color NodeColor(DealerQte qte, int node) =>
-        node < qte.Index ? Green : node == qte.Index ? HintColor(qte) : Dim;
+    internal static void Keycap(DealerQte qte, int index, out char key, out Color color, out float fill, out bool hit)
+    {
+        int step = 0;
+        while (index >= qte.TapsRequired(step))
+        {
+            index -= qte.TapsRequired(step);
+            step++;
+        }
+        key = qte.Key(step);
+        bool current = step == qte.Index;
+        bool complete = step < qte.Index || current && index < qte.TapsCompleted;
+        bool waitingForPress = current && index == qte.TapsCompleted;
+        hit = complete && (current ? index == qte.TapsCompleted - 1 :
+            step == qte.Index - 1 && index == qte.TapsRequired(step) - 1);
+        color = complete ? Green : waitingForPress ? HintColor(qte) : Color.Lerp(Dim, StepColor(qte, step), .45f);
+        fill = complete ? 1f : waitingForPress && qte.Active ? qte.Progress : .18f;
+    }
 
     internal static void Draw(Rect card, DealerQte qte)
     {
@@ -37,22 +63,25 @@ internal static class DealerQteArt
         var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19 };
         GUI.Label(new Rect(card.x, card.y + 6, card.width, 28), qte.Title, style);
         Color old = GUI.color;
-        int count = qte.Count;
+        int count = KeycapCount(qte);
+        float spacing = Mathf.Min(76, (card.width - 16) / count);
+        float size = Mathf.Min(64, spacing - 8);
         for (int i = 0; i < count; i++)
         {
-            var rect = new Rect(card.center.x - (count - 1) * 38 - 32 + i * 76, card.y + 36, 64, 64);
-            float pulse = i == qte.Index - 1 ? qte.Impact * 6 : 0;
+            Keycap(qte, i, out char key, out Color color, out float fill, out bool hit);
+            var rect = new Rect(card.center.x + (i - (count - 1) * .5f) * spacing - size * .5f,
+                card.y + 68 - size * .5f, size, size);
+            float pulse = hit ? qte.Impact * 4 : 0;
             rect = new Rect(rect.x - pulse, rect.y - pulse, rect.width + pulse * 2, rect.height + pulse * 2);
             GUI.color = Track;
             GUI.DrawTexture(rect, DiskTexture);
             GUI.color = Disk;
-            GUI.DrawTexture(new Rect(rect.x + 6, rect.y + 6, 52, 52), DiskTexture);
-            Color color = NodeColor(qte, i);
+            GUI.DrawTexture(new Rect(rect.x + 6, rect.y + 6, rect.width - 12, rect.height - 12), DiskTexture);
             GUI.color = color;
-            int frame = Mathf.RoundToInt(Amount(qte, i) * (Frames - 1));
+            int frame = Mathf.RoundToInt(fill * (Frames - 1));
             GUI.DrawTextureWithTexCoords(rect, SweepTexture, new Rect(frame / (float)Frames, 0, 1f / Frames, 1));
             style.fontSize = 26;
-            GUI.Label(rect, qte.Key(i).ToString(), style);
+            GUI.Label(rect, key.ToString(), style);
         }
         style.fontSize = 20;
         GUI.color = HintColor(qte);
@@ -67,7 +96,7 @@ internal static class DealerQteArt
             CasinoFeedOverlay.Fill(new Rect(meter.x, meter.yMax + 3, meter.width * qte.ControlProgress, 3), Green);
         }
         if (qte.Active && qte.NeedsHold && qte.HoldProgress > 0)
-            CasinoFeedOverlay.Fill(new Rect(card.center.x - 45, card.y + 134, 90 * qte.HoldProgress, 3), Gold);
+            CasinoFeedOverlay.Fill(new Rect(card.center.x - 45, card.y + 134, 90 * qte.HoldProgress, 3), Hold);
     }
 
     static Sprite ToSprite(Texture2D texture) =>

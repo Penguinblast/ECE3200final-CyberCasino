@@ -230,6 +230,7 @@ internal sealed partial class DuckRaceTable
             GUI.Label(new Rect(672, 69, 302, 28), F("Round {0}", roundNumber), accent);
             GUI.Label(new Rect(672, 98, 302, 23), T("Win pays 5:2 plus stake"), body);
             for (int number = 1; number <= DuckRaceGame.DuckCount; number++) DrawLane(number, 102 + (number - 1) * 85);
+            PixelCasinoSkin.Draw(new Rect(646, 222, 347, 146), "PokerFelt", ScaleMode.StretchToFill);
             DrawGuests();
             if (IsShowingResult) DrawRaceReceipt();
             DrawControls(area.height, leave);
@@ -308,31 +309,30 @@ internal sealed partial class DuckRaceTable
     {
         foreach (GuestState guest in snapshot.Guests)
         {
-            float y = 130 + (guest.Seat - 1) * 128;
-            Fill(new Rect(672, y, 304, 119), Slate);
-            var portrait = new Rect(680, y + 8, 48, 45);
-            if (guest.Name == session.SeatName(DuckRaceGame.AnchorId)) CasinoCharacterArt.DrawPortrait(portrait, CasinoCharacterArt.SpriteFor(session.SeatLook), true);
-            else CasinoCharacterArt.DrawGuestPortrait(portrait, guest.IdentityId);
-            GUI.Label(new Rect(732, y + 7, 234, 23), guest.Name, accent);
-            GUI.Label(new Rect(732, y + 31, 234, 22), F("Chip balance: {0}", guest.Chips), body);
-            if (game.Phase == DuckRacePhase.Racing)
-            {
-                string alert = F("Alertness {0}/100", guest.Alertness.ToString("0.#"));
-                decimal exposure = latestExposure[guest.Seat - 1];
-                if (exposure > 0) alert += "  ·  " + F("Exposure +{0:0.#}", exposure);
-                GUI.Label(new Rect(684, y + 81, 282, 25), alert, body);
-            }
-            DuckRaceBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
-            if (bet == null)
-            {
-                GUI.Label(new Rect(684, y + 55, 282, 25), T("No wager"), body);
-                continue;
-            }
-            GUI.Label(new Rect(684, y + 55, 282, 25), F("Duck #{0} · {1} chips wagered", bet.DuckNumber, bet.Amount), body);
-            RoundSettlement settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
-            if (settlement == null) continue;
-            long received = settlement.Outcome == GuestRoundOutcome.Win ? (long)bet.Amount + settlement.ChipDelta : 0;
-            GUI.Label(new Rect(684, y + 81, 282, 25), F("Received {0} · Net {1}", received, Signed(settlement.ChipDelta)), body);
+            float center = 737 + (guest.Seat - 1) * 154;
+            var portrait = new Rect(center - 33, 125, 66, 116);
+            var actor = guest.Name == session.SeatName(DuckRaceGame.AnchorId)
+                ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
+            CasinoCharacterArt.DrawPortrait(portrait, actor);
+            float alert = Mathf.Clamp01((float)guest.Alertness / 100) * 57;
+            Fill(new Rect(portrait.xMax + 5, 141, 5, 57), Rule);
+            Fill(new Rect(portrait.xMax + 5, 198 - alert, 5, alert), PixelCasinoSkin.Alert);
+            var cash = new Rect(center + 28, 222, 55, 33);
+            CasinoChipStack.DrawWallet(new Vector2(cash.x, cash.yMax - 10), guest.Chips, .69f);
+            if (cash.Contains(Event.current.mousePosition))
+                GUI.Label(new Rect(cash.x, cash.y - 18, cash.width, 20), guest.Chips.ToString(), body);
+            if (portrait.Contains(Event.current.mousePosition))
+                GUI.Label(new Rect(center - 65, 125, 145, 20), guest.Name, accent);
+            var bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
+            if (bet == null) continue;
+            var wagerPosition = new Vector2(center - 16, 289);
+            CasinoChipStack.Draw(wagerPosition, bet.Amount, .78f);
+            GUI.Label(new Rect(center - 28, 303, 104, 22), F("Duck #{0}", bet.DuckNumber), accent);
+            if (new Rect(wagerPosition.x - 5, wagerPosition.y - 32, 63, 44).Contains(Event.current.mousePosition))
+                GUI.Label(new Rect(center - 28, 278, 110, 22), bet.Amount.ToString(), body);
+            var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
+            if (settlement != null)
+                GUI.Label(new Rect(center - 38, 325, 130, 21), F("Net {0}", Signed(settlement.ChipDelta)), body);
         }
 
     }

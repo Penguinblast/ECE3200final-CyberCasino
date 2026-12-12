@@ -40,7 +40,7 @@ internal sealed partial class DiceTerminal
         float pulse=.55f+.3f*Mathf.Sin(Time.unscaledTime*4f);
         var gold=new Color(.94f,.77f,.4f,pulse);
         if(step==GuideStep.Betting){
-            for(int i=0;i<game.visitors;i++)if(!game.left[i]&&game.cash[i]>0&&game.stakes[i]==0){GuideCorners(new Rect(215+i*360,90,110,173),gold);break;}
+            for(int i=0;i<game.visitors;i++)if(!game.left[i]&&game.cash[i]>0&&game.stakes[i]==0){GuideCorners(new Rect(GuestCenter(i)-55,90,110,173),gold);break;}
         }else if(step==GuideStep.ChooseReserve){
             for(int i=0;i<3;i++)GuideCorners(ReserveRect(i),gold);
         }else if(step==GuideStep.ChooseTarget){

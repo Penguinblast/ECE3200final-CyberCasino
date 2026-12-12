@@ -52,12 +52,19 @@ internal sealed partial class PinballTable
             Round = Stacked ? new Rect(404, 60, 132, 25) : new Rect(508, 60, 468, 25);
         }
 
-        internal Rect Region(int index) => new Rect(readouts.x, readouts.y + index * 62, readouts.width, 54);
+        internal Rect Felt => new Rect(readouts.x - 6, readouts.y + 92, readouts.width + 12, 226);
+
+        internal Rect Region(int index)
+        {
+            const float inset = 42, gap = 8;
+            float width = (Felt.width - 2 * inset - 2 * gap) / 3f;
+            return new Rect(Felt.x + inset + index * (width + gap), Felt.y + 96, width, 65);
+        }
 
         internal Rect Guest(int index)
         {
             float width = (readouts.width - 8) * .5f;
-            return new Rect(readouts.x + index * (width + 8), readouts.y + 192, width, 130);
+            return new Rect(readouts.x + index * (width + 8), readouts.y + 3, width, 140);
         }
 
         internal Rect InspectionButton(bool purge)
@@ -101,13 +108,14 @@ internal sealed partial class PinballTable
             GUI.Label(layout.Status, StatusLabel(), heading);
             GUI.Label(layout.Round, F("Round {0}", roundNumber), heading);
             if (Event.current.type == EventType.Repaint) DrawBoard(layout.Cabinet);
+            PixelCasinoSkin.Draw(layout.Felt, "PokerFelt", ScaleMode.StretchToFill);
             DrawRegions(layout);
             DrawGuests(layout);
             bool inputEnabled = GUI.enabled;
             GUI.enabled = inputEnabled && !technique.Active;
             DrawControls(layout);
             GUI.enabled = inputEnabled;
-            DealerQteArt.Draw(new Rect(area.width * .5f - 195, 70, 390, 145), technique);
+            DealerQteArt.Draw(new Rect(layout.Bounds.width * .5f - 195, layout.Bounds.height * .5f - 72, 390, 145), technique);
         }
         finally { GUI.matrix = previous; }
     }
@@ -135,11 +143,13 @@ internal sealed partial class PinballTable
             Rect card = layout.Region(i);
             Color accent = RegionColors[i];
             bool landed = game.LandedRegion == region;
-            Fill(card, landed ? Color.Lerp(Slate, accent, .19f) : Slate);
-            Fill(new Rect(card.x, card.y, 3, card.height), accent);
-            GUI.Label(new Rect(card.x + 12, card.y + 4, card.width - 24, 23), F("{0} · {1}× return", RegionName(region), PinballGame.PayoutNumerator(region) / 10m), heading);
-            GUI.Label(new Rect(card.x + 12, card.y + 27, card.width - 24, 23),
-                    F("House net if hit: {0}", Signed(game.GetProjectedHouseNet(region))), body);
+            Fill(card, landed ? Color.Lerp(Slate, accent, .19f) : new Color(.08f, .16f, .15f, .72f));
+            Fill(new Rect(card.x, card.y, card.width, 2), accent);
+            GUI.Label(new Rect(card.x + 7, card.y + 5, card.width - 14, 25), RegionName(region), heading);
+            GUI.Label(new Rect(card.x + 7, card.y + 28, card.width - 14, 19),
+                $"{PinballGame.PayoutNumerator(region) / 10m:0.#}×", heading);
+            GUI.Label(new Rect(card.x + 7, card.y + 47, card.width - 14, 18),
+                T("House net") + " " + Signed(game.GetProjectedHouseNet(region)), body);
         }
     }
 
@@ -150,27 +160,29 @@ internal sealed partial class PinballTable
             GuestState guest = snapshot.Guests[i];
             Rect card = layout.Guest(i);
             float x = card.x + 12, y = card.y, width = card.width - 24;
-            Fill(card, Slate);
-            var portrait = new Rect(x, y + 5, 44, 51);
-            if (guest.Name == session.SeatName(PinballGame.AnchorId)) CasinoCharacterArt.DrawPortrait(portrait, CasinoCharacterArt.SpriteFor(session.SeatLook), true);
-            else CasinoCharacterArt.DrawGuestPortrait(portrait, guest.IdentityId);
-            GUI.Label(new Rect(x + 48, y + 7, width - 48, 23), guest.Name, heading);
-            GUI.Label(new Rect(x + 48, y + 32, width - 48, 21), F("Chip balance: {0}", guest.Chips), body);
+            var portrait = new Rect(card.center.x - 32, y - 3, 64, 105);
+            var actor = guest.Name == session.SeatName(PinballGame.AnchorId)
+                ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
+            CasinoCharacterArt.DrawPortrait(portrait, actor);
+            float alertHeight = Mathf.Clamp01((float)guest.Alertness / 100) * 53;
+            Fill(new Rect(portrait.xMax + 6, y + 14, 5, 53), Rail);
+            Fill(new Rect(portrait.xMax + 6, y + 67 - alertHeight, 5, alertHeight), Rose);
+            var cash = new Rect(portrait.xMax + 13, y + 65, 57, 37);
+            CasinoChipStack.DrawWallet(new Vector2(cash.x, cash.yMax - 10), guest.Chips, .72f);
+            if (cash.Contains(Event.current.mousePosition))
+                GUI.Label(new Rect(cash.x, cash.y - 18, cash.width, 18), guest.Chips.ToString(), body);
+            if (portrait.Contains(Event.current.mousePosition))
+                GUI.Label(new Rect(x, y + 2, width, 22), guest.Name, heading);
             PinballBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
-            GUI.Label(new Rect(x, y + 56, width, 21),
+            if (bet != null)
+                CasinoChipStack.Draw(new Vector2(x + 10, y + 132), bet.Amount, .6f);
+            GUI.Label(new Rect(x + 58, y + 127, width - 58, 21),
                 bet == null ? T("No wager") : F("{0} · {1} chips wagered", RegionName(bet.Region), bet.Amount), body);
-            decimal change = alertnessChanges[i];
-            string alertness = F("Alertness {0}/100", guest.Alertness.ToString("0.#"));
-            if (change != 0m) alertness += "  (" + change.ToString("+0.#;-0.#") + ")";
-            Color previous = GUI.contentColor;
-            if (change != 0m) GUI.contentColor = change > 0m ? Rose : Mint;
-            GUI.Label(new Rect(x, y + 79, width, 21), alertness, body);
-            GUI.contentColor = previous;
             var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
             if (settlement != null)
             {
                 long returned = settlement.Outcome == GuestRoundOutcome.Win ? (long)bet.Amount + settlement.ChipDelta : 0;
-                GUI.Label(new Rect(x, y + 102, width, 22), F("Received {0} · Net {1}", returned, Signed(settlement.ChipDelta)), body);
+                GUI.Label(new Rect(x, y + 152, width, 22), F("Received {0} · Net {1}", returned, Signed(settlement.ChipDelta)), body);
             }
         }
     }

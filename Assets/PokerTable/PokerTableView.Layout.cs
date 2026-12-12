@@ -318,10 +318,11 @@ namespace CyberCasino.Poker
                 BuildCard(root, "Upright hole card 2", 117, 62, 38, 54, true)
             };
             var money = Place(root, "Personal chip stacks", MoneyX, MoneyY, 87, 53);
-            var chips = new GameObject[30];
+            var chips = new GameObject[CasinoChipStack.Capacity];
             for (int i=0;i<chips.Length;i++) {
-                var chip = Block(money, "Chip " + i, (i / 10) * 24, 42 - (i % 10) * 4, 24, 15, Color.white);
-                chip.sprite = PixelCasinoSkin.Art(i / 10 == 0 ? "RedChip" : i / 10 == 1 ? "GoldChip" : "JadeChip");
+                Rect slot = CasinoChipStack.ChipRect(i);
+                var chip = Block(money, "Chip " + i, slot.x, slot.y, slot.width, slot.height, Color.white);
+                chip.sprite = CasinoChipStack.SpriteAt(i);
                 chips[i] = chip.gameObject;
             }
             var moneyInfo = Panel(root, "Chip hover amount", 122, 104, 123, 38, Edge, PanelFill);
@@ -362,14 +363,7 @@ namespace CyberCasino.Poker
         private static GameObject BuildChips(RectTransform parent, float x, float y, float scale)
         {
             var chips = Place(parent, "Chips", x, y, 48 * scale, 28 * scale);
-            for (int i = 0; i < 4; i++)
-            {
-                if (i < 3)
-                    Block(chips, "Red chip", 0, (13 - i * 4) * scale, 25 * scale, 15 * scale, Color.white).sprite =
-                        PixelCasinoSkin.Art("RedChip");
-                Block(chips, "Gold chip", 24 * scale, (16 - i * 4) * scale, 25 * scale, 15 * scale, Color.white).sprite =
-                    PixelCasinoSkin.Art("GoldChip");
-            }
+            CasinoChipStack.Render(chips.gameObject, 5);
             return chips.gameObject;
         }
 

@@ -26,10 +26,10 @@ internal static class PixelCasinoSkin
 
     internal static Texture2D Texture(string name)
     {
-        if (!textures.TryGetValue(name, out var texture))
+        if (!textures.TryGetValue(name, out var texture) || !texture)
         {
             texture = Resources.Load<Texture2D>("PixelCasino/" + name);
-            textures.Add(name, texture);
+            textures[name] = texture;
         }
         return texture;
     }
@@ -66,12 +66,12 @@ internal static class PixelCasinoSkin
     static Sprite Cell(string name, RectInt cell)
     {
         var key = (name, cell);
-        if (sprites.TryGetValue(key, out var sprite)) return sprite;
+        if (sprites.TryGetValue(key, out var sprite) && sprite) return sprite;
         var texture = Texture(name);
         if (!texture) return null;
         sprite = Sprite.Create(texture, new Rect(cell.x, texture.height - cell.yMax, cell.width, cell.height),
             new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
-        sprites.Add(key, sprite);
+        sprites[key] = sprite;
         return sprite;
     }
 

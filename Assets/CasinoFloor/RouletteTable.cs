@@ -46,7 +46,6 @@ internal sealed partial class RouletteTable
                 reservedName: ledger.SeatName(RouletteGame.AnchorId));
             motion.ParkBall();
             dial.UpdateRotor(motion.WheelAngle);
-            tableDial.UpdateRotor(motion.WheelAngle);
         }
         catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
         {
@@ -72,7 +71,6 @@ internal sealed partial class RouletteTable
         Close();
         motion.Dispose();
         dial.Dispose();
-        tableDial.Dispose();
     }
 
     internal bool TryLeave(bool authorizeFee) => !IsSpinning && !HasInspection &&
@@ -91,7 +89,6 @@ internal sealed partial class RouletteTable
         if (!IsSpinning || HasInspection) return;
         int? pocket = motion.Update(dt);
         dial.UpdateRotor(motion.WheelAngle);
-            tableDial.UpdateRotor(motion.WheelAngle);
         if (!pocket.HasValue) return;
 
         int spinId = game.RoundNumber;
@@ -118,15 +115,17 @@ internal sealed partial class RouletteTable
         try {
             CasinoFeedOverlay.Fill(new Rect(0,0,area.width,area.height),new Color(.035f,.065f,.08f,.98f));
             if(game==null){GUI.Label(new Rect(25,65,700,50),T(loadError),body);if(GUI.Button(new Rect(780,15,190,35),T("Return to lobby"),button))leave();return;}
-            float diameter=Mathf.Min(460f,area.height-115);
-            var wheel=new Rect((510-diameter)*.5f,45,diameter,diameter);
+            float diameter = Mathf.Min(285f, area.height - 255);
+            var wheel = new Rect(270 - diameter * .5f, 198, diameter, diameter);
+            var felt = new Rect(14, 151, area.width - 28, area.height - 202);
+            DrawSprite(PixelCasinoSkin.Art("PokerFelt") ?? tableFelt, felt);
             dial.Draw(wheel,motion,game.LastNumber,false);
             DrawWheelCues(wheel);
-            DrawTableScene(area.height);
+            DrawTableScene();
             var input=Event.current;
             if(!technique.Active&&!menu&&!HasInspection&&!session.Run.HasOffer&&HandleTableGesture(input.type,input.mousePosition,input.button,input.keyCode,wheel))input.Use();
-            DrawTrickPanel(area.height);
-            GUI.Label(new Rect(25,area.height-44,940,34),TableHint(),accent);
+            DrawTrickPanel();
+            GUI.Label(new Rect(25,area.height-43,940,26),TableHint(),accent);
             if(HasInspection)DrawInspectionPrompt(leave);
             else if(game.Snapshot.Failure!=null){GUI.Box(new Rect(260,150,480,170),"");GUI.Label(new Rect(290,177,420,45),L("手法被发现，接待结束","Tampering exposed — reception ended"),title);if(GUI.Button(new Rect(330,245,340,38),T("Return to lobby"),button))leave();}
             else if(receptionEnded && Time.unscaledTime>=payoutUntil && !session.Run.HasOffer)DrawReceptionPrompt(leave);

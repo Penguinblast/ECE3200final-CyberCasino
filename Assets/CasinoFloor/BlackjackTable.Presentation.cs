@@ -61,19 +61,19 @@ internal sealed partial class BlackjackTable
 
             const float gap = 14f;
             const float skillWidth = 410f;
-            const float guestTop = 302f;
-            float seatWidth = (right - 24f - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
-            var dealerArea = new Rect(24, 88, right - 24 - gap - skillWidth, 200);
+            const float guestTop = 82f;
+            const float seatInset = 84f;
+            float seatWidth = (area.width - 2 * seatInset - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
+            var dealerArea = new Rect(144, 345, right - 144 - gap - skillWidth - 94, 200);
             Rect? flightTarget = null;
-            PixelCasinoSkin.Draw(new Rect(8, 264, area.width - 16, area.height - 310), "PokerFelt", ScaleMode.StretchToFill);
-            DrawDealer(dealerArea, ref flightTarget);
-            DrawShoeControls(new Rect(dealerArea.xMax + gap, dealerArea.y, skillWidth, dealerArea.height));
+            PixelCasinoSkin.Draw(new Rect(28, 186, area.width - 56, area.height - 229), "PokerFelt", ScaleMode.StretchToFill);
             foreach (GuestState guest in snapshot.Guests)
             {
-                var guestArea = new Rect(24 + (guest.Seat - 1) * (seatWidth + gap), guestTop,
-                    seatWidth, area.height - guestTop - 65);
+                var guestArea = new Rect(seatInset + (guest.Seat - 1) * (seatWidth + gap), guestTop, seatWidth, 236);
                 DrawGuest(guest, guestArea, ref flightTarget);
             }
+            DrawDealer(dealerArea, ref flightTarget);
+            DrawShoeControls(new Rect(dealerArea.xMax + gap, dealerArea.y, skillWidth, dealerArea.height));
             DrawControls(area.width, area.height);
             if (flightTarget.HasValue && cardInFlight is CardFlight flight)
                 DrawFlyingCard(ShoeCardSlot(dealerArea), flightTarget.Value, flight.Face);
@@ -88,7 +88,6 @@ internal sealed partial class BlackjackTable
 
     void DrawDealer(Rect area, ref Rect? flightTarget)
     {
-        Fill(area, Felt);
         var dealerCards = new Rect(area.x + 20, area.y + 45, area.width - 190, 72);
         GUI.Label(new Rect(dealerCards.x, area.y + 8, dealerCards.width, 26), T("Dealer"), centered);
         DrawHand(dealerCards, game.VisibleDealerCards, game.DealerCardCount, VisibleDealerCount,
@@ -146,8 +145,7 @@ internal sealed partial class BlackjackTable
         int seatIndex = guest.Seat - 1;
         bool active = (CanDealNext ? NextRecipient()?.Seat : game.ActiveGuest?.Seat ?? highlightedSeat) == seatIndex;
         bool isWishGuest = guest.Id == wishGuestId && session.Tracks(BlackjackGame.AnchorId);
-        if (active) Fill(new Rect(area.x + 6, area.y + 3, area.width - 12, 95), new Color(.16f, .22f, .20f, .75f));
-        Fill(new Rect(area.x, area.y, area.width, 2), active ? Jade : isWishGuest ? Gold : Rule);
+        if (active || isWishGuest) Fill(new Rect(area.center.x - 34, area.y + 123, 68, 3), active ? Jade : Gold);
         var seat = game.Seats.FirstOrDefault(entry => entry.Seat == seatIndex);
         var seatResult = game.SeatSettlements.FirstOrDefault(entry => entry.Seat == seatIndex);
         float x = area.x + 12, w = area.width - 24;
@@ -155,21 +153,24 @@ internal sealed partial class BlackjackTable
         if (isWishGuest) name += " · " + T("Wish guest");
         var portrait = guest.Name == session.SeatName(BlackjackGame.AnchorId)
             ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
-        CasinoCharacterArt.DrawPortrait(new Rect(area.xMax - 95, area.y - 13, 67, 108), portrait);
+        CasinoCharacterArt.DrawPortrait(new Rect(area.center.x - 45, area.y - 5, 90, 131), portrait);
         float alert = Mathf.Clamp01((float)guest.Alertness / 100) * 78;
-        Fill(new Rect(area.xMax - 18, area.y, 5, 78), PixelCasinoSkin.Rule);
-        Fill(new Rect(area.xMax - 18, area.y + 78 - alert, 5, alert), PixelCasinoSkin.Alert);
-        GUI.Label(new Rect(x, area.y + 9, w, 24), name, accent);
-        GUI.Label(new Rect(x, area.y + 33, w, 22), GuestTraits(guest.Personality), body);
-        var cash = new Rect(x, area.y + 58, 85, 17);
-        int chipCount = Mathf.Clamp(Mathf.CeilToInt(guest.Chips / 30f), 0, 20);
-        for (int chip = 0; chip < chipCount; chip++)
-            Fill(new Rect(cash.x + chip / 5 * 16, cash.yMax - chip % 5 * 3, 13, 3), chip % 2 == 0 ? Gold : Rose);
+        Fill(new Rect(area.center.x + 51, area.y, 5, 78), PixelCasinoSkin.Rule);
+        Fill(new Rect(area.center.x + 51, area.y + 78 - alert, 5, alert), PixelCasinoSkin.Alert);
+        if (new Rect(area.center.x - 45, area.y - 5, 90, 131).Contains(Event.current.mousePosition))
+        {
+            GUI.Label(new Rect(area.center.x - 169, area.y + 10, 124, 24), name, accent);
+            GUI.Label(new Rect(area.center.x - 169, area.y + 34, 124, 22), GuestTraits(guest.Personality), body);
+        }
+        var cash = new Rect(area.center.x + 61, area.y + 93, 66, 40);
+        CasinoChipStack.DrawWallet(new Vector2(cash.x, cash.yMax - 12), guest.Chips, .82f);
         if (cash.Contains(Event.current.mousePosition))
-            GUI.Label(new Rect(cash.xMax, cash.y - 7, 140, 25), F("Chip balance: {0}", guest.Chips), body);
+            GUI.Label(new Rect(cash.x, cash.y - 25, 140, 25), F("Chip balance: {0}", guest.Chips), body);
+        if (seat != null)
+            CasinoChipStack.Draw(new Vector2(area.center.x + 84, area.y + 177), seat.CommittedWager, .7f);
         string wager = seat != null ? F("Wagers: {0} chips", seat.CommittedWager) : T(guest.HasLeft ? "Left the table" : "No wager");
         if (recorded && seatResult != null) wager = F("{0} · Net {1}", wager, Signed(seatResult.ChipDelta));
-        GUI.Label(new Rect(x, area.y + 77, w, 22), wager, body);
+        GUI.Label(new Rect(x, area.y + 130, w, 20), wager, centered);
         if (seat == null || seat.Cards.Count == 0) return;
 
         bool split = seat.Hands.Count == 2;
@@ -182,17 +183,17 @@ internal sealed partial class BlackjackTable
             if (split || activeHand || hand.IsDoubled)
             {
                 if (activeHand)
-                    Fill(new Rect(handX, area.y + 101, handWidth, 2), Jade);
+                    Fill(new Rect(handX, area.y + 154, handWidth, 2), Jade);
                 string label = split || activeHand ? F("Hand {0} · Bet {1}", index + 1, hand.Wager) : T("Doubled wager");
-                GUI.Label(new Rect(handX, area.y + 101, handWidth, 20), label, centered);
+                GUI.Label(new Rect(handX, area.y + 151, handWidth, 18), label, centered);
             }
 
-            var cardArea = new Rect(handX, area.y + 123, handWidth, 58);
+            var cardArea = new Rect(handX, area.y + 171, handWidth, 53);
             DrawHand(cardArea, hand.Cards, hand.Cards.Count, hand.Cards.Count, seatIndex, index, split, ref flightTarget);
             string value = hand.Cards.Count == 1 ? T("Waiting for card") : HandLabel(hand.Value);
-            GUI.Label(new Rect(handX, area.y + 181, handWidth, 22), value, centered);
+            GUI.Label(new Rect(handX, area.y + 224, handWidth, 22), value, centered);
             if (activeHand)
-                GUI.Label(new Rect(handX, area.y + 203, handWidth, 24), T(GuestActionLabel(game.PendingDeal)), centered);
+                GUI.Label(new Rect(handX, area.y + 239, handWidth, 24), T(GuestActionLabel(game.PendingDeal)), centered);
             var result = game.Settlements.FirstOrDefault(entry => entry.Seat == seatIndex && entry.HandIndex == index);
             if (recorded && result != null)
             {
@@ -200,7 +201,7 @@ internal sealed partial class BlackjackTable
                 centered.normal.textColor = result.ChipDelta > 0 ? Jade : result.ChipDelta < 0 ? Rose : Paper;
                 string caption = split ? OutcomeLabel(result.Outcome) + " · " + Signed(result.ChipDelta) :
                     F("{0} · Net {1}", OutcomeLabel(result.Outcome), Signed(result.ChipDelta));
-                GUI.Label(new Rect(handX, area.y + 203, handWidth, 24), caption, centered);
+                GUI.Label(new Rect(handX, area.y + 239, handWidth, 24), caption, centered);
                 centered.normal.textColor = previous;
             }
         }
@@ -237,20 +238,8 @@ internal sealed partial class BlackjackTable
 
     void DrawCard(Rect card, Card? face, bool compact = false)
     {
-        Fill(card, Paper);
-        if (!face.HasValue)
-        {
-            Fill(new Rect(card.x + 2, card.y + 2, card.width - 4, card.height - 4), Rule);
-            Fill(new Rect(card.x + 6, card.y + 6, card.width - 12, card.height - 12), Slate);
-            Fill(new Rect(card.center.x - 3, card.center.y - 7, 6, 14), Gold);
-            return;
-        }
-
-        Card value = face.Value;
-        GUIStyle style = compact ? smallCardFace : cardFace;
-        style.normal.textColor = value.Suit == 1 || value.Suit == 2 ? RedSuit : Ink;
-        GUI.Label(new Rect(card.x + 2, card.y + 2, card.width - 4, 22), RankLabel(value), style);
-        GUI.Label(new Rect(card.x + 2, card.y + card.height * .43f, card.width - 4, 22), Suits[value.Suit], style);
+        PixelCasinoSkin.DrawCard(card, face.HasValue ? RankLabel(face.Value) : null,
+            face.HasValue ? face.Value.Suit : 0);
     }
 
     void DrawFlyingCard(Rect origin, Rect target, Card? face)
@@ -289,7 +278,6 @@ internal sealed partial class BlackjackTable
 
     void DrawShoeControls(Rect area)
     {
-        Fill(area, Slate);
         float x = area.x + 14;
         if (game.Phase == BlackjackPhase.Betting || recorded || HasInspection)
         {

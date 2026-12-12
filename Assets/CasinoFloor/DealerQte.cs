@@ -18,7 +18,11 @@ internal sealed class DealerQte
     internal bool Balancing => Active && mode == QtePattern.Balance;
     internal float Level => balance;
     internal float ControlProgress => steady / .38f;
-    internal bool Tapping => mode == QtePattern.Tap || mode == QtePattern.Advanced && Index == 1;
+    internal bool Tapping => TapsRequired(Index) == 3;
+    internal int TapsCompleted => taps;
+    internal int TapsRequired(int step) => mode == QtePattern.Tap || mode == QtePattern.Advanced && step == 1 ? 3 : 1;
+    internal bool IsHoldStep(int step) => holdLast && step == Count - 1;
+    internal bool IsPrecisionStep(int step) => precision > 0 && step == Count - 1;
 
     Action afterSuccess;
     Func<QteResult, int, bool> complete;
@@ -36,8 +40,8 @@ internal sealed class DealerQte
     internal char Key(int index) => sequence[index];
     internal float TimeFraction => duration > 0 ? Mathf.Clamp01(remaining / duration) : 0;
     internal float Progress => Active && leading ? 1f : TimeFraction;
-    internal bool NeedsHold => holdLast && Index == Count - 1;
-    internal bool Precise => precision > 0 && Index == Count - 1;
+    internal bool NeedsHold => IsHoldStep(Index);
+    internal bool Precise => IsPrecisionStep(Index);
     internal bool InWindow => Precise && remaining <= precision;
     internal float HoldProgress => Mathf.Clamp01(heldFor / HoldTime);
     internal bool leading => lead > 0;
@@ -208,7 +212,7 @@ internal sealed class DealerQte
     internal string Hint => !Active ? ResultText :
         leading ? Local("准备", "GET READY") :
         Balancing ? Local("按住 K 加速，松开减速", "HOLD K TO RISE · RELEASE TO FALL") :
-        Tapping ? Local("连点三次", "TAP THREE TIMES") + $"  {taps}/3" :
+        Tapping ? Local("连点", "REPEAT") :
         NeedsHold ? Local("长按", "HOLD") + $"  {Key(Index)}  {Mathf.RoundToInt(HoldProgress * 100)}%" :
         Precise ? (InWindow ? Local("现在按", "NOW") : Local("等待绿区", "WAIT FOR GREEN")) :
         Local("短按", "TAP") + $"  {Key(Index)}";

@@ -69,6 +69,20 @@ public static class DealerQteVerification
         Advance(state, .31f, 1, 1);
         Advance(state, .2f, 0, 1);
         Check(Active(state), "Holding does not count as repeated presses");
+        var art = type.Assembly.GetType("DealerQteArt");
+        const BindingFlags artMembers = BindingFlags.Static | BindingFlags.NonPublic;
+        Check((int)art.GetMethod("KeycapCount", artMembers).Invoke(null, new[] { state }) == 3,
+            "Triple tap displays three separate keycaps");
+        var readKeycap = art.GetMethod("Keycap", artMembers);
+        Color ColorOf(int index)
+        {
+            object[] args = { state, index, null, null, null, null };
+            readKeycap.Invoke(null, args);
+            Check((char)args[2] == 'J', "Repeated caps show the same letter");
+            return (Color)args[3];
+        }
+        Check(ColorOf(0) == (Color)art.GetField("Green", artMembers).GetValue(null), "First tap lights the first cap");
+        Check(ColorOf(1) == (Color)art.GetField("Repeat", artMembers).GetValue(null), "Next tap uses the repeat color");
         Advance(state, .1f, 1, 1);
         Advance(state, .1f, 1, 1);
         Check(!Active(state) && Step(state) == 1, "Three presses complete a tapping step");
