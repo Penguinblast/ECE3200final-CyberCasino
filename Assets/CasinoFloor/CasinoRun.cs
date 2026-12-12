@@ -158,7 +158,8 @@ internal sealed class CasinoRun
     {
         if (id == UpgradeId.FieldCommission || id == UpgradeId.ProfitShare) return true;
         bool poker = table == "table.poker" || table == "table.vip";
-        bool live = poker || table == "table.blackjack" || table == "table.duckrace" || table == "table.pinball";
+        bool live = poker || table == "table.blackjack" || table == "table.duckrace" || table == "table.pinball" ||
+            table == NeonShuttleGame.AnchorId;
         switch (id)
         {
             case UpgradeId.FastInjection: return poker || table == "table.blackjack";

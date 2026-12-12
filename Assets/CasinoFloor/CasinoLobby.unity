@@ -2170,3 +2170,43 @@ MonoBehaviour:
   displayName: Black-market merchant
   dealerPosition: {fileID: 0}
   hitSize: {x: 1.3, y: 1.75}
+--- !u!1 &1000520
+GameObject:
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1000521}
+  - component: {fileID: 1000522}
+  - component: {fileID: 1000523}
+  m_Layer: 0
+  m_Name: Neon Shuttle
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &1000521
+Transform:
+  m_GameObject: {fileID: 1000520}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 24.35, y: -19.25, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!212 &1000522
+SpriteRenderer:
+  m_GameObject: {fileID: 1000520}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_SortingLayerID: 0
+  m_SortingOrder: 234
+  m_Sprite: {fileID: 21300000, guid: 5116f74d705b40e99a346ef6c0ee7eb2, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_WasSpriteAssigned: 1
+--- !u!114 &1000523
+MonoBehaviour:
+  m_GameObject: {fileID: 1000520}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
+  m_Name:
+  anchorId: table.neonshuttle
+  displayName: Neon Shuttle
+  dealerPosition: {fileID: 0}
+  hitSize: {x: 3.5, y: 2.16667}

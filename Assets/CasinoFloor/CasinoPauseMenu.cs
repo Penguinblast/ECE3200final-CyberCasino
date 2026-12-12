@@ -216,6 +216,10 @@ internal sealed class CasinoPauseMenu
             case "table.pinball":
                 return Localize("Launch the ball and let it fall through the board. The slot where it lands determines the payout. Any available intervention appears beside the board.",
                     "发射弹珠，让它沿球台落下。最终落入的槽位决定赔付。可用干预会显示在球台旁。");
+            case NeonShuttleGame.AnchorId:
+                return Localize(
+                    "Lock the wagers, then start the shuttle. Three guests automatically cash out at their own target gates. Gates pay 1.25×, 1.80×, 3.00× and 5.00×. A closed gate ends the ride and locked returns are kept. Delay Gate works during the three-second countdown. Force Close guarantees a closure during the crossing. Each skill can be used once per round, on different gates. An inspection pauses the shuttle. Purge to resume or confirm tampering to void the round.",
+                    "锁定下注后发车。三位赌客各自到达目标关时自动兑现。四关倍率为 1.25×、1.80×、3.00×、5.00×。闸门关闭会结束行程，已锁定的返还仍有效。发车倒计时可延迟闸机，行驶时可强制落闸。两种技能各限一次，须用在不同关卡。核查会暂停车辆，清痕后继续，确认作弊则整局作废。");
             case "table.slots":
                 return Localize("Guests play automatically while the machine is active. Adjust the house edge and use unlocked skills from the machine panel.",
                     "机器营业时，赌客会自动游玩。可在机器面板调节赌场优势，并使用已解锁的技能。");

@@ -109,7 +109,7 @@ public sealed partial class CasinoConsole
     }
 
     public void Draw(CasinoSession session, string panel, CasinoAnchor table, string zone, bool playPaused, Action back, Action openPractice, Action openSettings,
-        Action<Rect> drawRoulette, Action<Rect> drawBlackjack, Action<Rect> drawDuckRace, Action<Rect> drawPinball)
+        Action<Rect> drawRoulette, Action<Rect> drawBlackjack, Action<Rect> drawDuckRace, Action<Rect> drawPinball, Action<Rect> drawNeonShuttle)
     {
         float scale = Scale;
         if (session == null || scale <= 0) return;
@@ -130,6 +130,7 @@ public sealed partial class CasinoConsole
             else if (panel == BlackjackTable.PanelId) drawBlackjack(BlackjackArea(width, height));
             else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
+            else if (panel == NeonShuttleTable.PanelId) drawNeonShuttle(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
             else if (zone == "lobby") DrawSlotQuickControls(session.SlotMachine, width);
@@ -396,8 +397,17 @@ public sealed partial class CasinoConsole
         Text(new Rect(366, 361, 600, 38), session.WishTier + "   /   " + trust, 16, Mist);
         if (!session.WishActive)
         {
-            if (Button(new Rect(366, 433, 285, 52), "Accept offering", tint, true)) session.AcceptWish();
-            if (Button(new Rect(667, 433, 300, 52), "Call next visitor", Mist)) session.NextVisitor();
+            if (Button(new Rect(366, 404, 285, 39), "Accept offering", tint, true)) session.AcceptWish();
+            else if (Button(new Rect(667, 404, 300, 39), "Call next visitor", Mist)) session.NextVisitor();
+
+            if (!session.WishActive)
+            {
+                Fill(new Rect(366, 452, 600, 45), Slate);
+                Text(new Rect(381, 453, 340, 43), T("Neon Shuttle") + " / " + T(session.NeonShuttleWishAction),
+                    15, Paper, false, TextAnchor.MiddleLeft, true);
+                if (Button(new Rect(729, 452, 237, 45), "Book Neon Shuttle", tint))
+                    session.TryAcceptNeonShuttleWish();
+            }
         }
         else
         {

@@ -7,14 +7,14 @@ public sealed partial class CasinoSession
     [Serializable]
     sealed class RoundRecord
     {
-        public string table, contract, wish;
+        public string table, contract, wish, wishAction;
         public long house, player;
         public int startProgress, progress, goal, paid, xp, trust, threshold, nextOffering;
     }
 
     static bool IsMonitored(string table) => table == "table.poker" || table == "table.vip" ||
         table == BlackjackGame.AnchorId || table == RouletteGame.AnchorId ||
-        table == DuckRaceGame.AnchorId || table == PinballGame.AnchorId;
+        table == DuckRaceGame.AnchorId || table == PinballGame.AnchorId || table == NeonShuttleGame.AnchorId;
 
     internal string ContractScope(int choice)
     {
@@ -24,7 +24,8 @@ public sealed partial class CasinoSession
             case Objective.ArcadeProfit: return T("Duck Race") + " / " + T("Pinball");
             case Objective.RouletteProfit: return T("Roulette");
             case Objective.MirrorWishes: return Local("镜子指定的赌桌", "The table named in each wish");
-            case Objective.CleanRound: return Local("德州、VIP、二十一点、轮盘、赛鸭、弹珠", "Poker, VIP, Blackjack, Roulette, Ducks, Pinball");
+            case Objective.CleanRound: return Local("德州、VIP、二十一点、轮盘、赛鸭、弹珠、霓虹穿梭",
+                "Poker, VIP, Blackjack, Roulette, Ducks, Pinball, Neon Shuttle");
             case Objective.LuckyGuests: return Local("有稀有结果的赌桌", "Tables with signature results");
             case Objective.NetProfit: return Local("全部赌桌与老虎机", "All tables and slot machines");
             default: return Local("所有主动结算的赌桌", "All manually settled tables");
@@ -68,8 +69,14 @@ public sealed partial class CasinoSession
                 T(r.contract) + "   " + r.startProgress + " → " + r.progress + " / " + r.goal +
                 (r.paid > 0 ? Local("   已结账 ", "   Paid ") + "+" + r.paid + " cr  +" + r.xp + " XP" : ""));
             if (!string.IsNullOrEmpty(r.wish))
-                summary += "\n" + T(r.wish) + Local(" 愿望兑现   信任 ", " · Wish granted   Trust ") + (r.trust - 1) + " → " + r.trust +
-                    " / " + r.threshold + Local("   下次供奉 ", "   Next offering ") + r.nextOffering + " cr";
+            {
+                bool hasWishAction = !string.IsNullOrEmpty(r.wishAction);
+                string outcome = hasWishAction ? " · " + F("Wish fulfilled at {0} · {1}", T(TableName(r.table)), T(r.wishAction))
+                    : Local(" 愿望兑现", " · Wish granted");
+                summary += "\n" + T(r.wish) + outcome + (hasWishAction ? "\n" : "   ") +
+                    Local("信任 ", "Trust ") + (r.trust - 1) + " → " + r.trust + " / " + r.threshold +
+                    Local("   下次供奉 ", "   Next offering ") + r.nextOffering + " cr";
+            }
             return summary;
         }
     }

@@ -244,7 +244,8 @@ internal sealed class CasinoRewardView
         {
             case UpgradeId.FastInjection: return T("Poker / VIP") + " / " + T("Blackjack");
             case UpgradeId.CooldownCircuit: return T("Poker / VIP");
-            case UpgradeId.EmergencyPurge: return Chinese ? "扑克、VIP、二十一点、赛鸭、弹珠" : "Poker, VIP, Blackjack, Ducks, Pinball";
+            case UpgradeId.EmergencyPurge: return Chinese ? "扑克、VIP、二十一点、赛鸭、弹珠、霓虹穿梭"
+                : "Poker, VIP, Blackjack, Ducks, Pinball, Neon Shuttle";
             case UpgradeId.NoiseProtocol: return Chinese ? "有暴露风险的主动干预" : "Interventions with skill exposure";
             case UpgradeId.MirrorTip: return T("Wishing mirror");
             case UpgradeId.PerformanceBonus: return T("Manager's office");
