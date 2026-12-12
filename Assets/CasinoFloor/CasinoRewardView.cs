@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using static CasinoLanguage;
 
-internal sealed class CasinoRewardView
+internal sealed partial class CasinoRewardView
 {
     static readonly Color Ink = PixelCasinoSkin.Ink;
     static readonly Color Slate = PixelCasinoSkin.Slate;
@@ -79,6 +79,10 @@ internal sealed class CasinoRewardView
                 Scope = Label(root, "Supported tables", 16, 90, 270, 24, 14, Mist),
                 Change = Label(root, "Numerical change", 16, 119, 268, 69, 17, Paper),
             };
+            item.Title.resizeTextForBestFit = item.Change.resizeTextForBestFit = true;
+            item.Title.resizeTextMinSize = item.Change.resizeTextMinSize = 13;
+            item.Title.resizeTextMaxSize = 24;
+            item.Change.resizeTextMaxSize = 17;
             item.Pick = MakeButton(root, "Upgrade choice " + i, 15, 196, 270, 40, Jade, Ink,
                 () => claim(item.Id), out _);
             cards[i] = item;
@@ -96,6 +100,7 @@ internal sealed class CasinoRewardView
         MakeButton(nextLayout, "Choose next table", 30, 376, 346, 58, Jade, Ink, nextTable, out _);
         continueButton = MakeButton(nextLayout, "Play this table again", 393, 376, 277, 58, Slate, Paper, sameTable, out _);
         withdrawButton = MakeButton(nextLayout, "Extract and end run", 686, 376, 282, 58, Gold, Ink, withdraw, out _);
+        InitPayout(panel);
         host.SetActive(false);
     }
 
@@ -105,15 +110,26 @@ internal sealed class CasinoRewardView
         if (!visible)
         {
             if (input != null && input.activeSelf) input.SetActive(false);
+            EndPayout();
             previousRun = null;
             return;
         }
 
         EnsureInput();
         var run = session.Run;
+        if (!claimed.HasValue && session.PayoutPending)
+        {
+            session.PayoutPending = false;
+            BeginPayout(session);
+        }
+        if (payoutRoot.gameObject.activeSelf && AnimatePayout()) return;
         bool chinese = Chinese;
         if (ReferenceEquals(run, previousRun) && ReferenceEquals(run.choices, previousChoices) &&
-            previousClaim == claimed && previousChinese == chinese) return;
+            previousClaim == claimed && previousChinese == chinese)
+        {
+            if (!claimed.HasValue) HoverCards(run);
+            return;
+        }
         previousRun = run;
         previousChoices = run.choices;
         previousClaim = claimed;
@@ -126,8 +142,19 @@ internal sealed class CasinoRewardView
         timerNotice.text = T("Contract timer paused");
         options.SetActive(!claimed.HasValue);
         destinations.SetActive(claimed.HasValue);
-        if (claimed.HasValue) RenderClaim(run, claimed.Value, canContinue);
-        else RenderChoices(run);
+        if (claimed.HasValue)
+        {
+            RenderClaim(run, claimed.Value, canContinue);
+            if (run.CanWithdraw)
+                Caption(withdrawButton).text = (Chinese ? "撤离  +" : "Extract  +") + session.ExtractionBonus;
+        }
+        else
+        {
+            RenderChoices(run);
+            hovered = null;
+            foreach (var card in cards) card.Root.localScale = Vector3.one;
+            HoverCards(run);
+        }
         subtitle.text = session.RoundReceipt;
     }
 
@@ -147,7 +174,7 @@ internal sealed class CasinoRewardView
         heading.text = T("Choose your next upgrade");
         rerollButton.gameObject.SetActive(run.CanReroll);
         Caption(rerollButton).text = T("Free reroll");
-        rerollUsed.text = run.rerollUsed ? T("Free reroll used") : "";
+        rerollUsed.text = !run.CanReroll && run.rerollUsed ? T("Free reroll used") : "";
 
         int count = run.choices.Length;
         float first = (1000 - (count * 300 + (count - 1) * 20)) * .5f;
@@ -161,15 +188,15 @@ internal sealed class CasinoRewardView
             bool cash = card.Id == UpgradeId.Cash;
             var upgrade = cash ? null : CasinoRun.Upgrades[(int)card.Id];
             int rank = cash ? 0 : run.Rank(card.Id);
-            Color accent = cash ? Gold : TrackColor(upgrade.Track);
+            Color accent = cash ? Gold : RarityColor(CasinoRun.Rarity(card.Id));
             card.Accent.color = card.Track.color = card.Pick.image.color = accent;
-            card.Icon.sprite = PixelCasinoSkin.Icon(cash ? 5 : upgrade.Track == UpgradeTrack.Speed ? 3 :
-                upgrade.Track == UpgradeTrack.Stability ? 4 : 5);
-            card.Track.text = T(cash ? "One-time reward" : TrackLabel(upgrade.Track));
+            int track = cash ? 0 : CasinoRun.Track(card.Id);
+            card.Icon.sprite = PixelCasinoSkin.Icon(track == 1 ? 3 : track == 2 ? 4 : 5);
+            card.Track.text = cash ? T("One-time reward") : TrackLabel(track) + "   /   " + RarityLabel(CasinoRun.Rarity(card.Id));
             card.Title.text = cash ? T("Spare credits") : F("{0}  {1}", T(upgrade.Title), RomanRank(rank + 1));
             card.Scope.text = Scope(card.Id);
             card.Change.text = cash ? F("Gain {0} cr now", CasinoRun.CashAward) :
-                F("{0} → {1}", Effect(upgrade, rank), Effect(upgrade, rank + 1));
+                run.Describe(card.Id);
             Caption(card.Pick).text = T(cash ? "Collect" : "Choose");
         }
     }
@@ -180,7 +207,7 @@ internal sealed class CasinoRewardView
         bool cash = id == UpgradeId.Cash;
         var upgrade = cash ? null : CasinoRun.Upgrades[(int)id];
         int rank = cash ? 0 : run.Rank(id);
-        Color accent = cash ? Gold : TrackColor(upgrade.Track);
+        Color accent = cash ? Gold : RarityColor(CasinoRun.Rarity(id));
         pickedAccent.color = pickedTitle.color = accent;
         pickedTitle.text = cash ? T("Spare credits") : F("{0}  {1}", T(upgrade.Title), RomanRank(rank));
         pickedEffect.text = cash ? F("Collected {0} cr", CasinoRun.CashAward) : Effect(upgrade, rank);
@@ -242,9 +269,16 @@ internal sealed class CasinoRewardView
     {
         switch (id)
         {
-            case UpgradeId.FastInjection: return T("Poker / VIP") + " / " + T("Blackjack");
+            case UpgradeId.ContractClock: return T("Manager's office");
+            case UpgradeId.TrustBond: return T("Wishing mirror");
+            case UpgradeId.FastInjection:
+            case UpgradeId.QuickStart:
+            case UpgradeId.TurboBurst: return Chinese ? "扑克、VIP、二十一点、三骰" : "Poker, VIP, Blackjack, Dice";
+            case UpgradeId.Decoy:
+            case UpgradeId.QuietPay: return Chinese ? "受监控的赌桌" : "Monitored tables";
             case UpgradeId.CooldownCircuit: return T("Poker / VIP");
             case UpgradeId.EmergencyPurge: return Chinese ? "扑克、VIP、二十一点、赛鸭、弹珠" : "Poker, VIP, Blackjack, Ducks, Pinball";
+            case UpgradeId.GhostSignal:
             case UpgradeId.NoiseProtocol: return Chinese ? "有暴露风险的主动干预" : "Interventions with skill exposure";
             case UpgradeId.MirrorTip: return T("Wishing mirror");
             case UpgradeId.PerformanceBonus: return T("Manager's office");
@@ -255,8 +289,27 @@ internal sealed class CasinoRewardView
     internal static string Effect(CasinoUpgrade upgrade, int rank) => upgrade.Id == UpgradeId.ProfitShare
         ? F(upgrade.Format, upgrade.Value(rank), CasinoRun.ProfitCap(rank)) : F(upgrade.Format, upgrade.Value(rank));
     static string RomanRank(int rank) => rank == 1 ? "I" : rank == 2 ? "II" : "III";
-    static string TrackLabel(UpgradeTrack track) => track == UpgradeTrack.Speed ? "Speed" :
-        track == UpgradeTrack.Stability ? "Stability" : "Income";
-    static Color TrackColor(UpgradeTrack track) => track == UpgradeTrack.Speed ? Jade :
-        track == UpgradeTrack.Stability ? Mist : Gold;
+    static string TrackLabel(int track) => track == 1 ? (Chinese ? "技术" : "Tech") :
+        track == 2 ? (Chinese ? "潜行" : "Stealth") : track == 3 ? (Chinese ? "命运" : "Fate") : T("Income");
+
+    static string RarityLabel(int tier) => tier == 3 ? (Chinese ? "传奇" : "Legendary") :
+        tier == 2 ? (Chinese ? "史诗" : "Epic") : tier == 1 ? (Chinese ? "稀有" : "Rare") : (Chinese ? "普通" : "Common");
+
+    static Color RarityColor(int tier) => tier == 3 ? Gold : tier == 2 ? new Color32(213, 157, 255, 255) :
+        tier == 1 ? new Color32(112, 203, 255, 255) : Paper;
+
+    Card hovered;
+    void HoverCards(CasinoRun run)
+    {
+        Card current = null;
+        foreach (var card in cards)
+            if (card.Root.gameObject.activeInHierarchy && card.Id != UpgradeId.Cash &&
+                RectTransformUtility.RectangleContainsScreenPoint(card.Root, Input.mousePosition))
+                current = card;
+        if (current == hovered) return;
+        hovered = current;
+        foreach (var card in cards)
+            card.Root.localScale = Vector3.one * (card == current ? 1.035f : 1f);
+        timerNotice.text = current == null ? T("Contract timer paused") : run.Synergy(current.Id);
+    }
 }

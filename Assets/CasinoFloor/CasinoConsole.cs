@@ -321,7 +321,7 @@ public sealed partial class CasinoConsole
             Fill(new Rect(1, 91, w - 2, 1), Rule);
             if (market)
             {
-                DrawMarket();
+                DrawMarket(session);
                 return;
             }
             Fill(new Rect(335, 92, 1, h - 92), Rule);
@@ -332,17 +332,52 @@ public sealed partial class CasinoConsole
         finally { GUI.EndGroup(); }
     }
 
-    void DrawMarket()
+    CasinoSession.Supply selectedSupply;
+
+    void DrawMarket(CasinoSession session)
     {
-        Fill(new Rect(499, 92, 1, 425), Rule);
-        Text(new Rect(28, 112, 442, 42), "Buy items", 23, Gold, true);
-        Text(new Rect(528, 112, 442, 42), "Sell items", 23, Jade, true);
-        Fill(new Rect(28, 164, 444, 303), Slate);
-        Fill(new Rect(528, 164, 444, 303), Slate);
-        Text(new Rect(44, 175, 412, 278), "No items available", 18, Mist, false, TextAnchor.MiddleCenter);
-        Text(new Rect(544, 175, 412, 278), "No items to sell", 18, Mist, false, TextAnchor.MiddleCenter);
+        Fill(new Rect(431, 92, 1, 420), Rule);
+        Text(new Rect(29, 103, 220, 37), Chinese ? "黑市货架" : "Supplies", 18, Gold, true);
+        Text(new Rect(310, 103, 90, 37), Chinese ? "持有" : "Owned", 15, Mist, false, TextAnchor.MiddleRight);
+        float y = 149;
+        foreach (var item in CasinoSession.MarketStock)
+        {
+            var rect = new Rect(28, y, 376, 58);
+            if (GUI.Button(rect, GUIContent.none, hitArea)) selectedSupply = item;
+            bool selected = item == selectedSupply;
+            Fill(rect, selected || rect.Contains(Event.current.mousePosition) ? Rule : Ink);
+            if (selected) Fill(new Rect(rect.x, rect.y, 4, rect.height), Jade);
+            Text(new Rect(48, y, 210, 58), CasinoSession.SupplyName(item), 18, selected ? Jade : Paper, true);
+            Text(new Rect(258, y, 78, 58), CasinoSession.Price(item).ToString(), 16, Gold, true, TextAnchor.MiddleRight);
+            Text(new Rect(343, y, 45, 58), "×" + session.Stock(item), 16, Mist, false, TextAnchor.MiddleRight);
+            y += 68;
+        }
+
+        int owned = session.Stock(selectedSupply);
+        int price = CasinoSession.Price(selectedSupply);
+        string locked = session.SupplyLock(selectedSupply);
+        Text(new Rect(465, 133, 490, 52), CasinoSession.SupplyName(selectedSupply), 28, Paper, true);
+        Text(new Rect(465, 188, 480, 66), session.SupplyEffect(selectedSupply), 18, Jade, false, TextAnchor.MiddleLeft, true);
+        Text(new Rect(465, 268, 480, 34), (Chinese ? "库存  " : "In stock  ") + owned + " / " + CasinoSession.SupplyLimit, 17, Mist);
+        Fill(new Rect(465, 317, 496, 1), Rule);
+        bool full = owned >= CasinoSession.SupplyLimit;
+        string buy = full ? (Chinese ? "已满" : "Full") : (Chinese ? "买入   " : "Buy   ") + price;
+        if (MarketButton(new Rect(465, 349, 240, 50), buy, Gold, !full && session.Credits >= price))
+            session.TradeSupply(selectedSupply, true);
+        if (MarketButton(new Rect(721, 349, 240, 50), (Chinese ? "卖出   " : "Sell   ") + price / 2,
+            Mist, owned > 0 && session.Credits <= int.MaxValue - price / 2))
+            session.TradeSupply(selectedSupply, false);
+        if (MarketButton(new Rect(465, 416, 496, 52), locked == "" ? (Chinese ? "使用" : "Use") : locked,
+            Jade, owned > 0 && locked == ""))
+            session.UseSupply(selectedSupply);
     }
 
+    bool MarketButton(Rect rect, string label, Color accent, bool enabled)
+    {
+        if (enabled) return Button(rect, label, accent, accent != Mist);
+        DrawButton(rect, label, accent, enabled: false);
+        return false;
+    }
     void DrawMirror(CasinoSession session)
     {
         Color tint = Jade;
@@ -364,7 +399,7 @@ public sealed partial class CasinoConsole
         Fill(new Rect(366, 267, 601, 1), Rule);
         Metric(366, 280, 231, session.WishActive ? "OFFERING RECEIVED" : "COIN OFFERING", F("{0} cr", session.Offering), Gold);
         Metric(643, 280, 314, "BELIEF", session.VisitorBelieves ? "Believer" : "Testing the mirror", tint);
-        string trust = F("{0} wishes granted   /   Belief at {1}", session.VisitorSuccesses, session.TrustNeeded);
+        string trust = (Chinese ? "信任 " : "Trust ") + session.VisitorSuccesses + " / " + session.TrustNeeded;
         Text(new Rect(366, 361, 600, 38), session.WishTier + "   /   " + trust, 16, Mist);
         if (!session.WishActive)
         {

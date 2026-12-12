@@ -33,8 +33,14 @@ public static class EconomyReceptionVerification {
   Check(s.RecordPokerHand("a","table.poker",40,false,false,false)&&!Offer(s),"One hand must not end a reception");Check(s.RecordPokerHand("b","table.poker",60,false,false,false)&&!Offer(s),"Keep playing under profit target");
   var loaded=Session(path);Check(loaded.HouseProfit==100&&!Offer(loaded),"Pending reception persists");Check(loaded.RecordPokerHand("c","table.poker",100,false,false,false)&&Offer(loaded),"Reward exactly at cumulative goal");Check(loaded.Credits>=32,"Reception salary paid once");Check(loaded.HouseProfit==200&&!loaded.RecordPokerHand("c","table.poker",100,false,false,false),"Ledger idempotence");
   var departure=Session(Path.Combine(Path.GetTempPath(),"departure-"+Guid.NewGuid()+".json"));Check(departure.RecordPokerHand("leave","table.poker",5,false,false,false,true)&&Offer(departure),"Departure ends reception below goal");
-  var roulette=Session(Path.Combine(Path.GetTempPath(),"roulette-reception-"+Guid.NewGuid()+".json"));for(int i=0;i<3;i++)Check(roulette.RecordRouletteSpin("spin-"+i,10,false,0)&&!Offer(roulette),"Three spins do not automatically end reception");
-  var loss=Session(Path.Combine(Path.GetTempPath(),"losing-reception-"+Guid.NewGuid()+".json"));loss.RecordPokerHand("loss","table.poker",-20,true,false,false,true);Check(!Offer(loss),"Losing departures cannot farm upgrades");
+  var roulette = Session(Path.Combine(Path.GetTempPath(), "roulette-reception-" + Guid.NewGuid() + ".json"));
+  for (int i = 0; i < RouletteGame.SpinsPerRound; i++)
+   Check(roulette.RecordRouletteSpin("spin-" + i, 10, false, 0) &&
+    Offer(roulette) == (i == RouletteGame.SpinsPerRound - 1), "Roulette pays out after a complete series");
+  var loss = Session(Path.Combine(Path.GetTempPath(), "losing-reception-" + Guid.NewGuid() + ".json"));
+  int openingCredits = loss.Credits;
+  Check(loss.RecordPokerHand("loss", "table.poker", -20, true, false, false, true)
+   && Offer(loss) && loss.Credits == openingCredits + 50, "A completed losing poker reception pays its base wage");
   VerifyChipSprites();
 
   Debug.Log("ECONOMY_RECEPTION_PASS: multi-round rewards, persisted profit, departure, roulette, idempotence, proportional chip stacks");
