@@ -68,11 +68,11 @@ public sealed partial class CasinoSession
         new Patron("Sol", Disposition.Generous, "Generous",
             "After two hits, doubles every offering while keeping the request modest.", 2, 3, 3),
         new Patron("Inez", Disposition.Superstitious, "Superstitious",
-            "Always plays roulette. Leaves three extra credits for her lucky number once she believes.", 2, 2, 2),
+            "Always plays roulette. Pays a premium for her lucky number once she believes.", 2, 2, 2),
         new Patron("Kit", Disposition.Collector, "Collector",
             "Moves to a different table after every fulfilled wish and always requests its signature result.", 2, 2, 0),
         new Patron("Vale", Disposition.HighRoller, "High roller",
-            "Returns to VIP Poker. Once convinced, pays six more credits per visit for a royal flush.", 2, 3, 5)
+            "Returns to VIP Poker. Once convinced, pays a premium for a royal flush.", 2, 3, 5)
     };
 
     private enum Objective { NetProfit, Coverage, LuckyGuests, MirrorWishes, RouletteProfit, HouseStreak, ArcadeProfit, CleanRound }
@@ -125,7 +125,7 @@ public sealed partial class CasinoSession
     {
         public string table;
         public long net, earned;
-        public bool wish, contract;
+        public bool wish, contract, inspected, hadLoss;
         public RoundRecord wishReceipt, missionReceipt;
     }
     internal const int ReceptionProfitGoal=200;
@@ -138,7 +138,9 @@ public sealed partial class CasinoSession
         public int slotCycleSpins;
         public long slotCycleNet;
         public RoundRecord receipt;
-        public int credits = 12;
+        public int credits = 200;
+        public int[] marketItems = new int[6];
+        public int streak, runIncome;
         public bool metJohnny, ownsFactoryReset;
         public bool endingStarted;
         public string legendName;
@@ -209,6 +211,7 @@ public sealed partial class CasinoSession
     bool BeginRunIfNeeded()
     {
         if (Run.active) return false;
+        state.runIncome = state.streak = 0;
         state.run = new CasinoRun { active = true, seed = Guid.NewGuid().GetHashCode() };
         return true;
     }
@@ -216,6 +219,7 @@ public sealed partial class CasinoSession
     internal bool WithdrawRun()
     {
         if (!Run.CanWithdraw) return false;
+        state.credits += ExtractionBonus;
         Run.End(cashedOut: true);
         Save();
         return true;
@@ -250,8 +254,14 @@ public sealed partial class CasinoSession
 
     void ApplyRunStrike()
     {
+        if (Run.ShieldedStrike()) return;
+        state.streak = 0;
         Run.strikes++;
-        if (Run.strikes >= CasinoRun.StrikeLimit) Run.End(cashedOut: false);
+        if (Run.strikes >= CasinoRun.StrikeLimit)
+        {
+            state.credits -= Math.Min(Math.Max(0, Credits), state.runIncome / 5);
+            Run.End(cashedOut: false);
+        }
     }
 
     internal int RouletteSpinsCompleted => state.roulette.spins;
@@ -263,6 +273,7 @@ public sealed partial class CasinoSession
         if (fee == 0) return true;
         if (!authorizeFee || Credits < fee) return false;
         state.credits -= fee;
+        state.receptions.RemoveAll(r => r.table == RouletteGame.AnchorId);
         state.roulette = new RouletteSeries();
         Save();
         return true;
@@ -366,7 +377,7 @@ public sealed partial class CasinoSession
     public string VisitorName => Current.Name;
     public string TraitName => Current.Trait;
     public string TraitDescription => Current.Detail;
-    public int TrustNeeded => Current.Threshold;
+    public int TrustNeeded => Math.Max(1, Current.Threshold - Run.TrustBonus);
     public bool VisitorBelieves => VisitorSuccesses >= TrustNeeded;
     public bool WishActive => state.wishActive;
 
@@ -417,16 +428,11 @@ public sealed partial class CasinoSession
     {
         get
         {
-            if (!VisitorBelieves) return Current.FirstCoins;
-            int trustedVisits = VisitorSuccesses - TrustNeeded;
-            int coins = Current.FirstCoins + 4 + trustedVisits * 2;
-            switch (Current.Personality)
-            {
-                case Disposition.Generous: return coins * 2;
-                case Disposition.Superstitious: return coins + 3;
-                case Disposition.HighRoller: return coins + trustedVisits * 4;
-                default: return coins;
-            }
+            if (!VisitorBelieves) return Math.Min(30, Current.FirstCoins * 10);
+            int visits = Math.Min(10, VisitorSuccesses - TrustNeeded);
+            if (WantsSignature) return Math.Min(1000, 500 + visits * 50 +
+                (Current.Personality == Disposition.HighRoller ? 150 : 0));
+            return Math.Min(300, (100 + 20 * visits) * (Current.Personality == Disposition.Generous ? 2 : 1));
         }
     }
 
@@ -437,7 +443,7 @@ public sealed partial class CasinoSession
     public int MissionReward => AdjustedPay(CurrentMission);
     public int MissionXP => CurrentMission.Experience;
     public int MissionPenalty => CurrentMission.Penalty;
-    public float MissionSeconds => MissionActive ? state.seconds : CurrentMission.Duration;
+    public float MissionSeconds => MissionActive ? state.seconds : CurrentMission.Duration + Run.ContractSeconds;
     public string MissionTitle => CurrentMission.Title;
     public string MissionDescription => CurrentMission.Brief;
     public string MissionReport => state.missionReport;
@@ -477,17 +483,17 @@ public sealed partial class CasinoSession
     internal string BoardTitle(int choice) => Contracts[BoardIndex(choice)].Title;
     internal string BoardBrief(int choice) => Contracts[BoardIndex(choice)].Brief;
     internal int BoardGoal(int choice) => Contracts[BoardIndex(choice)].Goal;
-    internal int BoardSeconds(int choice) => Contracts[BoardIndex(choice)].Duration;
+    internal int BoardSeconds(int choice) => Contracts[BoardIndex(choice)].Duration + Run.ContractSeconds;
     internal int BoardXP(int choice) => Contracts[BoardIndex(choice)].Experience;
     internal int BoardPay(int choice) => AdjustedPay(Contracts[BoardIndex(choice)]);
     internal int BoardPenalty(int choice) => Contracts[BoardIndex(choice)].Penalty;
-    int AdjustedPay(Contract contract) => contract.Reward + contract.Reward * Run.Value(UpgradeId.PerformanceBonus) / 100;
+    int AdjustedPay(Contract contract) => contract.Reward * (100 + Run.Value(UpgradeId.PerformanceBonus)) / 10;
     public void AcceptMission()
     {
         if (MissionActive) return;
         state.progress = 0;
         state.markedTables = 0;
-        state.seconds = CurrentMission.Duration;
+        state.seconds = CurrentMission.Duration + Run.ContractSeconds;
         state.missionActive = true;
         Save();
     }
@@ -703,7 +709,7 @@ public sealed partial class CasinoSession
         var receipt = NewRecord(Tables[tableIndex].Id, houseNet);
         int creditsBefore = Credits;
         state.houseProfit += houseNet;
-        state.credits += baseCredits + (Tables[tableIndex].Id == "table.vip" ? 2 : 0);
+        state.credits += baseCredits;
         string tableId = Tables[tableIndex].Id;
         bool fulfilled = WishActive && tableId == WishTable && targetWon && (!WantsSignature || (targetSignature ?? signature));
         if (fulfilled)
@@ -724,6 +730,7 @@ public sealed partial class CasinoSession
         bool hadMission = MissionActive;
         if (hadMission) RecordMissionRound(tableIndex, houseWon ?? mode == 0, mode == 2, houseNet, fulfilled);
         FinalizeMissionProgress(receipt, hadMission);
+        bool inspected = roundInspected;
         roundInspected = false;
         long earned = Credits - (long)creditsBefore;
         receipt.player = earned;
@@ -735,6 +742,8 @@ public sealed partial class CasinoSession
             reception = new TableReception { table = tableId };
             state.receptions.Add(reception);
         }
+        reception.inspected |= inspected;
+        reception.hadLoss |= houseNet < 0;
         reception.net += houseNet;
         reception.earned += earned;
         reception.wish |= fulfilled;
@@ -743,7 +752,7 @@ public sealed partial class CasinoSession
         if (completedContract) reception.missionReceipt = receipt;
         if (rouletteSpin) state.roulette.spins = (state.roulette.spins + 1) % RouletteGame.SpinsPerRound;
         bool multiRound = rouletteSpin || tableId == DiceTerminal.AnchorId || tableId == "table.poker" || tableId == "table.vip";
-        if (multiRound && !endReception && reception.net < ReceptionProfitGoal)
+        if (rouletteSpin ? RouletteSpinsCompleted != 0 : multiRound && !endReception && reception.net < ReceptionProfitGoal)
         {
             Save();
             return;
@@ -777,14 +786,7 @@ public sealed partial class CasinoSession
         receipt.house = bonusBasis;
         receipt.player = earned;
 
-        if (multiRound && bonusBasis <= 0 && !fulfilled && !completedContract) { Save(); return; }
-        int salary = multiRound ? (int)Math.Min(int.MaxValue, Math.Max(0, bonusBasis) / 10) : 0;
-        state.credits+=salary;earned+=salary;
-        int roundBonus = Run.RoundBonus(bonusBasis);
-        state.credits += roundBonus;
-        receipt.player = earned + roundBonus;
-        Run.rewardCredits = (int)Math.Min(int.MaxValue, receipt.player);
-        Run.rewardTable = tableId;
+        PayRound(receipt, reception.inspected, reception.hadLoss);
         Run.RegisterSuccess(fulfilled, completedContract);
         Save();
     }

@@ -9,6 +9,7 @@ public sealed partial class CasinoSession
     {
         public string table, contract, wish;
         public long house, player;
+        public int wage, share, performance, combo, upgrade;
         public int startProgress, progress, goal, paid, xp, trust, threshold, nextOffering;
     }
 
@@ -83,7 +84,7 @@ public sealed partial class CasinoSession
                 Local("本次行动", "Current run") + "   " + CasinoConsole.RunStatus(Run),
                 Local("监控加成 ", "Surveillance ") + Run.SurveillancePercent + "%   " +
                 Local("失误 ", "Strikes ") + Run.strikes + "/" + CasinoRun.StrikeLimit + "   " +
-                Local("撤离所需成功局数 ", "Rounds for extraction ") + Run.successes + "/" + CasinoRun.WithdrawalGoal
+                Local("撤离所需成功局数 ", "Rounds for extraction ") + Run.successes + "/" + CasinoRun.WithdrawalGoal + Local("   撤离奖励 +", "   Extraction +") + ExtractionBonus
             };
             foreach (var upgrade in CasinoRun.Upgrades)
             {
@@ -106,12 +107,8 @@ public sealed partial class CasinoSession
         BeginRunIfNeeded();
         var receipt = NewRecord(SlotMachineGame.AnchorId, state.slotCycleNet);
         // Every spin has already been booked to the house ledger.
-        int pay = 1 + Run.RoundBonus(state.slotCycleNet);
-        receipt.player = pay;
-        state.credits += pay;
         state.receipt = receipt;
-        Run.rewardCredits = pay;
-        Run.rewardTable = SlotMachineGame.AnchorId;
+        PayRound(receipt, false, false);
         state.slotCycleNet = 0;
         state.slotCycleSpins = 0;
         Run.RegisterSuccess(false, false);

@@ -12,7 +12,7 @@ namespace CyberCasino.GuestBehavior {
    double confidence=1+Clamp(net/(double)Math.Max(1,initial),-.75,1.5)*.65+Math.Min(wins,5)*.06;
    if(Has(traits,WagerTraits.Greedy)&&net>0)confidence*=1.25;
    confidence*=Math.Max(.35,1-losses*(Has(traits,WagerTraits.Gambler)?.035:.12));
-   double amount=initial*rate*confidence*(.35+.65*Clamp(willingness/80.0,0,1.25))*(1+Math.Min(2,Math.Max(0,encouragement))*.18);
+   double amount=initial*rate*1.35*confidence*(.35+.65*Clamp(willingness/80.0,0,1.25))*(1+Math.Min(2,Math.Max(0,encouragement))*.18);
    int cap=(int)Math.Max(minimum,cash*(Has(traits,WagerTraits.Miser)&&wins<5?.08:Has(traits,WagerTraits.Cautious)?.2:.5));
    int rounded=(int)Math.Min(int.MaxValue,Math.Floor(amount/5)*5);
    return Math.Min(cash,Math.Min(cap,Math.Max(minimum,rounded)));
