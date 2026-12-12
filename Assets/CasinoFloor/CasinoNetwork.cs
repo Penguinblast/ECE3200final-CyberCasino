@@ -100,6 +100,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void Update()
     {
+        duckRace.SetAudioPaused(PlayPaused);
         if (Input.GetKeyDown(KeyCode.F1) && HandleRulesKey()) return;
         if (pauseMenu.IsOpen)
         {
@@ -557,6 +558,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnApplicationPause(bool paused)
     {
         applicationPaused = paused;
+        duckRace.SetAudioPaused(PlayPaused);
         neonShuttle.SetAudioPaused(PlayPaused);
         if (paused)
         {
@@ -622,6 +624,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     void OnApplicationFocus(bool hasFocus)
     {
         focused = hasFocus;
+        duckRace.SetAudioPaused(PlayPaused);
         neonShuttle.SetAudioPaused(PlayPaused);
         if (!hasFocus)
         {
@@ -635,6 +638,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         Session?.Save();
         CasinoAudioSettings.Save();
         dice?.Close();
+        duckRace.Close();
         roulette.Dispose();
         pinball.Close();
         neonShuttle.Close();
