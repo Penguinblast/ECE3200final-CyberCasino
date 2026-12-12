@@ -479,9 +479,12 @@ public sealed partial class CasinoConsole
         try
         {
             bool market = panel == CasinoNetwork.MarketPanel;
+            bool mirror = panel == "mirror";
+            bool taskRoom = mirror || panel == "manager";
             Color accent = panel == "manager" || market ? Gold : Jade;
             var surface = new Rect(0, 0, w - 4, h - 5);
-            if (panel == "table")
+            if (taskRoom) DrawTaskRoomFrame(surface, mirror, accent);
+            else if (panel == "table")
             {
                 Fill(surface, new Color32(21, 21, 27, 112));
                 Border(surface, Rule);
@@ -490,7 +493,7 @@ public sealed partial class CasinoConsole
             {
                 PixelCasinoSkin.Frame(surface, Slate);
             }
-            Fill(new Rect(0, 0, w, 3), accent);
+            if (!taskRoom) Fill(new Rect(0, 0, w, 3), accent);
             string title = panel == "mirror" ? "Wishing mirror" :
                 panel == "manager" ? "Manager's computer" :
                 market ? "Black-market merchant" : table ? table.displayName : "Table";
@@ -502,15 +505,16 @@ public sealed partial class CasinoConsole
             {
                 bool atTable = panel == "table";
                 var exit = new Rect(w - (atTable ? 160 : 66), 25, atTable ? 130 : 38, 38);
-                if (Button(exit, atTable ? "Return to lobby" : "×", Mist)) { back(); return; }
+                bool close = taskRoom ? TaskButton(exit, "×", accent) : Button(exit, atTable ? "Return to lobby" : "×", Mist);
+                if (close) { back(); return; }
             }
-            Fill(new Rect(1, 91, w - 2, 1), Rule);
+            if (!taskRoom) Fill(new Rect(1, 91, w - 2, 1), Rule);
             if (market)
             {
                 DrawMarket(session);
                 return;
             }
-            Fill(new Rect(335, 92, 1, h - 92), Rule);
+            if (!taskRoom) Fill(new Rect(335, 92, 1, h - 92), Rule);
             if (panel == "mirror") DrawMirror(session);
             else if (panel == "manager") DrawManager(session);
             else if (table) DrawTable(session, table.anchorId);
@@ -582,29 +586,29 @@ public sealed partial class CasinoConsole
         Text(new Rect(366, 111, 603, 24), session.WishActive ? "ACCEPTED WISH" : "WISH AT THE MIRROR", 12, tint, true);
         Text(new Rect(365, 141, 600, 59), session.WishTitle, 25, Paper, true, TextAnchor.MiddleLeft, true);
         Text(new Rect(366, 204, 594, 50), T(session.WishTableName) + "   /   " + T(session.WishAction), 19, Mist, false, TextAnchor.MiddleLeft, true);
-        Fill(new Rect(366, 267, 601, 1), Rule);
+        DrawTaskMetrics(new Rect(352, 273, 620, 75), tint, 625);
         Metric(366, 280, 231, session.WishActive ? "OFFERING RECEIVED" : "COIN OFFERING", F("{0} cr", session.Offering), Gold);
         Metric(643, 280, 314, "BELIEF", session.VisitorBelieves ? "Believer" : "Testing the mirror", tint);
         string trust = (Chinese ? "信任 " : "Trust ") + session.VisitorSuccesses + " / " + session.TrustNeeded;
         Text(new Rect(366, 361, 600, 38), session.WishTier + "   /   " + trust, 16, Mist);
         if (!session.WishActive)
         {
-            if (Button(new Rect(366, 404, 285, 39), "Accept offering", tint, true)) session.AcceptWish();
-            else if (Button(new Rect(667, 404, 300, 39), "Call next visitor", Mist)) session.NextVisitor();
+            if (TaskButton(new Rect(366, 404, 285, 39), "Accept offering", tint, true)) session.AcceptWish();
+            else if (TaskButton(new Rect(667, 404, 300, 39), "Call next visitor", tint)) session.NextVisitor();
 
             if (!session.WishActive)
             {
-                Fill(new Rect(366, 452, 600, 45), Slate);
+                DrawTaskRecess(new Rect(366, 452, 600, 45), tint);
                 Text(new Rect(381, 453, 340, 43), T("Neon Shuttle") + " / " + T(session.NeonShuttleWishAction),
                     15, Paper, false, TextAnchor.MiddleLeft, true);
-                if (Button(new Rect(729, 452, 237, 45), "Book Neon Shuttle", tint))
+                if (TaskButton(new Rect(729, 452, 237, 45), "Book Neon Shuttle", tint))
                     session.TryAcceptNeonShuttleWish();
             }
         }
         else
         {
-            Fill(new Rect(366, 428, 600, 60), Slate);
-            Fill(new Rect(366, 428, 3, 60), tint);
+            DrawTaskRecess(new Rect(366, 428, 600, 60), tint);
+            Fill(new Rect(371, 442, 2, 31), tint);
             Text(new Rect(382, 432, 567, 52), F("Return to the floor and deliver the requested result at {0}.", T(session.WishTableName)), 17, Paper, false, TextAnchor.MiddleLeft, true);
         }
     }
@@ -625,12 +629,13 @@ public sealed partial class CasinoConsole
         if (!active)
         {
             for (int i = 0; i < 3; i++)
-                if (Button(new Rect(366 + 201 * i, 96, 194, 35), T(session.BoardTitle(i)), i == boardChoice ? Gold : Mist))
+                if (TaskButton(new Rect(366 + 201 * i, 100, 194, 35), session.BoardTitle(i), Gold, selected: i == boardChoice))
                     boardChoice = i;
         }
         else Text(new Rect(366, 110, 606, 22), "CONTRACT IN PROGRESS", 12, Gold, true);
         Text(new Rect(365, 141, 603, 41), active ? session.MissionTitle : session.BoardTitle(boardChoice), 26, Paper, true);
         Text(new Rect(366, 187, 594, 75), active ? session.MissionDescription : session.BoardBrief(boardChoice), 18, Mist, false, TextAnchor.UpperLeft, true);
+        DrawTaskMetrics(new Rect(352, 263, 620, 76), Gold, 544, 780);
         Metric(366, 269, 184, active ? "TIME LEFT" : "TIME LIMIT", Clock(active ? session.MissionSeconds : session.BoardSeconds(boardChoice)), active && session.MissionSeconds <= 15 ? Rose : Gold);
         Metric(555, 269, 220, "REWARD", F("+{0} cr   +{1} XP", active ? session.MissionReward : session.BoardPay(boardChoice), active ? session.MissionXP : session.BoardXP(boardChoice)), Jade);
         Metric(791, 269, 177, "ON FAILURE", F("−{0} cr", active ? session.MissionPenalty : session.BoardPenalty(boardChoice)), Rose);
@@ -639,13 +644,14 @@ public sealed partial class CasinoConsole
         {
             Text(new Rect(366, 369, 272, 32), "Progress", 17, Paper, true);
             Text(new Rect(654, 369, 313, 32), session.MissionProgress + " / " + session.MissionGoal, 18, Gold, true, TextAnchor.MiddleRight);
-            Fill(new Rect(366, 421, 601, 10), Rule);
-            Fill(new Rect(366, 421, 601 * Mathf.Clamp01((float)session.MissionProgress / Mathf.Max(1, session.MissionGoal)), 10), Gold);
+            DrawTaskRecess(new Rect(366, 418, 601, 16), Gold);
+            float progress = Mathf.Clamp01((float)session.MissionProgress / Mathf.Max(1, session.MissionGoal));
+            if (progress > 0) Fill(new Rect(372, 423, 589 * progress, 6), Gold);
         }
         else
         {
             Text(new Rect(366, 374, 600, 34), T("Progress") + "  0 / " + session.BoardGoal(boardChoice), 17, Paper);
-            if (Button(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission(boardChoice);
+            if (TaskButton(new Rect(366, 433, 601, 52), "Accept contract", Gold, true)) session.AcceptMission(boardChoice);
         }
     }
 
@@ -721,30 +727,38 @@ public sealed partial class CasinoConsole
         Text(new Rect(x, y + 26, w, 43), value, 21, tint, true);
     }
 
-    void DrawMirrorArt(Rect r)
+    void DrawMirrorArt(Rect area)
     {
-        Fill(r, Slate);
-        float x = r.center.x - 42, y = r.y + 13;
-        Fill(new Rect(x, y, 84, 102), Rule);
-        Fill(new Rect(x + 4, y + 4, 76, 94), Jade);
-        Fill(new Rect(x + 7, y + 7, 70, 88), new Color32(29, 70, 75, 255));
-        for (int i = 0; i < 5; i++) Fill(new Rect(x + 14 + 6 * i, y + 52 - 6 * i, 12, 4), new Color32(92, 158, 157, 255));
-        Fill(new Rect(x - 12, y + 105, 108, 5), Mist);
-        Fill(new Rect(x - 4, y + 111, 90, 5), Rule);
-        for (int i = 0; i < 3; i++) Fill(new Rect(x + 58 + i * 7, y + 101 - i * 2, 10, 3), Gold);
+        var rim = new Rect(area.center.x - 52, area.y + 17, 104, 109);
+        CutPlate(Offset(rim, 3, 4), 13, new Color32(10, 16, 19, 255));
+        CutPlate(rim, 13, new Color32(76, 125, 117, 255));
+        CutPlate(Inset(rim, 3), 10, new Color32(31, 62, 63, 255));
+        CutPlate(Inset(rim, 8), 7, new Color32(33, 72, 77, 255));
+        Fill(new Rect(rim.x + 16, rim.y + 3, 31, 2), Jade);
+        Fill(new Rect(rim.xMax - 28, rim.yMax - 5, 13, 2), Jade);
+        for (int i = 0; i < 6; i++)
+        {
+            Fill(new Rect(rim.x + 18 + 5 * i, rim.y + 54 - 5 * i, 8, 3), new Color32(84, 141, 141, 255));
+            Fill(new Rect(rim.x + 23 + 5 * i, rim.y + 58 - 5 * i, 4, 2), new Color32(61, 112, 115, 255));
+        }
     }
 
-    void DrawComputerArt(Rect r)
+    void DrawComputerArt(Rect area)
     {
-        Fill(r, Slate);
-        float x = r.center.x - 57, y = r.y + 20;
-        Fill(new Rect(x, y, 114, 77), Rule);
-        Fill(new Rect(x + 6, y + 6, 102, 61), Ink);
-        for (int i = 0; i < 5; i++)
-            Fill(new Rect(x + 16, y + 15 + i * 9, 60 - (i * 19 % 48), 3), i == 0 ? Gold : Mist);
-        Fill(new Rect(x + 48, y + 77, 18, 12), Mist);
-        Fill(new Rect(x + 25, y + 89, 64, 3), Mist);
-        Fill(new Rect(x - 15, y + 101, 144, 5), Rule);
+        var shell = new Rect(area.center.x - 65, area.y + 20, 130, 82);
+        CutPlate(Offset(shell, 3, 3), 8, new Color32(13, 13, 17, 255));
+        CutPlate(shell, 8, new Color32(103, 77, 65, 255));
+        CutPlate(Inset(shell, 2), 6, new Color32(58, 44, 44, 255));
+        var screen = new Rect(shell.x + 10, shell.y + 9, shell.width - 20, 58);
+        CutPlate(screen, 4, Ink);
+        for (int i = 0; i < 6; i++)
+            Fill(new Rect(screen.x + 7, screen.y + 9 + i * 7, screen.width - 14, 1), new Color32(43, 37, 38, 255));
+        for (int i = 0; i < 4; i++)
+            Fill(new Rect(screen.x + 12, screen.y + 13 + i * 9, 65 - (i * 19 % 42), 2), i == 0 ? Gold : Mist);
+        Fill(new Rect(shell.xMax - 17, shell.yMax - 10, 4, 3), Jade);
+        Fill(new Rect(shell.center.x - 10, shell.yMax, 20, 12), Rule);
+        CutPlate(new Rect(shell.center.x - 52, shell.yMax + 11, 104, 7), 3, Rule);
+        Fill(new Rect(shell.center.x - 33, shell.yMax + 11, 66, 1), Mist);
     }
 
     void DrawTableArt(Rect r, string id, int mode)
