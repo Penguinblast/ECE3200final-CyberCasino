@@ -8,7 +8,7 @@ using static CasinoStartupMenu;
 internal sealed class StartupLuckScreen
 {
     const float TossSeconds = 1.05f;
-    const float ExitMessageSeconds = 2f;
+    const float FeedbackSeconds = 2f;
 
     readonly CasinoStartupMenu owner;
     readonly RectTransform page;
@@ -17,11 +17,11 @@ internal sealed class StartupLuckScreen
     readonly Sprite tails;
     readonly Text prompt;
     readonly Button tossButton;
-    readonly Action<bool> enterMenu;
+    readonly Action enterMenu;
 
     internal Button SkipButton { get; }
 
-    internal StartupLuckScreen(CasinoStartupMenu owner, RectTransform root, Texture2D exterior, Action<bool> enterMenu)
+    internal StartupLuckScreen(CasinoStartupMenu owner, RectTransform root, Texture2D exterior, Action enterMenu)
     {
         this.owner = owner;
         this.enterMenu = enterMenu;
@@ -70,7 +70,8 @@ internal sealed class StartupLuckScreen
 
     void Skip()
     {
-        if (LockChoices()) enterMenu(false);
+        if (LockChoices())
+            owner.StartCoroutine(ShowFeedback("手气不好还敢开局，胆子倒是挺好。", enterGame: true));
     }
 
     void Toss()
@@ -107,18 +108,25 @@ internal sealed class StartupLuckScreen
         rect.localScale = Vector3.one;
         coin.sprite = landedHeads ? heads : tails;
 
-        if (landedHeads)
+        yield return ShowFeedback(
+            landedHeads ? "真幸运，你可以玩游戏了" : "真倒霉:( 现在要关闭游戏了",
+            enterGame: landedHeads);
+    }
+
+    IEnumerator ShowFeedback(string message, bool enterGame)
+    {
+        tossButton.gameObject.SetActive(false);
+        SkipButton.gameObject.SetActive(false);
+        prompt.text = message;
+        prompt.fontSize = prompt.resizeTextMaxSize = 35;
+        yield return new WaitForSecondsRealtime(FeedbackSeconds);
+
+        if (enterGame)
         {
-            yield return new WaitForSecondsRealtime(.35f);
-            enterMenu(true);
+            enterMenu();
             yield break;
         }
 
-        tossButton.gameObject.SetActive(false);
-        SkipButton.gameObject.SetActive(false);
-        prompt.text = "真倒霉:( 现在要关闭游戏了";
-        prompt.fontSize = prompt.resizeTextMaxSize = 35;
-        yield return new WaitForSecondsRealtime(ExitMessageSeconds);
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.ExitPlaymode();
 #else

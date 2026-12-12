@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -104,29 +103,11 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         SelectButton(luckScreen == null ? buttons[0] : luckScreen.SkipButton);
     }
 
-    void FinishLuckScreen(bool heads)
+    void FinishLuckScreen()
     {
         luckScreen.Close();
         luckScreen = null;
         ShowMainPage();
-        if (heads) StartCoroutine(ShowLuckyMessage());
-    }
-
-    IEnumerator ShowLuckyMessage()
-    {
-        var toast = Place(mainPage, "Luck success", .20f, .065f, .80f, .155f);
-        var panel = toast.gameObject.AddComponent<Image>();
-        panel.color = new Color32(24, 20, 31, 246);
-        panel.raycastTarget = false;
-
-        var border = Place(toast, "Amber rule", 0f, .96f, 1f, 1f).gameObject.AddComponent<Image>();
-        border.color = Gold;
-        border.raycastTarget = false;
-
-        var message = Label(Place(toast, "Message", .04f, 0f, .96f, 1f), 28, Gold, TextAnchor.MiddleCenter);
-        message.text = "真幸运，你可以玩游戏了";
-        yield return new WaitForSecondsRealtime(2.5f);
-        Destroy(toast.gameObject);
     }
 
     void Update()
