@@ -85,7 +85,7 @@ internal sealed partial class PinballTable
         {
             Fill(layout.Bounds, Ink);
             Fill(new Rect(0, 0, layout.Bounds.width, 2), Mint);
-            GUI.Label(new Rect(24, 14, layout.Exit.xMin - 36, 42), T("Pinball"), title);
+            DrawLabel(new Rect(24, 14, layout.Exit.xMin - 36, 42), T("Pinball"), title);
             if (DrawButton(layout.Exit, "Return to lobby", CanLeave && session?.Run.HasOffer != true))
             {
                 leave();
@@ -94,12 +94,12 @@ internal sealed partial class PinballTable
 
             if (game == null)
             {
-                GUI.Label(layout.Status, T("Guest catalog unavailable. Check the Console."), body);
+                DrawLabel(layout.Status, T("Guest catalog unavailable. Check the Console."), body);
                 return;
             }
 
-            GUI.Label(layout.Status, StatusLabel(), heading);
-            GUI.Label(layout.Round, F("Round {0}", roundNumber), heading);
+            DrawLabel(layout.Status, StatusLabel(), heading);
+            DrawLabel(layout.Round, F("Round {0}", roundNumber), heading);
             if (Event.current.type == EventType.Repaint) DrawBoard(layout.Cabinet);
             DrawRegions(layout);
             DrawGuests(layout);
@@ -133,8 +133,8 @@ internal sealed partial class PinballTable
             bool landed = game.LandedRegion == region;
             Fill(card, landed ? Color.Lerp(Slate, accent, .19f) : Slate);
             Fill(new Rect(card.x, card.y, 3, card.height), accent);
-            GUI.Label(new Rect(card.x + 12, card.y + 4, card.width - 24, 23), F("{0} · {1}× return", RegionName(region), PinballGame.PayoutNumerator(region) / 10m), heading);
-            GUI.Label(new Rect(card.x + 12, card.y + 27, card.width - 24, 23),
+            DrawLabel(new Rect(card.x + 12, card.y + 4, card.width - 24, 23), F("{0} · {1}× return", RegionName(region), PinballGame.PayoutNumerator(region) / 10m), heading);
+            DrawLabel(new Rect(card.x + 12, card.y + 27, card.width - 24, 23),
                     F("House net if hit: {0}", Signed(game.GetProjectedHouseNet(region))), body);
         }
     }
@@ -150,23 +150,23 @@ internal sealed partial class PinballTable
             var portrait = new Rect(x, y + 5, 44, 51);
             if (guest.Name == session.SeatName(PinballGame.AnchorId)) CasinoCharacterArt.DrawPortrait(portrait, CasinoCharacterArt.SpriteFor(session.SeatLook), true);
             else CasinoCharacterArt.DrawGuestPortrait(portrait, guest.IdentityId);
-            GUI.Label(new Rect(x + 48, y + 7, width - 48, 23), guest.Name, heading);
-            GUI.Label(new Rect(x + 48, y + 32, width - 48, 21), F("Chip balance: {0}", guest.Chips), body);
+            DrawLabel(new Rect(x + 48, y + 7, width - 48, 23), guest.Name, heading);
+            DrawLabel(new Rect(x + 48, y + 32, width - 48, 21), F("Chip balance: {0}", guest.Chips), body);
             PinballBet bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
-            GUI.Label(new Rect(x, y + 56, width, 21),
+            DrawLabel(new Rect(x, y + 56, width, 21),
                 bet == null ? T("No wager") : F("{0} · {1} chips wagered", RegionName(bet.Region), bet.Amount), body);
             decimal change = alertnessChanges[i];
             string alertness = F("Alertness {0}/100", guest.Alertness.ToString("0.#"));
             if (change != 0m) alertness += "  (" + change.ToString("+0.#;-0.#") + ")";
             Color previous = GUI.contentColor;
             if (change != 0m) GUI.contentColor = change > 0m ? Rose : Mint;
-            GUI.Label(new Rect(x, y + 79, width, 21), alertness, body);
+            DrawLabel(new Rect(x, y + 79, width, 21), alertness, body);
             GUI.contentColor = previous;
             var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
             if (settlement != null)
             {
                 long returned = settlement.Outcome == GuestRoundOutcome.Win ? (long)bet.Amount + settlement.ChipDelta : 0;
-                GUI.Label(new Rect(x, y + 102, width, 22), F("Received {0} · Net {1}", returned, Signed(settlement.ChipDelta)), body);
+                DrawLabel(new Rect(x, y + 102, width, 22), F("Received {0} · Net {1}", returned, Signed(settlement.ChipDelta)), body);
             }
         }
     }
@@ -178,7 +178,7 @@ internal sealed partial class PinballTable
         {
             DrawSkillStatus(layout.ActionStatus);
             bool canPurge = session.Credits >= PurgeCost;
-            if (!canPurge) GUI.Label(layout.InspectionNotice, T("Not enough credits to purge"), body);
+            if (!canPurge) DrawLabel(layout.InspectionNotice, T("Not enough credits to purge"), body);
             if (DrawButton(layout.InspectionButton(true), F("Purge trace ({0} cr)", PurgeCost), canPurge)) TryPurgeInspection();
             if (DrawButton(layout.InspectionButton(false), "Confirm tampering")) TryConfirmTampering();
             return;
@@ -187,7 +187,7 @@ internal sealed partial class PinballTable
         switch (game.Phase)
         {
             case PinballPhase.Betting:
-                GUI.Label(layout.ActionStatus, F("Minimum wager: {0}", PinballGame.MinimumBet), body);
+                DrawLabel(layout.ActionStatus, F("Minimum wager: {0}", PinballGame.MinimumBet), body);
                 if (DrawButton(action, "Lock wagers", game.Bets.Count != 0)) LockBets();
                 break;
             case PinballPhase.BetsLocked:
@@ -198,7 +198,7 @@ internal sealed partial class PinballTable
                 if (!SkillUsed) DrawIntervention(layout);
                 break;
             case PinballPhase.Settled:
-                GUI.Label(layout.ActionStatus, F("House net: {0} chips", Signed(game.HouseNetChips)), heading);
+                DrawLabel(layout.ActionStatus, F("House net: {0} chips", Signed(game.HouseNetChips)), heading);
                 if (DrawButton(action, "Choose an upgrade", recorded)) ShowUpgrades();
                 break;
             case PinballPhase.Voided:
@@ -213,7 +213,7 @@ internal sealed partial class PinballTable
             ? F("{0} · {1} · {2:0.0} s left", T(SkillName(active.Skill)), T(active.Side == PinballSide.Left ? "Left" : "Right"),
                 Mathf.Ceil(board.SkillSecondsRemaining * 10f) / 10f)
             : T(SkillUsed ? "Intervention used" : "Intervention ready");
-        GUI.Label(area, status, heading);
+        DrawLabel(area, status, heading);
     }
 
     void DrawIntervention(Layout layout)
@@ -252,7 +252,12 @@ internal sealed partial class PinballTable
             Rect mouth = SlotMouth(slot, field, scale);
             Fill(mouth, Color.Lerp(Slate, accent, game.LandedSlot == slot ? .65f : .16f));
             Fill(new Rect(mouth.x, mouth.yMax - 3, mouth.width, 3), accent);
-            GUI.Label(new Rect(mouth.x, mouth.yMax - 25, mouth.width, 22), (game.LandedSlot == slot ? "▸" : "") + slot + " · " + (PinballGame.PayoutNumerator(PinballGame.RegionForSlot(slot)) / 10m).ToString("0.0") + "×", slotLabel);
+            float rowHeight = (mouth.height - 3) / 2;
+            var row = new Rect(mouth.x, mouth.y, mouth.width, rowHeight);
+            DrawLabel(row, slot.ToString(), slotLabel);
+            row.y += rowHeight;
+            decimal payout = PinballGame.PayoutNumerator(PinballGame.RegionForSlot(slot)) / 10m;
+            DrawLabel(row, payout.ToString("0.0") + "×", slotLabel);
         }
 
         foreach (BoxCollider2D rail in board.Rails)
@@ -342,13 +347,41 @@ internal sealed partial class PinballTable
     static string RegionName(PinballRegion region) => T(RegionKeys[(int)region]);
     static string Signed(long chips) => chips.ToString("+0;-0;0");
 
+    static void DrawLabel(Rect area, string text, GUIStyle style)
+    {
+        var content = new GUIContent(text);
+        int originalSize = style.fontSize;
+        try
+        {
+            while (style.fontSize > 1 && style.CalcSize(content).x > area.width)
+                style.fontSize--;
+
+            // Allow for CJK font ascenders and descenders while keeping the row center fixed.
+            float height = Mathf.Max(area.height, style.CalcSize(content).y + 2);
+            area.y -= (height - area.height) * .5f;
+            area.height = height;
+            GUI.Label(area, content, style);
+        }
+        finally
+        {
+            style.fontSize = originalSize;
+        }
+    }
+
     void EnsureStyles()
     {
         if (title != null) return;
-        title = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 31, fontStyle = FontStyle.Bold, normal = { textColor = Paper } };
-        heading = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 18, normal = { textColor = Paper } };
-        body = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 15, normal = { textColor = Mist } };
-        slotLabel = new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Paper } };
+        body = new GUIStyle
+        {
+            font = UiFont,
+            fontSize = 15,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            normal = { textColor = Mist }
+        };
+        heading = new GUIStyle(body) { fontSize = 18, normal = { textColor = Paper } };
+        title = new GUIStyle(heading) { fontSize = 31, fontStyle = FontStyle.Bold };
+        slotLabel = new GUIStyle(body) { fontSize = 13, alignment = TextAnchor.MiddleCenter, normal = { textColor = Paper } };
         button = PixelCasinoSkin.Button(16);
     }
 }
