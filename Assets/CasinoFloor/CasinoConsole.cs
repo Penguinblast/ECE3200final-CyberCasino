@@ -114,6 +114,7 @@ public sealed partial class CasinoConsole
             else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
+            else if (panel == CasinoNetwork.JohnnyPanel) DrawJohnny(session, width, height, back);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
             else if (zone == "lobby") DrawSlotQuickControls(session.SlotMachine, SlotQuickArea(width));
         }

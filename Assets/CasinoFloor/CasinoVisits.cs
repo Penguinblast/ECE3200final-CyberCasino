@@ -72,14 +72,20 @@ internal sealed class CasinoVisits
             if (v.path.Count > 0)
             {
                 Vector2 next = v.path.Peek();
-                CasinoCharacterArt.Face(v.actor, CasinoCharacterArt.PatronLook(v.patron), next - v.feet);
+                Vector2 previous = v.feet;
                 v.feet = Vector2.MoveTowards(v.feet, next, dt * 2.6f);
-                v.stride += dt * 15f;
-                CasinoCrowd.Place(v.actor, v.feet, Mathf.Abs(Mathf.Sin(v.stride)) * .045f);
+                if (previous != v.feet)
+                {
+                    float rise = CasinoCharacterArt.Walk(v.actor, CasinoCharacterArt.PatronLook(v.patron),
+                        v.feet - previous, ref v.stride);
+                    CasinoCrowd.Place(v.actor, v.feet, rise);
+                }
                 if (v.feet != next) continue;
                 v.path.Dequeue();
                 if (v.path.Count > 0) continue;
                 v.from = v.to;
+                v.stride = 0f;
+                CasinoCrowd.Place(v.actor, v.feet);
                 CasinoCharacterArt.Face(v.actor, CasinoCharacterArt.PatronLook(v.patron), Vector2.up);
                 if (v.from == Door)
                 {

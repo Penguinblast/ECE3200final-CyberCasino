@@ -11,7 +11,7 @@ internal sealed class StartupSavePicker
     {
         internal Button Button, Clear;
         internal Text ClearLabel;
-        internal Text Title, Wealth, Level, Timestamp;
+        internal Text Title, Wealth, Level, Timestamp, Legend;
     }
 
     readonly RectTransform root;
@@ -52,6 +52,8 @@ internal sealed class StartupSavePicker
                 Button = CreateButton(panel, false, () => open(slot)),
                 Title = Label(Place(panel, "Slot name", .043f, .472f, .92f, .916f), 27,
                     Ivory, TextAnchor.MiddleLeft, FontStyle.Bold),
+                Legend = Label(Place(panel, "Legend", .043f, .375f, .92f, .645f), 18,
+                    Ivory, TextAnchor.MiddleLeft),
                 Wealth = Label(Place(panel, "Player wealth", .043f, .115f, .31f, .476f), 19,
                     Gold, TextAnchor.MiddleLeft),
                 Level = Label(Place(panel, "Player level", .318f, .115f, .50f, .476f), 19,
@@ -131,13 +133,30 @@ internal sealed class StartupSavePicker
             var card = cards[i];
             var info = CasinoSession.InspectSlot(i + 1);
             card.Title.text = zh ? $"存档 {i + 1:00}" : $"Slot {i + 1:00}";
-            card.Button.interactable = info.State != CasinoSession.SlotState.Unreadable;
+            bool completed = info.State == CasinoSession.SlotState.Completed;
+            card.Button.interactable = !completed && info.State != CasinoSession.SlotState.Unreadable;
+            card.Title.color = completed ? Gold : Ivory;
+            card.Title.rectTransform.anchorMin = new Vector2(.043f, completed ? .635f : .472f);
+            card.Legend.gameObject.SetActive(completed);
+            if (completed)
+            {
+                card.Title.text = CasinoSession.EndingTitle;
+                card.Legend.font = CasinoLanguage.NameFont;
+                card.Legend.supportRichText = false;
+                card.Legend.text = info.Legend;
+            }
+            foreach (var label in new[] { card.Wealth, card.Level, card.Timestamp })
+            {
+                var rect = label.rectTransform;
+                rect.anchorMin = new Vector2(rect.anchorMin.x, completed ? .075f : .115f);
+                rect.anchorMax = new Vector2(rect.anchorMax.x, completed ? .355f : .476f);
+            }
             if (card.Button.interactable) navigation.Add(card.Button);
             card.ClearLabel.text = zh ? "清空" : "Clear";
             card.Clear.gameObject.SetActive(info.State != CasinoSession.SlotState.Empty);
             if (info.State != CasinoSession.SlotState.Empty) navigation.Add(card.Clear);
 
-            if (info.State == CasinoSession.SlotState.Saved)
+            if (info.State == CasinoSession.SlotState.Saved || completed)
             {
                 var time = info.SavedAt?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
                 card.Wealth.text = zh ? $"财富  {info.Credits} 筹码" : $"Wealth  {info.Credits} cr";

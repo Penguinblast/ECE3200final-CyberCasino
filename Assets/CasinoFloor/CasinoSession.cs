@@ -139,6 +139,9 @@ public sealed partial class CasinoSession
         public long slotCycleNet;
         public RoundRecord receipt;
         public int credits = 12;
+        public bool metJohnny, ownsFactoryReset;
+        public bool endingStarted;
+        public string legendName;
         public int experience;
         public int houseProfit;
         public int visitor;
@@ -266,6 +269,36 @@ public sealed partial class CasinoSession
     }
 
     public int Credits => state.credits;
+
+    internal void AddCheatCredits()
+    {
+        const int amount = 10000;
+        if (IsPractice || state.endingStarted || Credits > int.MaxValue - amount) return;
+        state.credits += amount;
+        Save();
+    }
+
+    internal const int FactoryResetPrice = 10000;
+    internal bool MetJohnny => state.metJohnny;
+    internal bool OwnsFactoryReset => state.ownsFactoryReset;
+
+    internal void FinishJohnnyIntro()
+    {
+        if (MetJohnny) return;
+        state.metJohnny = true;
+        Save();
+    }
+
+    internal bool BuyFactoryReset()
+    {
+        if (!MetJohnny || OwnsFactoryReset || Credits < FactoryResetPrice || IsPractice) return false;
+        state.credits -= FactoryResetPrice;
+        state.ownsFactoryReset = true;
+        if (WriteSave(createOnly: false)) return true;
+        state.credits += FactoryResetPrice;
+        state.ownsFactoryReset = false;
+        return false;
+    }
     public int Level => 1 + state.experience / ExperiencePerLevel;
     public int Experience => state.experience;
     public int HouseProfit => state.houseProfit;
