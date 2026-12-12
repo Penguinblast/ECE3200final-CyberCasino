@@ -26,6 +26,21 @@ using System;using System.Linq;using System.IO;using System.Reflection;using Uni
 
   object motion=NewMotion();try{
    int baseline=Spin(motion,15,0,false,0);C(Spin(motion,15,0,false,0,1)==(baseline+1)%33,"Right shift is exactly one adjacent pocket");C(Spin(motion,15,0,false,0,-1)==(baseline+32)%33,"Left shift is exactly one adjacent pocket");C(Spin(motion,16,0,false,0,1,32)==0,"Wrap 32 to zero");C(Spin(motion,17,0,false,0,-1,0)==32,"Wrap zero to 32");
+   foreach (string color in new[]{RouletteGame.Red,RouletteGame.Black,RouletteGame.Gray}){
+    int natural=0, guided=0, enhanced=0;
+    const int trials=120;
+    for(int i=0;i<trials;i++){
+     int sector=i%4;
+     Call(motion,"SelectColor",null,false);
+     if(RouletteGame.PocketColor(Spin(motion,20200+i,0,false,sector))==color)natural++;
+     C((bool)Call(motion,"SelectColor",color,false),"Choose a color before launch");
+     if(RouletteGame.PocketColor(Spin(motion,20200+i,0,false,sector))==color)guided++;
+     if(RouletteGame.PocketColor(Spin(motion,20200+i,1,true,sector))==color)enhanced++;
+    }
+    Debug.Log($"ROULETTE_COLOR {color}: natural={natural}, guided={guided}, both={enhanced} / {trials}");
+    C(natural<guided && guided<enhanced && enhanced<trials,"Color guidance must help without guaranteeing a win");
+   }
+   Call(motion,"SelectColor",null,false);
    int normal=0,ball=0,tilted=0,both=0,misses=0;const int count=80;
    for(int seed=0;seed<count;seed++){
     int p=Spin(motion,1000+seed,0,false,2);if(p>=16&&p<=23)normal++;
@@ -41,6 +56,8 @@ using System;using System.Linq;using System.IO;using System.Reflection;using Uni
   try{
    var game=(RouletteGame)t.GetField("game",F).GetValue(table);for(int i=0;i<8&&!game.CanSpin;i++)Call(table,"Tick",2f);C(game.CanSpin&&game.ConfirmedBets.Count>0,"Guests bet automatically");
    var wheel=new Rect(25,45,460,460);Call(table,"HandleTableGesture",EventType.KeyDown,Vector2.zero,0,KeyCode.D,wheel);C((int)t.GetField("sector",F).GetValue(table)==1,"Select favored region");
+   Call(table,"HandleTableGesture",EventType.MouseDown,new Vector2(690,300),0,KeyCode.None,wheel);
+   C((string)t.GetField("favoredColor",F).GetValue(table)==RouletteGame.Gray,"Gray click selects a color");
    Call(table,"HandleTableGesture",EventType.KeyDown,Vector2.zero,0,KeyCode.Q,wheel);Call(table,"HandleTableGesture",EventType.MouseDown,new Vector2(740,380),0,KeyCode.None,wheel);C((int)t.GetField("ballKind",F).GetValue(table)==1,"Q sleeve changes ball");
    Call(table,"HandleTableGesture",EventType.KeyDown,Vector2.zero,0,KeyCode.T,wheel);C((bool)t.GetField("tilted",F).GetValue(table)&&game.Snapshot.Guests.Any(g=>g.Alertness>0),"Tilt applies risk");
    C((bool)Call(table,"HandleSpinPointer",EventType.MouseDown,true),"Hub press");C((bool)Call(table,"HandleSpinPointer",EventType.MouseUp,true)&&game.WheelMoving,"Hub release launches");Call(table,"ToggleMenu");C(Get<bool>(table,"IsPaused"),"Gear pauses");Call(table,"Tick",1f);C(game.WheelMoving,"Pause does not settle");Call(table,"ToggleMenu");

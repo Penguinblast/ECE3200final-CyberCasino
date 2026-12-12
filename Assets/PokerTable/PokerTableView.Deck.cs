@@ -11,9 +11,23 @@ public sealed partial class PokerTableView {
     readonly Button[] allyButtons=new Button[6];
     readonly Button[] topSlots = new Button[7];
     readonly CardDisplay[] deckTop=new CardDisplay[7],deckBottom=new CardDisplay[7];
-    readonly Text[] topNumbers=new Text[7];
+    readonly GameObject[] topFrames = new GameObject[PokerTableState.DealDepth];
+    readonly GameObject[] bottomFrames = new GameObject[PokerTableState.DealDepth];
+    const int TopX = 12, BottomX = 533, CardPitch = 71, CardY = 36;
+
+    static GameObject DealFrame(CardDisplay display)
+    {
+        var border = Place(display.Root.transform as RectTransform, "Available to deal", 0, 0, 66, 90);
+        Color yellow = new Color32(255, 224, 66, 255);
+        Block(border, "Top", -2, -2, 70, 5, yellow);
+        Block(border, "Base", -2, 87, 70, 5, yellow);
+        Block(border, "Left", -2, 3, 5, 84, yellow);
+        Block(border, "Right", 63, 3, 5, 84, yellow);
+        return border.gameObject;
+    }
+
     readonly System.Collections.Generic.Dictionary<string,Button> deckActions = new System.Collections.Generic.Dictionary<string,Button>();
-    bool showTools;Text gestureHelp;RectTransform deckPanel;
+    Text gestureHelp;RectTransform deckPanel;
     Text operationText, progressText;
     RectTransform operationFill;
     void RenderDeckWindow(PokerTableState state) {
@@ -30,16 +44,18 @@ public sealed partial class PokerTableView {
             var card=At(state.TopDeck,i);
             RenderCard(deckTop[i],card);
             RenderCard(deckBottom[i],At(state.BottomDeck,i));
-            bool revealing=state.ActiveOperation=="PeekSeven" || (state.ActiveOperation=="PeekThree"&&i<3) || (state.ActiveOperation=="PeekOne"&&i==state.ActiveIndex);
-            topNumbers[i].gameObject.SetActive(false);
-            deckTop[i].Root.GetComponent<Image>().color=i<2?Gold:Edge;
-            deckBottom[i].Root.GetComponent<Image>().color=i<2?Gold:Edge;
-            ((RectTransform)deckTop[i].Root.transform).anchoredPosition=new Vector2(15+i*55,selectedDeck==i?-12:-30);
-            deckBottom[i].Root.GetComponent<Image>().color=i<2||(state.ActiveOperation=="PeekBottom"&&i==0)?Gold:Edge;
+            bool ready = state.CanOperate && state.CanDealFromDeck && !TechniqueInProgress;
+            if (i < topFrames.Length)
+            {
+                topFrames[i].SetActive(ready && i < (state.TopDeck?.Length ?? 0));
+                bottomFrames[i].SetActive(ready && i < (state.BottomDeck?.Length ?? 0));
+            }
+            ((RectTransform)deckTop[i].Root.transform).anchoredPosition =
+                new Vector2(TopX + i * CardPitch, selectedDeck == i ? -23 : -CardY);
             topSlots[i].interactable=state.CanOperate && i<(state.TopDeck == null?0:state.TopDeck.Length);
 
         }
-        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(showTools);pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || state.DistractionsLeft>0)&&((pair.Key!="shuffle"&&pair.Key!="preserve")||state.Preparing);}
+        foreach(var pair in deckActions){pair.Value.gameObject.SetActive(false);pair.Value.interactable=state.CanOperate && (pair.Key!="distract" || state.DistractionsLeft>0)&&((pair.Key!="shuffle"&&pair.Key!="preserve")||state.Preparing);}
         deckPanel.sizeDelta=new Vector2(1038,140);
         ((RectTransform)deckPanel.parent).sizeDelta=new Vector2(1040,142);
         foreach(var tool in deckActions.Values)tool.gameObject.SetActive(false);
@@ -104,19 +120,24 @@ public sealed partial class PokerTableView {
     }
     void BuildDeckWindow() {
         var panel=Panel(layout,"Live deck window",120,580,1040,142,Gold,PanelFill);deckPanel=panel;
-        Label(panel,"Top heading","DECK",6,0,216,20,13,Gold,TextAnchor.MiddleLeft);
+        Block(panel, "Center brass", 518, 12, 2, 116, Edge);
+        Label(panel,"Top heading","DECK",14,0,216,20,13,Gold,TextAnchor.MiddleLeft);
         for(int i=0;i<7;i++) {
             int index=i;
-            topNumbers[i]=Label(panel,"Top index "+i,(i+1).ToString(),5+i*41,17,35,12,10,Muted,TextAnchor.MiddleCenter);
-            deckTop[i]=BuildCard(panel,"Top card "+i,15+i*55,30,66,90,true);
+            deckTop[i]=BuildCard(panel,"Top card "+i,TopX+i*CardPitch,CardY,66,90,true);
             topSlots[i]=deckTop[i].Root.AddComponent<Button>();topSlots[i].targetGraphic=deckTop[i].Face;
             deckTop[i].Face.raycastTarget=true;BindPointer(deckTop[i].Root,"top:"+index,true);
-            deckBottom[i]=BuildCard(panel,"Bottom card "+i,580+i*55,30,66,90,true);
+            deckBottom[i]=BuildCard(panel,"Bottom card "+i,BottomX+i*CardPitch,CardY,66,90,true);
+            if (i < topFrames.Length)
+            {
+                topFrames[i] = DealFrame(deckTop[i]);
+                bottomFrames[i] = DealFrame(deckBottom[i]);
+            }
             deckBottom[i].Face.raycastTarget=true;BindPointer(deckBottom[i].Root,"bottom:"+index,true);
 
         }
-        Label(panel,"Bottom heading","BOTTOM 7",580,0,282,20,13,Gold,TextAnchor.MiddleLeft);
-        firstDealHint = Label(panel, "First deal", "", 0, -65, 1036, 32, 21, Ink, TextAnchor.MiddleCenter, true);
+        Label(panel,"Bottom heading","BOTTOM 7",BottomX,0,282,20,13,Gold,TextAnchor.MiddleLeft);
+        firstDealHint = Label(panel, "First deal", "", 0, -57, 1036, 32, 18, Ink, TextAnchor.MiddleCenter, true);
         firstDealHint.raycastTarget = false;
         gestureHelp=Label(panel,"Mouse controls","A + D: reveal top 7 immediately\nHold Q: extend left wrist / card\nShake a dragged card: sleeve it\nClick a card: instant peek\nDrag to guest / card: deal / swap\nAll skills deduct time instantly",6,138,282,116,14,Muted,TextAnchor.UpperLeft);
         string[] ids={"peek3","peekBottom","cut","peek7","bury","exchange","peekHole","distract","shuffle","preserve"};
@@ -135,7 +156,7 @@ public sealed partial class PokerTableView {
         string[] allyNames={"Report","Cover","Hold","Call","Raise","Fold"};
         for(int i=0;i<6;i++){string id=allyIds[i];allyButtons[i]=MakeButton(tray,allyNames[i],8+(i%3)*108,109+(i/3)*29,102,25,()=>SkillRequested?.Invoke(id));}
         for(int seat=0;seat<3;seat++){
-            var hit=Block(seats[seat].Root,"Deal target",0,0,240,130,new Color(0,0,0,0));hit.raycastTarget=false;BindPointer(hit.gameObject,"seat:"+seat,false);
+            var hit=Block(seats[seat].Root,"Deal target",0,0,240,165,new Color(0,0,0,0));hit.raycastTarget=false;BindPointer(hit.gameObject,"seat:"+seat,false);
             var ally=hit.gameObject.AddComponent<AllyGesture>();int guestIndex=seat;ally.Trigger=()=>{if(!IsPaused&&liveState!=null&&liveState.Seats[guestIndex].IsPartner)SkillRequested?.Invoke("cover");};
             for(int c=0;c<2;c++)BindCard(seats[seat].HoleCards[c],"hole:"+seat+":"+c);
         }

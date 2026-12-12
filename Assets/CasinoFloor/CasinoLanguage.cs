@@ -111,27 +111,6 @@ internal static class CasinoLanguage
             : Receipt(line);
     }
 
-    internal static string ReactionSummary(string value)
-    {
-        if (!Chinese) return value;
-        for (int space = value.IndexOf(' '); space >= 0; space = value.IndexOf(' ', space + 1))
-        {
-            string action = value.Substring(space + 1);
-            if (HasTranslation(action)) return SeatLabel(value.Substring(0, space)) + T(action);
-        }
-        return T(value);
-    }
-
-    internal static string ReactionEffect(string value)
-    {
-        const string prefix = "Alertness ";
-        const string suffix = "/100";
-        if (string.IsNullOrEmpty(value)) return "";
-        if (!value.StartsWith(prefix, StringComparison.Ordinal) || !value.EndsWith(suffix, StringComparison.Ordinal))
-            return T(value);
-        return F("Alertness {0}/100", value.Substring(prefix.Length, value.Length - prefix.Length - suffix.Length));
-    }
-
     static readonly Regex ActualRoundLog = new Regex(@"^(.+?) / actual house net ([+-]?\d+) chips\.(?: (.+?)'s wish fulfilled\.)?(?: (.+?) now believes\.)?$");
     static readonly Regex SeatSettlement = new Regex(@"^(.+?): received (\d+), net ([+-]?\d+), balance (\d+)$");
     static readonly Regex ReserveBuyIn = new Regex(@"^Reserve (\d+) buys in: 400$");
@@ -268,7 +247,7 @@ internal static class CasinoLanguage
         ["Hand rankings"] = "牌型介绍",
         ["DECK"] = "牌顶七张",
         ["BOTTOM 7"] = "牌底七张",
-        ["TECHNIQUES_HELP"] = "发牌：准备时可按 R 洗牌。拖牌给高亮赌客，或拖到下一个公共牌位。发齐后自动下注。\n翻牌：A→D 翻前七张，D→A 翻后七张。点击赌客或袖口上一张暗牌可尝试窥牌。\n袖口：按住 Q 伸手。拖牌左右晃动两次可尝试藏牌；也可拖动袖口牌尝试换牌或发牌。\n控牌：选中牌后用 A / D 调整牌序；拖出可操作的第二张或尾牌可尝试控制发牌。\n手法：在圆环烧完前按下亮起的 J、K、L。提示长按时，按住该键；精准手法等圆环变绿再按。\n成功才生效；按错或超时增加警觉。手法使用牌局真实时间。设置可暂停倒计时。",
+        ["TECHNIQUES_HELP"] = "橙色星星标记本局庄家。脚下亮起椭圆光圈的赌客接下一张牌。\n准备时按 R 洗牌。将牌拖给接牌人或下一个公共牌位，发齐后自动下注。\n翻牌：A→D 翻前七张，D→A 翻后七张。点击赌客或袖口上一张暗牌可尝试窥牌。\n袖口：按住 Q 伸手。拖牌左右晃动两次可尝试藏牌；也可拖动袖口牌尝试换牌或发牌。\n控牌：选中牌后用 A / D 调整牌序；拖出可操作的第二张或尾牌可尝试控制发牌。\n手法：在圆环烧完前按下亮起的 J、K、L。提示长按时，按住该键；精准手法等圆环变绿再按。\n成功才生效；按错或超时增加警觉。手法使用牌局真实时间。设置可暂停倒计时。",
         ["HAND_RANKS_HELP"] = "牌型从大到小（七张牌中选五张组成最佳牌型）：\n同花顺：五张同花色连续牌，A K Q J 10 为皇家同花顺。\n四条：四张同点数牌，比较四条点数，再比较单张。\n葫芦：三条加一对，先比较三条点数。\n同花：五张同花色牌，逐张比较点数。\n顺子：五张连续牌；A 可组成 A 2 3 4 5，视作最小顺子。\n三条：三张同点数牌，再比较两张单牌。\n两对：先比较较大对子，再比较小对子、单牌。\n一对：比较对子，再从大到小比较三张单牌。\n高牌：没有以上组合，逐张比较五张牌。\n点数 A 最大、2 最小；花色不分大小。最佳五张完全相同则平分底池。弃牌者不能争夺底池。",
         ["Show sleeve"] = "出示袖口",
         ["The guest asks to see your sleeve. An empty sleeve clears the inspection. A hidden card ends the hand."] = "赌客要求查看你的袖口。袖口为空即可继续；发现藏牌，本手结束。",
@@ -750,7 +729,6 @@ internal static class CasinoLanguage
         ["{0} s"] = "{0} 秒",
         ["Purge trace ({0} cr)"] = "清除痕迹（{0} 筹码）",
         ["Executing {0}"] = "正在执行：{0}",
-        ["Alertness {0}/100"] = "警觉度 {0}/100",
         ["WINNER: {0}"] = "赢家：{0}",
         ["requests an inspection"] = "要求暂停核查",
         ["accepted the clean trace"] = "接受了核查结果",
@@ -836,7 +814,10 @@ internal static class CasinoLanguage
         ["Keep top 5"] = "保留前五张",
         ["Start dealing"] = "开始发牌",
         ["Next stage"] = "下一阶段",
-        ["HAND RESULT — stay at table or start next hand"] = "牌局结果 — 留桌或开始下一手",
+        ["Seat"] = "座位",
+        ["Net"] = "净收益",
+        ["Balance"] = "余额",
+        ["Hand settlement"] = "本手结算",
         ["DECK: click / drag / right-click"] = "牌堆：单击 / 拖拽 / 右键",
         ["Right-click a known deck card: mark it"] = "右键已认出的牌可以标记它",
         ["No ally: assign pokerPartnerSeat in CasinoNetwork"] = "暂无盟友：在 CasinoNetwork 里设置 pokerPartnerSeat",

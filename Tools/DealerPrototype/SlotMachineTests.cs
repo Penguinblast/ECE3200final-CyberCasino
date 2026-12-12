@@ -10,6 +10,7 @@ static class SlotMachineTests
     public static void Main(string[] args)
     {
         if (args.Contains("--balance")) { ReportContractBalance(); return; }
+        LeverPaysOnce();
         RatesAndReturnTable();
         SeededPayoutsAndSettlement();
         TrafficRespondsToEdgeChanges();
@@ -19,6 +20,24 @@ static class SlotMachineTests
         SkillsUseSharedOddsAndTraffic();
         SkillsAndInspectionFollowTheirClocks();
         Console.WriteLine("PASS: " + checks + " slot machine checks");
+    }
+
+    static void LeverPaysOnce()
+    {
+        var lever = new SlotLever();
+        var random = new Random(27);
+        int wins = 0;
+        for (int i = 0; i < 60000; i++)
+        {
+            if (!lever.Pull(random) || lever.Pull(random) || lever.Tick(0) != 0 || lever.Tick(1.5f) != 0 || lever.Stopped != 1)
+                throw new Exception("Invalid lever timing or overlapping pulls");
+            bool match = lever.left == lever.middle && lever.middle == lever.right;
+            int paid = lever.Tick(2f);
+            if (paid != (match ? 300 : 0) || lever.Stopped != 3 || lever.Busy != match || lever.Tick(4f) != 0)
+                throw new Exception("Manual prize must pay exactly once on a triple");
+            if (match) wins++;
+        }
+        Check(wins > 850 && wins < 1150, "Manual jackpot approximately 1 in 60");
     }
 
     static void RatesAndReturnTable()

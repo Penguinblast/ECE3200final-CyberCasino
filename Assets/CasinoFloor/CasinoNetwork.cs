@@ -158,6 +158,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (focused) roulette.Tick(Time.unscaledDeltaTime);
         if (!PlayPaused)
         {
+            if (Panel == SlotPanelId && !RewardVisible) Session.TickLever(Time.unscaledDeltaTime);
             blackjack.Tick(Time.unscaledDeltaTime);
             pinball.TickTechnique(Time.unscaledDeltaTime);
         }

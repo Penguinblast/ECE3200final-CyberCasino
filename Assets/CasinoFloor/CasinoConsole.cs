@@ -62,6 +62,9 @@ public sealed partial class CasinoConsole
 
     internal void CollapseSlotQuickControls() => slotQuickExpanded = false;
 
+    static Rect SlotPanelArea(float width, float height) =>
+        new Rect((width - 1000) / 2, (height - 574) / 2 + 6, 1000, 574);
+
     internal static Rect SlotSkillButton(float panelHeight, SlotMachineSkill skill) =>
         new Rect(522, panelHeight - (skill == SlotMachineSkill.PayoutSkim ? 194 : 117), 383, 34);
 
@@ -103,10 +106,14 @@ public sealed partial class CasinoConsole
     internal void HandleSlotSkillPress(CasinoSession session, Vector2 screenPointer)
     {
         float scale = Scale;
-        var panel = LiveTableArea(Screen.width / scale, Screen.height / scale);
+        var panel = SlotPanelArea(Screen.width / scale, Screen.height / scale);
         var point = ConsolePoint(screenPointer, scale) - panel.position;
         var slots = session.SlotMachine;
-        if (RearEdgeMinus.Contains(point)) slots.TrySetHouseEdge(slots.HouseEdgePercent - 1);
+        if (LeverHit.Contains(point))
+        {
+            if (session.PullLever()) CasinoSfx.Play(CasinoCue.Mechanism, .72f);
+        }
+        else if (RearEdgeMinus.Contains(point)) slots.TrySetHouseEdge(slots.HouseEdgePercent - 1);
         else if (RearEdgePlus.Contains(point)) slots.TrySetHouseEdge(slots.HouseEdgePercent + 1);
         else if (SlotSkillButton(panel.height, SlotMachineSkill.PayoutSkim).Contains(point))
         {
@@ -144,7 +151,7 @@ public sealed partial class CasinoConsole
             else if (panel == DuckRaceTable.PanelId) drawDuckRace(tableArea);
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
             else if (panel == NeonShuttleTable.PanelId) drawNeonShuttle(tableArea);
-            else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
+            else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, SlotPanelArea(width, height), playPaused, back);
             else if (panel == CasinoNetwork.JohnnyPanel) DrawJohnny(session, width, height, back);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
             else if (zone == "lobby") DrawSlotQuickControls(session.SlotMachine, width);
@@ -254,14 +261,14 @@ public sealed partial class CasinoConsole
         GUI.BeginGroup(bounds);
         try
         {
-            Text(new Rect(28, 12, 440, 46), "Slot machine", 31, Paper, true);
+            Text(new Rect(28, 5, 440, 46), "Slot machine", 31, Paper, true);
             if (Button(new Rect(785, 16, 190, 38), "Return to lobby", Mist)) { back(); return; }
 
-            float rearY = bounds.height - 510;
-            PixelCasinoSkin.DrawPaletteArt(new Rect(20, 59, 420, 350), "SlotCabinet");
-            PixelCasinoSkin.DrawPaletteArt(new Rect(478, rearY, 475, 492), "SlotCabinetRear", ScaleMode.StretchToFill);
+            float rearY = 64;
+            DrawLeverCabinet(session.Lever, paused);
+            PixelCasinoSkin.Draw(new Rect(478, rearY, 475, 492), "SlotCabinetRear", ScaleMode.StretchToFill);
 
-            var serviceHeader = new Rect(521, rearY + 41, 384, 30);
+            var serviceHeader = new Rect(521, rearY + 28, 384, 30);
             string status = game.IsInspecting
                 ? F(paused ? "Inspection paused · {0:0.0} s" : "Inspection · {0:0.0} s", game.InspectionSecondsRemaining)
                 : paused ? "Machine paused" : game.TargetTraffic == 0 ? "No guests"
@@ -272,10 +279,10 @@ public sealed partial class CasinoConsole
             DrawButton(RearEdgeMinus, "−", Jade, enabled: !paused && game.HouseEdgePercent > SlotMachineGame.MinHouseEdgePercent);
             DrawButton(RearEdgePlus, "+", Jade, enabled: !paused && game.HouseEdgePercent < SlotMachineGame.MaxHouseEdgePercent);
             Text(new Rect(563, 160, 79, 33), game.HouseEdgePercent + "%", 21, Gold, true, TextAnchor.MiddleCenter);
-            Text(new Rect(705, 119, 210, 24), T("Effective house edge") + "  " + game.EffectiveHouseEdgePercent + "%", 14, Paper);
-            Text(new Rect(705, 146, 210, 24), T("Return rate") + "  " + game.ExpectedReturnRate.ToString("0%"), 14, Paper);
-            Text(new Rect(705, 173, 210, 24), T("Guest traffic") + "  " + game.CurrentTraffic.ToString("0%"), 14, Paper);
-            Text(new Rect(705, 197, 210, 24), T("Expected net") + "  " + F("{0:0.00} chips/s", game.ExpectedNetChipsPerSecond), 13, Jade);
+            Text(new Rect(705, 102, 210, 24), T("Effective house edge") + "  " + game.EffectiveHouseEdgePercent + "%", 14, Paper);
+            Text(new Rect(705, 128, 210, 24), T("Return rate") + "  " + game.ExpectedReturnRate.ToString("0%"), 14, Paper);
+            Text(new Rect(705, 154, 210, 24), T("Guest traffic") + "  " + game.CurrentTraffic.ToString("0%"), 14, Paper);
+            Text(new Rect(705, 180, 210, 24), T("Expected net") + "  " + F("{0:0.00} chips/s", game.ExpectedNetChipsPerSecond), 13, Jade);
 
             DrawSlotSkill(session, bounds.height, paused, SlotMachineSkill.PayoutSkim, "Payout skim", "Effective edge +4 pts");
             DrawSlotSkill(session, bounds.height, paused, SlotMachineSkill.PlantGuests, "Plant guests", "Target traffic ×1.25");
@@ -681,7 +688,7 @@ public sealed partial class CasinoConsole
     {
         lettering.fontSize = size;
         lettering.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-        lettering.normal.textColor = color;
+        lettering.normal.textColor = lettering.hover.textColor = color;
         lettering.alignment = align;
         lettering.wordWrap = wrap;
         lettering.clipping = TextClipping.Clip;
@@ -700,7 +707,7 @@ public sealed partial class CasinoConsole
     {
         if (Event.current.type != EventType.Repaint) return;
         Color previous = GUI.color;
-        GUI.color = PixelCasinoSkin.Tint(color);
+        GUI.color = color;
         GUI.DrawTexture(r, Texture2D.whiteTexture);
         GUI.color = previous;
     }

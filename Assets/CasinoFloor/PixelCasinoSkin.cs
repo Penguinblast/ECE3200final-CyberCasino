@@ -17,7 +17,6 @@ internal static class PixelCasinoSkin
     internal static readonly Color32 TicketInk = new Color32(77, 55, 51, 255);
 
     static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
-    static readonly Dictionary<string, Texture2D> imguiTextures = new Dictionary<string, Texture2D>();
     static readonly Dictionary<(string, RectInt), Sprite> sprites = new Dictionary<(string, RectInt), Sprite>();
     static readonly string[] Ranks = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
     static readonly int[] SuitRows = { 3, 2, 1, 0 }; // Game order: clubs, diamonds, hearts, spades.
@@ -29,7 +28,8 @@ internal static class PixelCasinoSkin
     {
         if (!textures.TryGetValue(name, out var texture) || !texture)
         {
-            texture = Resources.Load<Texture2D>("PixelCasino/" + name);
+            texture = name == "TableInlay" ? CasinoTableArt.BuildInlay() : Resources.Load<Texture2D>("PixelCasino/" + name);
+            if (name == "PinballSteelFrame" && texture) texture = CasinoTableArt.WarmCabinet(texture);
             textures[name] = texture;
         }
         return texture;
@@ -91,45 +91,6 @@ internal static class PixelCasinoSkin
         if (texture && Event.current.type == EventType.Repaint) GUI.DrawTexture(area, texture, scale, true);
     }
 
-    internal static void DrawCabinetArt(Rect area, string name, ScaleMode scale = ScaleMode.ScaleToFit)
-    {
-        Color previous = GUI.color;
-        GUI.color = new Color(.55f, .55f, .55f, previous.a);
-        Draw(area, name, scale);
-        GUI.color = previous;
-    }
-
-    internal static bool DrawPaletteArt(Rect area, string name, ScaleMode scale = ScaleMode.ScaleToFit)
-    {
-        if (Event.current.type != EventType.Repaint) return Texture(name);
-        var texture = ImguiTexture(name);
-        if (!texture) return false;
-        GUI.DrawTexture(area, texture, scale, true);
-        return true;
-    }
-
-    internal static Texture2D ImguiTexture(string name)
-    {
-        var original = Texture(name);
-        if (!original || QualitySettings.activeColorSpace != ColorSpace.Linear) return original;
-        if (imguiTextures.TryGetValue(name, out var texture) && texture) return texture;
-
-        // Compensate for the extra output gamma applied to IMGUI textures in linear color space.
-        var pixels = original.GetPixels32();
-        for (int i = 0; i < pixels.Length; i++) pixels[i] = ((Color)pixels[i]).linear;
-        texture = new Texture2D(original.width, original.height, TextureFormat.RGBA32, false)
-        {
-            name = original.name + " for IMGUI",
-            filterMode = original.filterMode,
-            wrapMode = original.wrapMode,
-            hideFlags = HideFlags.HideAndDontSave
-        };
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        imguiTextures[name] = texture;
-        return texture;
-    }
-
     internal static void AddTableBackdrop(Transform parent)
     {
         var backdrop = new GameObject("Room background", typeof(RectTransform), typeof(RawImage));
@@ -151,11 +112,13 @@ internal static class PixelCasinoSkin
         else image.color = Ink;
     }
 
-    internal static bool DrawTableFelt(Rect area) => DrawPaletteArt(area, "PokerFelt", ScaleMode.StretchToFill);
-
-    // IMGUI's color multiplier is sampled in the project's output color space.
-    internal static Color Tint(Color color) =>
-        QualitySettings.activeColorSpace == ColorSpace.Linear ? color.linear : color;
+    internal static bool DrawTableFelt(Rect area)
+    {
+        if (!Texture("PokerFelt")) return false;
+        Draw(area, "PokerFelt", ScaleMode.StretchToFill);
+        Draw(area, "TableInlay", ScaleMode.StretchToFill);
+        return true;
+    }
 
     internal static void StatusLamp(Rect area, Color color)
     {

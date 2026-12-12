@@ -206,8 +206,8 @@ internal sealed class CasinoPauseMenu
                 return CyberCasino.Poker.PokerTableView.SettingsText("TECHNIQUES_HELP") + "\n\n" +
                     CyberCasino.Poker.PokerTableView.SettingsText("HAND_RANKS_HELP");
             case "table.roulette":
-                return Localize("Let the guests place their wagers, then spin the wheel. The pocket where the ball lands determines which bets pay out.",
-                    "等待赌客下注，然后转动轮盘。小球落入的号码决定各项下注的输赢。");
+                return Localize("Guests bet first. Click the hub to spin. A / D picks a sector. Click Red, Black or Gray to guide within it, or click a colored pocket to set both. Gold dots show eligible pockets. Right-click to clear.\n\nGuidance adds 3 base suspicion at launch. Guide chance is 30%, 55% with a biased ball (Q), 48% with tilt (T), or 78% with both. A miss rolls freely. Use Up / Down to trim speed and Left / Right for one late shift.",
+                    "赌客押完后点击轴心开转。A / D 选择区域，点红、黑、灰选择区内颜色。直接点轮盘色格可同时选区和颜色。金点标出目标格，右键取消引导。\n\n引导在开转时增加 3 点基础警觉。普通球引导率 30%，Q 换偏心球后 55%，T 倾斜后 48%，两者叠加 78%。引导失败时自然滚动。↑ ↓ 调速，落点前可用 ← → 拨动一格。");
             case "table.sicbo":
                 return Localize("Guests place their own Big or Small wagers. After bets, press Q to select a reserve and a table die. Complete the J/K/L sequence to swap. Drag the cup side to side, then release to reveal and pay out. Press Down to start the next round.",
                     "赌客自行押大或押小。押完后按 Q，选中袖口骰和桌面骰，再完成 J/K/L 快速按键以换骰。左右拖动骰盅，松手开盅并自动结算。按下方向键开启下一轮。");

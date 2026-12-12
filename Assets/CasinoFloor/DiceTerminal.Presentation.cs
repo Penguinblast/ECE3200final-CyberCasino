@@ -9,7 +9,7 @@ internal sealed partial class DiceTerminal
     void OpenFeedbackAudio(){if(!Application.isPlaying)return;feedbackAudio=new GameObject("Table feedback audio").AddComponent<AudioSource>();feedbackAudio.spatialBlend=0;feedbackAudio.volume=.5f;}
     void PlayFeedback(AudioClip clip){if(feedbackAudio&&clip)feedbackAudio.PlayOneShot(clip, CasinoAudioSettings.Effects);}
     void CloseFeedbackAudio(){if(feedbackAudio)Object.Destroy(feedbackAudio.gameObject);feedbackAudio=null;}
-    readonly float[] displayedCash = new float[3], displayedAlert = new float[3], reactionUntil = new float[3];
+    readonly float[] displayedCash = new float[3], reactionUntil = new float[3];
     readonly int[] lastStake = new int[3], payoutStartCash = new int[3];
     readonly string[] speech = new string[3];
     readonly List<ChipFlight> flights = new List<ChipFlight>();
@@ -31,7 +31,7 @@ internal sealed partial class DiceTerminal
     {
         flights.Clear(); payoutUntil=0; replacing=false; selectedReserve=-1; qte.Reset();
         if(game.sleeve==null || game.sleeve.Length!=3)game.sleeve=new int[3];
-        for(int i=0;i<3;i++){displayedCash[i]=game.cash[i];displayedAlert[i]=game.alert;lastStake[i]=game.stakes[i];speech[i]="";reactionUntil[i]=0;}
+        for(int i=0;i<3;i++){displayedCash[i]=game.cash[i];lastStake[i]=game.stakes[i];speech[i]="";reactionUntil[i]=0;}
     }
     void Fly(Vector2 from,Vector2 to,int amount)
     {
@@ -66,9 +66,10 @@ internal sealed partial class DiceTerminal
             float target=game.cash[i];
             if(Time.unscaledTime<payoutUntil)target=Mathf.Lerp(payoutStartCash[i],game.cash[i],Mathf.Clamp01((Time.unscaledTime-(payoutUntil-3.5f)-.3f)/2.5f));
             displayedCash[i]=Mathf.Lerp(displayedCash[i],target,blend);
-            displayedAlert[i]=Mathf.Lerp(displayedAlert[i],game.alert,blend);
         }
     }
+    readonly CasinoGuestDisplay[] guestDisplays = new CasinoGuestDisplay[DiceTableGame.SeatCount];
+
     void DrawGuests()
     {
         for(int i=0;i<DiceTableGame.SeatCount;i++) {
@@ -82,34 +83,31 @@ internal sealed partial class DiceTerminal
             string patron = i == 0 ? ledger.SeatName(AnchorId) : null;
             var guest = patron != null ? CasinoCharacterArt.SpriteFor(ledger.SeatLook) :
                 people != null && i < people.Length ? people[i] : null;
-            CasinoCharacterArt.DrawPortrait(portrait, guest);
+            if (waiting) CasinoCharacterArt.DrawPortrait(portrait, guest);
+            else guestDisplays[i].Draw(portrait, guest, patron ?? guest?.name, game.alert, GuestMoney(i),
+                game.cash[i], 1f, Mathf.RoundToInt(displayedCash[i]));
             GUI.color=previous;
             if (waiting)
             {
                 if (portrait.Contains(Event.current.mousePosition))
-                    Text(new Rect(x - 92, 69, 184, 23), L("下一轮入桌", "Joins next round"), 16);
+                    CasinoGuestDisplay.Info(new Vector2(x, 279), L("围观赌客","Spectator"), L("下一轮入桌", "Joins next round"));
                 continue;
             }
-            if (i == 0 && ledger.Tracks(AnchorId) && portrait.Contains(Event.current.mousePosition))
-                Text(new Rect(x - 120, 68, 240, 26), ledger.TrackedLabel, 18);
             if(win) Fill(new Rect(x-34,233,68,3),PixelCasinoSkin.Gold);
-            var alert = CasinoTableLayout.Alertness;
-            alert.position += CasinoTableLayout.SeatOrigin(i);
-            Fill(alert, PixelCasinoSkin.Rule);
-            float height=(alert.height-2)*Mathf.Clamp01(displayedAlert[i]/100f);
-            Fill(new Rect(alert.x+1,alert.yMax-height-1,alert.width-2,height),PixelCasinoSkin.Alert);
-            var money = GuestMoney(i);
-            Chips(money.x,money.y,Mathf.RoundToInt(displayedCash[i]), wallet: true);
             if(!game.settled) {
                 var wager = Wager(i);
                 Chips(wager.x,wager.y,game.stakes[i]);
                 if(game.stakes[i]>0)Text(new Rect(x-37,277,74,24),game.big[i]?L("大","Big"):L("小","Small"),16);
             }
             if(game.left[i]&&leaving>0){speech[i]=L("我先走了。","I am leaving.");reactionUntil[i]=payoutUntil;}
-            if(Time.unscaledTime<reactionUntil[i])Text(new Rect(x-115,65,230,24),speech[i],17);
+            if (Time.unscaledTime < reactionUntil[i])
+                Text(new Rect(x - 145, 96, 112, 49), speech[i], 15);
             if(i==0) Text(new Rect(x-120,146,64,23),L("内应","Ally"),15);
-            if(portrait.Contains(Event.current.mousePosition)) {
-                Text(new Rect(x-115,241,230,24),i==0?L("内应 · 同伴","Ally · Partner"):i==1?L("富翁 · 大胆 · 贪婪","Wealthy · Bold · Greedy"):L("新赌客 · 谨慎 · 守财","New guest · Cautious · Miser"),15);
+            if(leaving == 0 && portrait.Contains(Event.current.mousePosition)) {
+                string label = i == 0 ? (patron != null ? CasinoGuestDisplay.DisplayName(patron, ledger.Tracks(AnchorId)) : L("内应","Ally"))
+                    : i == 1 ? L("二号位","Seat 2") : L("三号位","Seat 3");
+                string traits = i == 0 ? L("同伴 · 好赌、轻信","Partner · Gambler / Trusting") : i == 1 ? L("富翁 · 大胆、贪心","High roller · Bold / Greedy") : L("新客 · 谨慎、守财","Newcomer · Cautious / Miser");
+                CasinoGuestDisplay.Info(new Vector2(x - 2, 40), label, traits);
                 var ev=Event.current;
                 if(ev.type==EventType.MouseDown&&ev.button==0&&ev.clickCount==2&&GUI.enabled&&CanInteract&&!replacing&&!qte.Active) {
                     if (game.betting && game.Encourage(i))
@@ -167,27 +165,24 @@ internal sealed partial class DiceTerminal
         Text(new Rect(440,292,400,40),game.failed?L("手法暴露，接待结束","Exposed — reception ended"):game.visitEnd=="departure"?L("顾客离场，接待结束","Guest left — reception ended"):L("目标完成","Goal reached"),22);
         if(Button(new Rect(500,355,280,42),L("返回大厅","Return to lobby")))back();
     }
-    void DrawSleeveHand() =>
-        PixelCasinoSkin.Draw(new Rect(0, 550, 440, 136), "SleeveDice", ScaleMode.StretchToFill);
+    static Rect ReserveRect(int i) => new Rect(116 + i * 78, i == 1 ? 537 : 542, 76, 76);
 
-    static Rect ReserveRect(int i) => new Rect(125+i*98,575,70,70);
-    void DrawDieIcon(Rect r,int type,bool selected)
-    {
-        if(selected)Fill(new Rect(r.x-4,r.y-4,r.width+8,r.height+8),new Color(.9f,.73f,.3f));
-        Fill(r,new Color(.95f,.9f,.75f));
-        int value=type==1?3:type==2?6:type==3?4:type==4?5:2;
-        for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++) {
-            bool pip=value==2?a==b&&a!=0:value==3?a==b:value==4?a!=0&&b!=0:value==5?(a!=0&&b!=0)||(a==0&&b==0):a!=0;
-            if(pip)Fill(new Rect(r.center.x+a*r.width*.25f-3,r.center.y+b*r.height*.25f-3,6,6),type==3?new Color(.7f,.08f,.06f):new Color(.08f,.1f,.12f));
-        }
-    }
     void DrawReplacement()
     {
-        // Visible sleeve, cuff, palm and three real selectable reserve dice.
-        DrawSleeveHand();
-        for(int i=0;i<3;i++){
-            var rect=ReserveRect(i);DrawDieIcon(rect,game.sleeve[i],i==selectedReserve);
-            if(rect.Contains(Event.current.mousePosition))Text(new Rect(100,530,550,30),Names[game.sleeve[i]],17);
+        PixelCasinoSkin.Draw(new Rect(0, 472, 382, 213), "SleeveDice", ScaleMode.StretchToFill);
+        for(int i = 0; i < 3; i++)
+        {
+            var rect = ReserveRect(i);
+            bool hover = rect.Contains(Event.current.mousePosition);
+            bool selected = i == selectedReserve;
+            int type = game.sleeve[i];
+            Fill(new Rect(rect.x + 11, rect.yMax - 15, 55, 8), new Color32(68, 37, 28, 90));
+            if (hover || selected) rect.y -= 6;
+            visual.DrawReserve(rect, i, type);
+            var name = new Rect(rect.x + 2, 627, rect.width - 4, 23);
+            Fill(name, selected ? PixelCasinoSkin.Gold : PixelCasinoSkin.Slate);
+            DieCaption(name, CasinoLanguage.Chinese ? DieLabels[type] : DieLabelsEn[type],
+                selected ? PixelCasinoSkin.Ink : PixelCasinoSkin.Paper, 12);
         }
         if(selectedReserve>=0)for(int i=0;i<3;i++){
             var r=visual.DieRect(i,MiniatureArea);Fill(new Rect(r.x-3,r.y-3,r.width+6,3),new Color(.9f,.73f,.3f));

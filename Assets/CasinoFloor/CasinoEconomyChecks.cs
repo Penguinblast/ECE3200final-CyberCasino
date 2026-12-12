@@ -10,11 +10,30 @@ public static class CasinoEconomyChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
+    static void CheckLever(string path)
+    {
+        var session = new CasinoSession(path);
+        int before = session.Credits;
+        Check(session.PullLever() && !session.PullLever(), "one pull at a time");
+        session.Lever.middle = session.Lever.right = session.Lever.left;
+        session.TickLever(1.5f);
+        session.Save();
+        session = new CasinoSession(path);
+        Check(session.Credits == before && session.Lever.spinning, "pending jackpot resumes before settlement");
+        session.TickLever(1f);
+        Check(session.Credits == before + 300 && session.HouseProfit == 0 && session.SlotCycleProgress == 0,
+            "manual jackpot pays the player only");
+        session = new CasinoSession(path);
+        session.TickLever(4);
+        Check(session.Credits == before + 300 && !session.Lever.Busy, "reload never repeats a jackpot");
+    }
+
     public static void Run()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
         var s = new CasinoSession(path);
         Check(s.Credits == 200, "initial balance");
+        CheckLever(Path.ChangeExtension(path, ".lever.json"));
         var item = CasinoSession.Supply.Overtime;
         Check(s.TradeSupply(item, true) && s.Credits == 140, "buy");
         s = new CasinoSession(path);

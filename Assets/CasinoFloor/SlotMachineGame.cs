@@ -329,3 +329,51 @@ public sealed class SlotMachineGame
         throw new InvalidOperationException("Slot payout probabilities must total 100 percent.");
     }
 }
+
+// A free manual pull has its own clock and never consumes a guest spin or its RNG.
+[Serializable]
+internal sealed class SlotLever
+{
+    internal const int Prize = 300;
+    internal const int Odds = 60;
+    internal const float Celebration = 2.8f;
+    internal static float StopAt(int reel) => 1.25f + .48f * reel;
+
+    // Unity persists these fields with the ledger, including an unfinished pull.
+    public int left, middle = 1, right = 2;
+    public float elapsed, confetti;
+    public bool spinning;
+    internal bool Busy => spinning || confetti > 0;
+    internal int Symbol(int reel) => reel == 0 ? left : reel == 1 ? middle : right;
+    internal int Stopped => !spinning ? 3 : elapsed < StopAt(0) ? 0 : elapsed < StopAt(1) ? 1 : 2;
+
+    internal bool Pull(Random random)
+    {
+        if (Busy) return false;
+        elapsed = 0;
+        spinning = true;
+        left = random.Next(3);
+        if (random.Next(Odds) == 0) middle = right = left;
+        else
+        {
+            // Each of the eight non-matching pairs has equal probability.
+            int pair = random.Next(8) + 1;
+            middle = (left + pair / 3) % 3;
+            right = (left + pair % 3) % 3;
+        }
+        return true;
+    }
+
+    internal int Tick(float dt)
+    {
+        if (!(dt > 0) || float.IsInfinity(dt)) return 0;
+        confetti = Math.Max(0, confetti - dt);
+        if (!spinning) return 0;
+        elapsed += dt;
+        if (elapsed < StopAt(2)) return 0;
+        spinning = false;
+        if (left != middle || left != right) return 0;
+        confetti = Celebration;
+        return Prize;
+    }
+}

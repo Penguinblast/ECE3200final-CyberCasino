@@ -138,6 +138,7 @@ public sealed partial class CasinoSession
         public List<string> acknowledgedTableRules = new List<string>();
         public int slotCycleSpins;
         public long slotCycleNet;
+        public SlotLever lever = new SlotLever();
         public RoundRecord receipt;
         public int credits = 200;
         public int[] marketItems = new int[6];
@@ -694,6 +695,33 @@ public sealed partial class CasinoSession
 
     static bool IsNeonShuttleSignature(NeonShuttleGuestResult result) =>
         result?.CashOutGateNumber is int gate && NeonShuttleGame.GetCashOutMultiplier(gate) >= 3m;
+
+    readonly System.Random leverRandom = new System.Random();
+    internal SlotLever Lever => state.lever ??= new SlotLever();
+
+    internal bool PullLever()
+    {
+        if (IsPractice || state.endingStarted || Run.HasOffer || Credits > int.MaxValue - SlotLever.Prize
+            || !Lever.Pull(leverRandom)) return false;
+        Save();
+        return true;
+    }
+
+    internal void TickLever(float dt)
+    {
+        if (!Lever.Busy || Run.HasOffer) return;
+        int stopped = Lever.Stopped;
+        int prize = Lever.Tick(dt);
+        if (Lever.Stopped == stopped) return;
+        CasinoSfx.Play(CasinoCue.Switch, .54f);
+        if (prize > 0)
+        {
+            state.credits = (int)Math.Min(int.MaxValue, (long)Credits + prize);
+            CasinoSfx.Play(CasinoCue.QteSuccess, .8f);
+        }
+        // Commit the stopped reels and the prize together, even when a frame skips past the stop.
+        if (!Lever.spinning) Save();
+    }
 
     void RecordSlotSpin(SlotMachineSpin spin)
     {

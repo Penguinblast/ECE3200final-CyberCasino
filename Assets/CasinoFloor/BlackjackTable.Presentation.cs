@@ -9,14 +9,13 @@ using static CasinoLanguage;
 
 internal sealed partial class BlackjackTable
 {
-    static readonly Color Ink = new Color32(11, 20, 29, 255);
-    static readonly Color Felt = new Color32(22, 54, 49, 255);
-    static readonly Color Slate = new Color32(20, 33, 44, 255);
-    static readonly Color Rule = new Color32(61, 82, 92, 255);
-    static readonly Color Paper = new Color32(236, 238, 220, 255);
-    static readonly Color Jade = new Color32(92, 228, 194, 255);
-    static readonly Color Gold = new Color32(250, 195, 109, 255);
-    static readonly Color Rose = new Color32(245, 145, 145, 255);
+    static readonly Color Ink = PixelCasinoSkin.Ink;
+    static readonly Color Slate = PixelCasinoSkin.Slate;
+    static readonly Color Rule = PixelCasinoSkin.Rule;
+    static readonly Color Paper = PixelCasinoSkin.Paper;
+    static readonly Color Jade = PixelCasinoSkin.Mint;
+    static readonly Color Gold = PixelCasinoSkin.Gold;
+    static readonly Color Rose = PixelCasinoSkin.Alert;
     static readonly Color RedSuit = new Color32(153, 47, 65, 255);
     static readonly string[] Suits = { "♣", "♦", "♥", "♠" };
 
@@ -54,14 +53,14 @@ internal sealed partial class BlackjackTable
                 string name = recipient == null ? T("Dealer") : T(snapshot.Guests[recipient.Seat].Name);
                 status = (Chinese ? "下一张发给 " : "Deal next to ") + name;
             }
-            GUI.Label(new Rect(24, 51, 425, 29), status, accent);
-            GUI.Label(new Rect(right - 424, 51, 310, 29), T("Natural pays 3:2"), body);
-            GUI.Label(new Rect(right - 97, 51, 97, 29), F("Round {0}", roundNumber), accent);
+            GUI.Label(new Rect(24, 61, 425, 23), status, accent);
+            GUI.Label(new Rect(right - 424, 61, 310, 23), T("Natural pays 3:2"), body);
+            GUI.Label(new Rect(right - 97, 61, 97, 23), F("Round {0}", roundNumber), accent);
 
             const float gap = 14f;
             const float skillWidth = 410f;
             const float guestTop = 82f;
-            const float seatInset = 84f;
+            const float seatInset = 128f;
             float seatWidth = (area.width - 2 * seatInset - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
             var dealerArea = new Rect(144, 345, right - 144 - gap - skillWidth - 94, 200);
             Rect? flightTarget = null;
@@ -136,8 +135,12 @@ internal sealed partial class BlackjackTable
         Fill(new Rect(mouth.x - 12, mouth.yMax - 2, 10, 13), Ink);
         Fill(new Rect(mouth.xMax + 2, mouth.yMax - 2, 10, 13), Ink);
         Fill(new Rect(mouth.x - 12, mouth.yMax + 7, 72, 3), Gold);
-        GUI.Label(new Rect(mouth.center.x - 76, mouth.yMax + 12, 152, 24), F("{0} cards remaining", game.CardsRemaining), centered);
+        var remaining = new Rect(mouth.center.x - 76, mouth.yMax + 10, 152, 24);
+        Fill(remaining, Slate);
+        GUI.Label(remaining, F("{0} cards remaining", game.CardsRemaining), centered);
     }
+
+    readonly CasinoGuestDisplay[] guestDisplays = new CasinoGuestDisplay[BlackjackGame.SeatCount];
 
     void DrawGuest(GuestState guest, Rect area, ref Rect? flightTarget)
     {
@@ -148,28 +151,19 @@ internal sealed partial class BlackjackTable
         var seat = game.Seats.FirstOrDefault(entry => entry.Seat == seatIndex);
         var seatResult = game.SeatSettlements.FirstOrDefault(entry => entry.Seat == seatIndex);
         float x = area.x + 12, w = area.width - 24;
-        string name = T(guest.Name);
-        if (isWishGuest) name += " · " + T("Wish guest");
-        var portrait = guest.Name == session.SeatName(BlackjackGame.AnchorId)
-            ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
-        CasinoCharacterArt.DrawPortrait(new Rect(area.center.x - 45, area.y - 5, 90, 131), portrait);
-        float alert = Mathf.Clamp01((float)guest.Alertness / 100) * 78;
-        Fill(new Rect(area.center.x + 51, area.y, 5, 78), PixelCasinoSkin.Rule);
-        Fill(new Rect(area.center.x + 51, area.y + 78 - alert, 5, alert), PixelCasinoSkin.Alert);
-        if (new Rect(area.center.x - 45, area.y - 5, 90, 131).Contains(Event.current.mousePosition))
-        {
-            GUI.Label(new Rect(area.center.x - 169, area.y + 10, 124, 24), name, accent);
-            GUI.Label(new Rect(area.center.x - 169, area.y + 34, 124, 22), GuestTraits(guest.Personality), body);
-        }
-        var cash = new Rect(area.center.x + 61, area.y + 93, 66, 40);
-        CasinoChipStack.DrawWallet(new Vector2(cash.x, cash.yMax - 12), guest.Chips, .82f);
-        if (cash.Contains(Event.current.mousePosition))
-            GUI.Label(new Rect(cash.x, cash.y - 25, 140, 25), F("Chip balance: {0}", guest.Chips), body);
+        string name = CasinoGuestDisplay.DisplayName(guest.Name, isWishGuest);
+        var portrait = CasinoGuestDisplay.Actor(session, BlackjackGame.AnchorId, guest);
+        var face = new Rect(area.center.x - 50, area.y - 20, 100, 146);
+        guestDisplays[seatIndex].Draw(face, portrait, guest, new Vector2(area.center.x + 61, area.y + 121),
+            .82f, new Vector2(face.center.x - (seatIndex == BlackjackGame.SeatCount - 1 ? 60 : 0), 31), name);
         if (seat != null)
             CasinoChipStack.Draw(new Vector2(area.center.x + 84, area.y + 177), seat.CommittedWager, .7f);
         string wager = seat != null ? F("Wagers: {0} chips", seat.CommittedWager) : T(guest.HasLeft ? "Left the table" : "No wager");
         if (recorded && seatResult != null) wager = F("{0} · Net {1}", wager, Signed(seatResult.ChipDelta));
-        GUI.Label(new Rect(x, area.y + 130, w, 20), wager, centered);
+        float labelWidth = Mathf.Min(w, centered.CalcSize(new GUIContent(wager)).x + 20);
+        var plaque = new Rect(area.center.x - labelWidth / 2, area.y + 129, labelWidth, 22);
+        Fill(plaque, Slate);
+        GUI.Label(plaque, wager, centered);
         if (seat == null || seat.Cards.Count == 0) return;
 
         bool split = seat.Hands.Count == 2;
@@ -322,7 +316,9 @@ internal sealed partial class BlackjackTable
         else
         {
             string notice = skillNotice == null ? T("Divert and bury share one use") : T(skillNotice);
-            GUI.Label(new Rect(x, area.y + 162, area.width - 28, 26), notice, body);
+            var label = new Rect(x, area.y + 162, area.width - 28, 26);
+            Fill(label, Slate);
+            GUI.Label(label, notice, body);
         }
     }
 

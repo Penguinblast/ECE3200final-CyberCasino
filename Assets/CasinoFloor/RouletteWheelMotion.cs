@@ -121,15 +121,16 @@ internal sealed partial class RouletteWheelMotion
         // The bowl's slope pulls the ball inward as it slows. A rolling drag and the
         // moving wheel's bumpers account for energy loss and deflections.
         float inwardForce = (targetRadius - radius) * 48f - radialSpeed * 6f - tangentSpeed * tangentSpeed / radius;
-        if (target.HasValue)
+        int? aim = target ?? guidedPocket;
+        if (aim.HasValue)
         {
-            float slip = Mathf.DeltaAngle(AngleOf(position), WheelAngle + target.Value * Arc) * Mathf.Deg2Rad;
+            float slip = Mathf.DeltaAngle(AngleOf(position), WheelAngle + aim.Value * Arc) * Mathf.Deg2Rad;
             float guided = Mathf.Clamp(slip * radius * 5.3f + WheelSpeed * Mathf.Deg2Rad * radius, -6.6f, 6.6f);
             targetSpeed = Mathf.Lerp(targetSpeed, guided, Mathf.SmoothStep(0f, 1f,
                 Mathf.InverseLerp(.48f, .72f, Progress)));
         }
 
-        if(!target.HasValue)targetSpeed=ApplySectorBias(position,radius,targetSpeed);
+        if(!aim.HasValue)targetSpeed=ApplySectorBias(position,radius,targetSpeed);
         ball.AddForce(radial * inwardForce + tangent * ((targetSpeed - tangentSpeed) * 5.7f));
         deflectors.MoveRotation(-WheelAngle);
         physics.Simulate(Step);
@@ -140,7 +141,7 @@ internal sealed partial class RouletteWheelMotion
     {
         captureAngle = Mathf.Repeat(AngleOf(ball.position) - WheelAngle, 360f);
         captureRadius = ball.position.magnitude;
-        capturedPocket = WrapPocket((target ?? PocketAt(AngleOf(ball.position), WheelAngle))+lateOffset);
+        capturedPocket = WrapPocket((target ?? guidedPocket ?? PocketAt(AngleOf(ball.position), WheelAngle))+lateOffset);
         ball.simulated = false;
     }
 
