@@ -113,8 +113,53 @@ public sealed class CasinoNetwork : MonoBehaviour
             nodes.TryGetValue(RouletteGame.AnchorId, out var wheel)) BeginConnection(Lobby, wheel);
     }
 
+    SlotCabinetAudio slotAudio;
+    readonly SlotBusinessDisplay slotDisplay = new SlotBusinessDisplay();
+    bool ViewingSlots => Panel == SlotPanelId && !PlayPaused && !Session.Run.HasOffer &&
+        !claimedUpgrade.HasValue && !console.InEnding && !IsConnecting && (poker == null || !poker.IsOpen);
+
+#if UNITY_EDITOR
+    [ContextMenu("测试下一次试机出现777")]
+    void ForceSlot777()
+    {
+        if (Application.isPlaying && ViewingSlots) console.SlotLights.ForceNext = true;
+    }
+
+    [ContextMenu("仅预览777庆祝动画")]
+    void PreviewSlot777()
+    {
+        if (Application.isPlaying && ViewingSlots) console.SlotLights.PreviewSecret();
+    }
+#endif
+
+    void ResetSlotPresentation()
+    {
+        slotDisplay.Clear();
+        console.SlotFeedback.Reset();
+        console.SlotCircuits.Sync(SlotMachineSkill.None);
+        console.SlotPrinter.Close();
+        slotAudio?.Stop();
+        console.SlotLights.Reset();
+    }
+
+    void OnDisable() => ResetSlotPresentation();
+
     void Update()
     {
+        if (ViewingSlots)
+        {
+            var slots = Session.SlotMachine;
+            if (!console.SlotPrinter.Open)
+            {
+                console.SlotPrinter.Sync(slots);
+                console.SlotCircuits.Sync(slots.ActiveSkill);
+            }
+            console.SlotLights.Tick(Time.unscaledDeltaTime, !slots.IsInspecting);
+            slotAudio?.Tick(Time.unscaledDeltaTime);
+        }
+        else if (console.SlotPrinter.Open || console.SlotLights.Active || slotDisplay.Pending.HasValue)
+            ResetSlotPresentation();
+
         if (console.InEnding)
         {
             if (console.EndingDone)
@@ -152,6 +197,15 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (!PlayPaused)
         {
             Session.Tick(Time.deltaTime, choosingDestination: claimedUpgrade.HasValue);
+            if (ViewingSlots)
+            {
+                var slots = Session.SlotMachine;
+                console.SlotFeedback.Tick(Time.unscaledDeltaTime, slots.ActiveSkill);
+                console.SlotCircuits.Tick(Time.unscaledDeltaTime, new SlotPanelFeedback.Snapshot(Session));
+                if (console.SlotPrinter.Tick(slots, Time.unscaledDeltaTime)) slotAudio?.Print();
+                bool accepting = !slots.IsInspecting && slots.TargetTraffic > 0 && slots.CurrentTraffic > 0 && Time.deltaTime > 0;
+                slotDisplay.Update(console.SlotLights, Session.HighestSlotMultiplierThisTick, accepting);
+            }
             crowd.Tick(Time.deltaTime, Panel == "mirror");
         }
         visitor.Update(crowd.visits.AtMirror, Session.WishActive, PlayPaused ? 0f : Time.deltaTime);
@@ -243,6 +297,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void OpenPauseMenu()
     {
+        if (Panel == SlotPanelId) ResetSlotPresentation();
         hover = null;
         roulette.CancelSpinPress();
         dice?.CancelDrag();
@@ -455,6 +510,9 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (id.StartsWith("table.")) Session.SeatPatron(id, crowd.visits.AtTable(id));
         if (id == SlotMachineGame.AnchorId)
         {
+            if (slotAudio == null) slotAudio = new SlotCabinetAudio(gameObject, console.SlotLights, console.SlotCircuits);
+            console.SlotCircuits.Sync(Session.SlotMachine.ActiveSkill);
+            console.SlotPrinter.Sync(Session.SlotMachine);
             activeTable = target;
             Panel = SlotPanelId;
         }
@@ -538,6 +596,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void DisconnectPanel()
     {
+        if (Panel == SlotPanelId) ResetSlotPresentation();
         if (Panel == JohnnyPanel) CasinoAudioSettings.EndConversation();
         if (AtBaccarat) console.ResetBaccarat();
         if (Panel == "roulette") roulette.Close();
@@ -724,6 +783,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void OnApplicationPause(bool paused)
     {
+        if (paused && Panel == SlotPanelId) ResetSlotPresentation();
         applicationPaused = paused;
         duckRace.SetAudioPaused(PlayPaused);
         neonShuttle.SetAudioPaused(PlayPaused);
@@ -790,6 +850,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     }
     void OnApplicationFocus(bool hasFocus)
     {
+        if (!hasFocus && Panel == SlotPanelId) ResetSlotPresentation();
         focused = hasFocus;
         duckRace.SetAudioPaused(PlayPaused);
         neonShuttle.SetAudioPaused(PlayPaused);

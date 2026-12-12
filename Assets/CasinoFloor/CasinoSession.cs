@@ -140,6 +140,7 @@ public sealed partial class CasinoSession
         public long slotCycleNet;
         public RoundRecord receipt;
         public int credits = 200;
+        public bool hasClaimedSlot777Reward;
         public int[] marketItems = new int[6];
         public int streak, runIncome;
         public bool metJohnny, ownsFactoryReset;
@@ -283,12 +284,26 @@ public sealed partial class CasinoSession
 
     public int Credits => state.credits;
 
+    internal const int Slot777Reward = 300;
+
+    internal bool TryClaimSlot777()
+    {
+        if (state.hasClaimedSlot777Reward || !TryAddCredits(Slot777Reward)) return false;
+        state.hasClaimedSlot777Reward = true;
+        Save();
+        return true;
+    }
+
     internal void AddCheatCredits()
     {
-        const int amount = 10000;
-        if (IsPractice || state.endingStarted || Credits > int.MaxValue - amount) return;
+        if (TryAddCredits(10000)) Save();
+    }
+
+    bool TryAddCredits(int amount)
+    {
+        if (IsPractice || state.endingStarted || amount <= 0 || Credits > int.MaxValue - amount) return false;
         state.credits += amount;
-        Save();
+        return true;
     }
 
     internal const int FactoryResetPrice = 10000;
@@ -904,8 +919,13 @@ public sealed partial class CasinoSession
     }
 
     /// <summary>Advance only by elapsed active play time. No wall-clock penalty between sessions.</summary>
+    // Transient, read only after Tick returns. Both sides of a contract deadline
+    // contribute to this single sample. Never saved or used for settlement.
+    internal int? HighestSlotMultiplierThisTick { get; private set; }
+
     public void Tick(float dt, bool choosingDestination = false)
     {
+        HighestSlotMultiplierThisTick = null;
         if (dt <= 0 || float.IsInfinity(dt) || float.IsNaN(dt)) return;
         bool playing = !Run.HasOffer && !choosingDestination;
         bool hadCooldown = Cooldown > 0f;
@@ -933,7 +953,12 @@ public sealed partial class CasinoSession
 
     void AdvanceSlotMachine(float dt)
     {
-        foreach (var spin in SlotMachine.Tick(dt)) RecordSlotSpin(spin);
+        foreach (var spin in SlotMachine.Tick(dt))
+        {
+            RecordSlotSpin(spin);
+            if (spin.PayoutMultiplier > (HighestSlotMultiplierThisTick ?? -1))
+                HighestSlotMultiplierThisTick = spin.PayoutMultiplier;
+        }
     }
 
     private static Ledger LoadLedger(string file)
