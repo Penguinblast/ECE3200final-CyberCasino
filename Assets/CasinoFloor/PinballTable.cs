@@ -40,9 +40,12 @@ internal sealed partial class PinballTable
     internal bool CanLeave => !launchRequested && (game == null || game.Phase == PinballPhase.Betting ||
         game.Phase == PinballPhase.BetsLocked || game.Phase == PinballPhase.Voided || recorded);
 
-    internal void Open(CasinoSession ledger)
+    Sprite entranceCabinet;
+
+    internal void Open(CasinoSession ledger, Sprite cabinet = null)
     {
         Close();
+        entranceCabinet = cabinet;
         session = ledger;
         try
         {

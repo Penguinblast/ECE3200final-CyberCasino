@@ -167,24 +167,9 @@ internal sealed partial class DiceTerminal
         Text(new Rect(440,292,400,40),game.failed?L("手法暴露，接待结束","Exposed — reception ended"):game.visitEnd=="departure"?L("顾客离场，接待结束","Guest left — reception ended"):L("目标完成","Goal reached"),22);
         if(Button(new Rect(500,355,280,42),L("返回大厅","Return to lobby")))back();
     }
-    void DrawSleeveHand(){
-        // Layered tapered cloth, cuff and palm; rounded fingers continue behind the dice.
-        Fill(new Rect(0,561,92,122),new Color(.08f,.12f,.19f));
-        Fill(new Rect(0,568,105,105),new Color(.14f,.21f,.3f));
-        Fill(new Rect(12,570,82,5),new Color(.2f,.29f,.39f));
-        Fill(new Rect(98,570,19,100),new Color(.85f,.79f,.65f));
-        Fill(new Rect(102,574,5,92),new Color(.98f,.94f,.81f));
-        Fill(new Rect(117,575,294,91),new Color(.56f,.36f,.26f));
-        Fill(new Rect(120,572,291,87),new Color(.82f,.63f,.48f));
-        Fill(new Rect(130,578,274,74),new Color(.91f,.72f,.56f));
-        for(int i=0;i<4;i++){
-            float y=578+i*20;float length=28-Mathf.Abs(i-1)*4;
-            Fill(new Rect(401,y,length,17),new Color(.85f,.65f,.5f));
-            Fill(new Rect(405,y+2,length-7,11),new Color(.94f,.76f,.6f));
-        }
-        Fill(new Rect(138,653,64,19),new Color(.82f,.6f,.44f));
-        Fill(new Rect(145,650,53,14),new Color(.94f,.75f,.58f));
-    }
+    void DrawSleeveHand() =>
+        PixelCasinoSkin.Draw(new Rect(0, 550, 440, 136), "SleeveDice", ScaleMode.StretchToFill);
+
     static Rect ReserveRect(int i) => new Rect(125+i*98,575,70,70);
     void DrawDieIcon(Rect r,int type,bool selected)
     {

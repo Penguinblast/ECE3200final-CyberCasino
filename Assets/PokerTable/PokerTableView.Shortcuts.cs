@@ -13,12 +13,11 @@ public sealed partial class PokerTableView {
     void BuildShortcutVisuals(){
         leftArm=Place(layout,"Left wrist",-310,427,300,96);
         armGroup=leftArm.gameObject.AddComponent<CanvasGroup>();
-        Block(leftArm,"Sleeve cloth",0,17,204,69,Rgb(0x253A4B));
-        Block(leftArm,"Cuff",184,17,20,69,Gold);
-        var palm=Block(leftArm,"Left hand",204,24,88,55,Rgb(0xD9AD8E));
-        palm.raycastTarget=false;BindPointer(palm.gameObject,"stash",false); // Drop target only: never intercept card clicks.
-        Block(leftArm,"Thumb",211,66,35,19,Rgb(0xD9AD8E));
-        for(int i=0;i<4;i++)Block(leftArm,"Finger "+i,272,25+i*14,25-i*2,11,Rgb(0xE7BE9E));
+        var sleeve = Block(leftArm, "Sleeve and hand art", 0, 10, 300, 96, Color.white);
+        sleeve.sprite = PixelCasinoSkin.Art("SleevePoker");
+        var palm = Block(leftArm, "Sleeve drop zone", 204, 24, 88, 55, Color.clear);
+        BindPointer(palm.gameObject, "stash", false); // Keep the original drop geometry.
+        palm.raycastTarget = false;
         wristCard=BuildCard(leftArm,"Card from sleeve",219,-7,52,73,true);
         wristCard.Face.raycastTarget=true;
         BindPointer(wristCard.Root,"stash",true);

@@ -141,7 +141,6 @@ internal sealed class StartupSavePicker
             if (completed)
             {
                 card.Title.text = CasinoSession.EndingTitle;
-                card.Legend.font = CasinoLanguage.NameFont;
                 card.Legend.supportRichText = false;
                 card.Legend.text = info.Legend;
             }

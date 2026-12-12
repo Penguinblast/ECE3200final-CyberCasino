@@ -10,14 +10,29 @@ internal static class CasinoLanguage
     static readonly Regex PassedLog = new Regex(@"^(.+?) complete\. \+(\d+) cr / \+(\d+) XP\.(?: Link upgraded to level (\d+)\.)?$");
     static readonly Regex FailedLog = new Regex(@"^(.+?) expired\. -(\d+) cr\.$");
     static Font uiFont;
-    static Font nameFont;
-    internal static Font NameFont => nameFont ? nameFont : nameFont =
-        Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Arial" }, 30) ?? UiFont;
 
     internal static bool Chinese => PlayerPrefs.GetInt(PreferenceKey, 0) != 1;
     internal static string SwitchLabel => Chinese ? "English" : "简体中文";
-    internal static Font UiFont => uiFont ? uiFont : uiFont = Resources.Load<Font>("CasinoUI") ??
-        Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    internal static Font UiFont
+    {
+        get
+        {
+            if (uiFont) return uiFont;
+            uiFont = Resources.Load<Font>("fusion-pixel-12px-proportional-zh_hans");
+            if (!uiFont) return uiFont = Resources.Load<Font>("CasinoUI");
+
+            Font.textureRebuilt -= KeepPixelFontSharp;
+            Font.textureRebuilt += KeepPixelFontSharp;
+            KeepPixelFontSharp(uiFont);
+            return uiFont;
+        }
+    }
+
+    static void KeepPixelFontSharp(Font rebuilt)
+    {
+        if (rebuilt == uiFont && rebuilt.material.mainTexture is Texture atlas)
+            atlas.filterMode = FilterMode.Point;
+    }
 
     internal static void Toggle()
     {

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using System.Collections.Generic;
 using CyberCasino.Poker;
@@ -35,6 +36,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     PokerTerminal poker;
     DiceTerminal dice;
     CasinoRewardView rewards;
+    Canvas tableBackdrop;
     Camera feed;
     CasinoAnchor hover, destination, activeTable;
     string nextZone;
@@ -45,6 +47,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     CasinoCrowd crowd;
     bool focused = true;
     bool applicationPaused;
+    bool AtGameTable => Panel.Length > 0 && activeTable && activeTable.anchorId.StartsWith("table.", StringComparison.Ordinal);
     bool PlayPaused => pauseMenu.IsOpen || !focused || applicationPaused || (dice != null && dice.IsPaused) || roulette.IsPaused || (poker!=null&&poker.IsPaused);
     UpgradeId? claimedUpgrade;
     bool RewardVisible => claimedUpgrade.HasValue || (Session.Run.HasOffer &&
@@ -82,7 +85,9 @@ public sealed class CasinoNetwork : MonoBehaviour
                 new[] { CasinoCharacterArt.Guest(3), CasinoCharacterArt.Guest(13), CasinoCharacterArt.Guest(8) });
             if(pokerViewPrefab)dice.SetSounds(pokerViewPrefab.WagerSound,pokerViewPrefab.PayoutSound);
         }
-        roulette.SetSceneAssets(pokerViewPrefab?pokerViewPrefab.FeltSprite:null,new[]{CasinoCharacterArt.Guest(3),CasinoCharacterArt.Guest(13)},pokerViewPrefab?pokerViewPrefab.WagerSound:null,pokerViewPrefab?pokerViewPrefab.PayoutSound:null);
+        roulette.SetSceneAssets(pokerViewPrefab ? pokerViewPrefab.FeltSprite : null,
+            new[] { CasinoCharacterArt.Guest(3), CasinoCharacterArt.Guest(13) },
+            pokerViewPrefab ? pokerViewPrefab.WagerSound : null, pokerViewPrefab ? pokerViewPrefab.PayoutSound : null);
         console.RulesRequested = OpenTableRules;
         if (poker != null)
         {
@@ -96,6 +101,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         }
         rewards = new CasinoRewardView(transform, ClaimUpgrade, () => Session.RerollUpgrades(),
             ReturnAfterReward, ContinueAfterReward, WithdrawAfterReward);
+        tableBackdrop = new GameObject("Table backdrop canvas", typeof(Canvas)).GetComponent<Canvas>();
+        tableBackdrop.transform.SetParent(transform, false);
+        tableBackdrop.renderMode = RenderMode.ScreenSpaceOverlay;
+        tableBackdrop.sortingOrder = -1;
+        tableBackdrop.enabled = false;
+        PixelCasinoSkin.AddTableBackdrop(tableBackdrop.transform);
         SetLens(Lobby, 1f);
         if (Session.EndingPending) { console.BeginEnding(true); return; }
         if (Session.RouletteSpinsCompleted > 0 &&
@@ -361,6 +372,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void LateUpdate()
     {
+        tableBackdrop.enabled = AtGameTable && !console.InEnding && !RewardVisible && (poker == null || !poker.IsOpen);
         if (soundtrack == null) return;
         bool danger = false;
         if (activeTable && !RewardVisible && !PlayPaused)
@@ -467,7 +479,7 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             else if (id == PinballGame.AnchorId)
             {
-                pinball.Open(Session);
+                pinball.Open(Session, target.GetComponent<SpriteRenderer>()?.sprite);
                 Panel = PinballTable.PanelId;
             }
             else if (id == NeonShuttleGame.AnchorId)
@@ -653,6 +665,17 @@ public sealed class CasinoNetwork : MonoBehaviour
             dice.Draw();
             return;
         }
+        if (!AtGameTable) DrawFloorOverlays();
+        console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
+            DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball, DrawNeonShuttle);
+        if (Event.current.type == EventType.Repaint && TryGetRoomExit(out var exit, out var arrow))
+            overlay.DrawRoomExit(exit, arrow, LobbyReturnArea().Contains(Event.current.mousePosition) && !PanelCovers(Event.current.mousePosition));
+        if (IsConnecting && Event.current.type == EventType.Repaint)
+            overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
+    }
+
+    void DrawFloorOverlays()
+    {
         float transition = Mathf.Clamp01(elapsed / ConnectionTime);
         string room = Zone == Lobby ? nextZone : Zone;
         if (!string.IsNullOrEmpty(room) && room != Lobby)
@@ -697,12 +720,6 @@ public sealed class CasinoNetwork : MonoBehaviour
             }
             if (!IsConnecting && hover && Panel.Length == 0) overlay.DrawSelection(feed, hover);
         }
-        console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
-            DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball, DrawNeonShuttle);
-        if (Event.current.type == EventType.Repaint && TryGetRoomExit(out var exit, out var arrow))
-            overlay.DrawRoomExit(exit, arrow, LobbyReturnArea().Contains(Event.current.mousePosition) && !PanelCovers(Event.current.mousePosition));
-        if (IsConnecting && Event.current.type == EventType.Repaint)
-            overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }
 
     void OnApplicationPause(bool paused)

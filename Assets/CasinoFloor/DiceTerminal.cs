@@ -160,7 +160,6 @@ internal sealed partial class DiceTerminal
         try
         {
             GUI.skin.font = CasinoLanguage.UiFont;
-            PixelCasinoSkin.DrawTableRoom(new Rect(0, 0, Screen.width, Screen.height));
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             Vector2 origin = new Vector2(Screen.width - 1280f * scale, Screen.height - 720f * scale) * .5f;
             GUI.matrix = savedMatrix * Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(scale, scale, 1f));
@@ -214,7 +213,9 @@ internal sealed partial class DiceTerminal
         Fill(new Rect(0, 0, 1280, 720), new Color(0, 0, 0, .85f));
         if(help){DrawRules();return;}
         PixelCasinoSkin.Frame(new Rect(350, 130, 580, 478), PixelCasinoSkin.Slate);
-        Text(new Rect(390, 185, 500, 40), "已暂停", 26);
+        var heading = new GUIStyle(PixelCasinoSkin.Button(26)) { alignment = TextAnchor.MiddleLeft };
+        heading.normal.background = null;
+        GUI.Label(new Rect(390, 177, 500, 46), L("已暂停", "Paused"), heading);
         if (Button(new Rect(405, 250, 470, 45), "继续"))
             ToggleMenu();
         if (Button(new Rect(405, 310, 470, 45), "黑市 / 装备"))
@@ -285,7 +286,7 @@ internal sealed partial class DiceTerminal
         for (int t = 0; t < DiceTableGame.Price.Count; t++)
         {
             int y = 180 + t * 75;
-            Fill(new Rect(77, y - 4, 1100, 51), t % 2 == 0 ? (Color)PixelCasinoSkin.Ink : PixelCasinoSkin.Slate);
+            Fill(new Rect(77, y - 4, 1100, 51), t % 2 == 0 ? (Color)PixelCasinoSkin.Ink : (Color)PixelCasinoSkin.Slate);
             PixelCasinoSkin.DrawDie(new Rect(94, y + 1, 36, 38), 3 + t % 3, t);
             Text(new Rect(148, y, 530, 45), Names[t] + "  " + (ledger.DiceTestKit ? (t==0?L("普通骰不限量", "Standard dice unlimited"):L("可用库存 ", "Available stock ")+game.reserveStock[t]) : DiceTableGame.Price[t]+" 筹码"));
             if (Button(new Rect(710, y, 330, 42), ledger.OwnsDice(t) ? L("放入袖口位置 ", "Reserve slot ") + (slot + 1) : "购买"))
@@ -304,11 +305,11 @@ internal sealed partial class DiceTerminal
 
     void DrawTable()
     {
-        var feltArt = PixelCasinoSkin.Art("PokerFelt") ?? felt;
-        if (feltArt)
-            SpriteAt(feltArt, CasinoTableLayout.Felt);
-        else
-            Fill(CasinoTableLayout.Felt, new Color(.04f, .22f, .18f));
+        if (!PixelCasinoSkin.DrawTableFelt(CasinoTableLayout.Felt))
+        {
+            if (felt) SpriteAt(felt, CasinoTableLayout.Felt);
+            else Fill(CasinoTableLayout.Felt, new Color(.04f, .22f, .18f));
+        }
         DrawGuests();
         if (visual != null)
         {

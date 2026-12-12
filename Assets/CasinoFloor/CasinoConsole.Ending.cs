@@ -151,7 +151,7 @@ public sealed partial class CasinoConsole
         Border(field,Jade);
         if (entryStyle == null)
         {
-            entryStyle = new GUIStyle(GUI.skin.textField) { font = NameFont, fontSize = 36, alignment = center, richText = false };
+            entryStyle = new GUIStyle(GUI.skin.textField) { font = UiFont, fontSize = 36, alignment = center, richText = false };
             entryStyle.normal.background = entryStyle.focused.background = entryStyle.hover.background = null;
             entryStyle.normal.textColor = entryStyle.focused.textColor = entryStyle.hover.textColor = Color.white;
         }

@@ -49,7 +49,9 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
 
         var screen = new GameObject("Startup canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         screen.transform.SetParent(transform, false);
-        screen.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        var canvas = screen.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.pixelPerfect = true;
         var scaler = screen.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280, 720);
@@ -250,15 +252,17 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         var rect = Place(menu, id, 0, bottom, 1, top);
         var button = CreateButton(rect, primary, action);
         var caption = Label(Place(rect, "Caption", .082f, .05f, .83f, .95f),
-            top - bottom < .18f ? 17 : 24, primary ? Gold : Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+            24, primary ? Gold : Ivory, TextAnchor.MiddleLeft);
+        caption.resizeTextForBestFit = false;
         buttons.Add(button);
         captions.Add(caption);
     }
 
     internal static Button CreateButton(RectTransform rect, bool primary, Action action)
     {
-        var shape = rect.gameObject.AddComponent<StartupButtonShape>();
-        shape.Primary = primary;
+        var shape = rect.gameObject.AddComponent<Image>();
+        PixelCasinoSkin.Skin(shape);
+        shape.color = primary ? PixelCasinoSkin.Rule : PixelCasinoSkin.Slate;
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = shape;
         var colors = button.colors;
@@ -340,47 +344,5 @@ internal sealed class CasinoStartupMenu : MonoBehaviour
         rect.anchorMax = new Vector2(right, top);
         rect.offsetMin = rect.offsetMax = Vector2.zero;
         return rect;
-    }
-}
-
-[RequireComponent(typeof(CanvasRenderer))]
-internal sealed class StartupButtonShape : MaskableGraphic
-{
-    internal bool Primary { get; set; }
-
-    protected override void OnPopulateMesh(VertexHelper mesh)
-    {
-        mesh.Clear();
-        var bounds = rectTransform.rect;
-        var border = Primary ? new Color32(223, 143, 70, 255) : new Color32(103, 147, 150, 255);
-        var fill = Primary ? new Color32(49, 33, 37, 244) : new Color32(23, 30, 43, 237);
-        Polygon(mesh, bounds, 10, border);
-        bounds = Rect.MinMaxRect(bounds.xMin + 1.5f, bounds.yMin + 1.5f, bounds.xMax - 1.5f, bounds.yMax - 1.5f);
-        Polygon(mesh, bounds, 9, fill);
-
-        var accent = Primary ? new Color32(248, 178, 94, 255) : new Color32(143, 187, 186, 255);
-        if (Primary)
-            StartupRain.Quad(mesh, new Vector2(bounds.xMin + 2, bounds.yMin + 8),
-                new Vector2(bounds.xMin + 5, bounds.yMax - 8), accent);
-
-        float x = bounds.xMax - 20f;
-        float y = bounds.center.y;
-        int first = mesh.currentVertCount;
-        mesh.AddVert(new Vector2(x - 4f, y - 7f), accent, Vector2.zero);
-        mesh.AddVert(new Vector2(x + 4f, y), accent, Vector2.zero);
-        mesh.AddVert(new Vector2(x - 4f, y + 7f), accent, Vector2.zero);
-        mesh.AddTriangle(first, first + 1, first + 2);
-    }
-
-    static void Polygon(VertexHelper mesh, Rect r, float cut, Color32 col)
-    {
-        int start = mesh.currentVertCount;
-        mesh.AddVert(new Vector2(r.xMin, r.yMin), col, Vector2.zero);
-        mesh.AddVert(new Vector2(r.xMax - cut, r.yMin), col, Vector2.zero);
-        mesh.AddVert(new Vector2(r.xMax, r.yMin + cut), col, Vector2.zero);
-        mesh.AddVert(new Vector2(r.xMax, r.yMax), col, Vector2.zero);
-        mesh.AddVert(new Vector2(r.xMin + cut, r.yMax), col, Vector2.zero);
-        mesh.AddVert(new Vector2(r.xMin, r.yMax - cut), col, Vector2.zero);
-        for (int i = 1; i < 5; i++) mesh.AddTriangle(start, start + i, start + i + 1);
     }
 }

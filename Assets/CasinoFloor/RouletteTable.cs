@@ -118,7 +118,7 @@ internal sealed partial class RouletteTable
             float diameter = Mathf.Min(285f, area.height - 255);
             var wheel = new Rect(270 - diameter * .5f, 198, diameter, diameter);
             var felt = new Rect(14, 151, area.width - 28, area.height - 202);
-            DrawSprite(PixelCasinoSkin.Art("PokerFelt") ?? tableFelt, felt);
+            if (!PixelCasinoSkin.DrawTableFelt(felt)) DrawSprite(tableFelt, felt);
             dial.Draw(wheel,motion,game.LastNumber,false);
             DrawWheelCues(wheel);
             DrawTableScene();

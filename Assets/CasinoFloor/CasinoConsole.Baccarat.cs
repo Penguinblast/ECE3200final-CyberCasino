@@ -50,7 +50,7 @@ public sealed partial class CasinoConsole
             {
                 int card = cards[i];
                 string suit = new[] { "♠", "♦", "♣", "♥" }[card / 13];
-                Text(box, Rank(card) + suit, 19, card / 13 % 2 == 0 ? Ink : new Color32(156, 49, 72, 255), true, TextAnchor.MiddleCenter);
+                Text(box, Rank(card) + suit, 19, card / 13 % 2 == 0 ? Ink : (Color)new Color32(156, 49, 72, 255), true, TextAnchor.MiddleCenter);
             }
         }
         Text(new Rect(679, y, 230, 64), (Chinese ? "点数  " : "Total  ") + points, 23, Gold, true);
@@ -66,7 +66,8 @@ public sealed partial class CasinoConsole
         Text(new Rect(24, 270, 287, 56), session.Tracks(BaccaratRound.Table) ? session.TrackedLabel :
             patron == null ? (Chinese ? "本桌赌客" : "Table guest") : T(patron), 22, Gold, true, TextAnchor.MiddleCenter, true);
         var side = step == BaccaratStep.Bet ? baccaratBet : baccarat.Bet;
-        Text(new Rect(29, 335, 274, 44), (Chinese ? "下注  " : "Wager  ") + Side(side) + "   /   20", 19, Paper);
+        CasinoChipStack.Draw(new Vector2(35, 362), 20, .8f);
+        Text(new Rect(69, 333, 226, 44), (Chinese ? "下注  " : "Wager  ") + Side(side) + "   /   20", 19, Paper);
         Text(new Rect(29, 388, 274, 87), session.Tracks(BaccaratRound.Table) ? T(session.WishAction) :
             (Chinese ? "闲赢赔 20，庄赢赔 19，押和赢赔 160。和局退还庄闲注。" :
             "Net win on 20 chips: Player +20, Banker +19, Tie +160. A tie returns Player and Banker stakes."), 15, Mist, false, TextAnchor.UpperLeft, true);

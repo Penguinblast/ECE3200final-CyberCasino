@@ -9,7 +9,7 @@ internal sealed class CasinoPauseMenu
     string customRules;
     Vector2 rulesScroll;
     GUIStyle text;
-    GUIStyle button;
+    GUIStyle button, heading;
 
     System.Action dismissRules;
     bool directRules;
@@ -74,7 +74,8 @@ internal sealed class CasinoPauseMenu
             Font font = CasinoLanguage.UiFont;
             text = new GUIStyle(GUI.skin.label) { font = font, fontSize = 20, wordWrap = true };
             text.normal.textColor = PixelCasinoSkin.Paper;
-            button = PixelCasinoSkin.Button(20);
+            heading = new GUIStyle(text) { fontSize = 24 };
+            button = CasinoControls.Button(24);
         }
 
         var previous = GUI.matrix;
@@ -98,7 +99,7 @@ internal sealed class CasinoPauseMenu
                     DrawMain(network, leavePractice);
                     break;
                 case Page.Audio:
-                    GUI.Label(new Rect(42, 28, 556, 43), Localize("Audio settings", "音效设置"), text);
+                    GUI.Label(new Rect(42, 28, 556, 43), Localize("Audio settings", "音效设置"), heading);
                     CasinoAudioSettings.Effects = Slider(86, Localize("Sound effects", "音效音量"), CasinoAudioSettings.Effects);
                     CasinoAudioSettings.Music = Slider(184, Localize("Background music", "背景音乐音量"), CasinoAudioSettings.Music);
                     DrawBack();
@@ -107,7 +108,7 @@ internal sealed class CasinoPauseMenu
                     DrawText(Localize("How to play", "玩法说明"), customRules ?? Rules(gameId));
                     if (directRules)
                     {
-                        if (GUI.Button(new Rect(42, 446, 556, 48), Localize("Continue to table", "进入赌桌"), CasinoControls.Button(20, CasinoControls.Kind.Primary))) Back();
+                        if (GUI.Button(new Rect(42, 446, 556, 48), Localize("Continue to table", "进入赌桌"), CasinoControls.Button(24, CasinoControls.Kind.Primary))) Back();
                     }
                     else DrawBack();
                     break;
@@ -139,7 +140,7 @@ internal sealed class CasinoPauseMenu
 
     void DrawText(string title, string body)
     {
-        GUI.Label(new Rect(42, 22, 556, 48), title, text);
+        GUI.Label(new Rect(42, 22, 556, 48), title, heading);
         var content = new GUIContent(body);
         float height = Mathf.Max(280, text.CalcHeight(content, 525));
         rulesScroll = GUI.BeginScrollView(new Rect(42, 80, 556, 280), rulesScroll, new Rect(0, 0, 525, height));
@@ -149,8 +150,8 @@ internal sealed class CasinoPauseMenu
 
     void DrawMain(CasinoNetwork network, System.Action leavePractice)
     {
-        GUI.Label(new Rect(42, 20, 556, 42), Localize("Paused", "已暂停"), text);
-        if (GUI.Button(new Rect(42, 70, 556, 48), Localize("Continue", "继续游戏"), CasinoControls.Button(20, CasinoControls.Kind.Primary))) Back();
+        GUI.Label(new Rect(42, 20, 556, 42), Localize("Paused", "已暂停"), heading);
+        if (GUI.Button(new Rect(42, 70, 556, 48), Localize("Continue", "继续游戏"), CasinoControls.Button(24, CasinoControls.Kind.Primary))) Back();
         if (GUI.Button(new Rect(42, 134, 270, 45), Localize("How to play", "玩法说明"), button)) page = Page.Rules;
         if (GUI.Button(new Rect(328, 134, 270, 45), CasinoLanguage.SwitchLabel, button)) CasinoLanguage.Toggle();
         if (GUI.Button(new Rect(42, 191, 270, 45), Localize("Audio settings", "音量设置"), button)) page = Page.Audio;
@@ -169,7 +170,7 @@ internal sealed class CasinoPauseMenu
         GUI.enabled = enabled && network.CanMenuExit(false);
         if (GUI.Button(new Rect(42, 308, 270, 45), Localize("Return to lobby", "返回大厅"), button)) page = Page.Leave;
         GUI.enabled = enabled && network.CanMenuExit(true);
-        if (GUI.Button(new Rect(328, 308, 270, 45), Localize("Save and return to title", "保存并返回主菜单"), button)) page = Page.Save;
+        if (GUI.Button(new Rect(328, 308, 270, 45), Localize("Save and return to title", "保存并返回主菜单"), CasinoControls.Button(20))) page = Page.Save;
         GUI.enabled = enabled;
         float noteTop = 370;
         if (network.CanOpenDiceTools)

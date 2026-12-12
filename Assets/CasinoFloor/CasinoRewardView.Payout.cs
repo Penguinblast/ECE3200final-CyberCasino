@@ -31,7 +31,7 @@ internal sealed partial class CasinoRewardView
         var account = Fill(payoutRoot, "Balance", 983, 24, 265, 58, Slate).rectTransform;
         Fill(account, "Balance accent", 0, 0, 4, 58, Gold);
         wallet = Label(account, "Credits", 8, 0, 250, 58, 22, Gold, TextAnchor.MiddleCenter);
-        if (!chip) chip = ChipSprite();
+        if (!chip) chip = CasinoChipStack.SpriteAt(10);
         for (int i = 0; i < tokens.Length; i++)
         {
             var token = Fill(payoutRoot, "Chip", 0, 0, 32, 32, Color.white);
@@ -118,22 +118,6 @@ internal sealed partial class CasinoRewardView
             wallet.text = F("CREDITS  {0}", value.ToString("N0"));
         }
         return true;
-    }
-
-    static Sprite ChipSprite()
-    {
-        var texture = new Texture2D(16, 16, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        for (int y = 0; y < 16; y++)
-        for (int x = 0; x < 16; x++)
-        {
-            float dx = Mathf.Abs(x - 7.5f), dy = Mathf.Abs(y - 7.5f);
-            float r = dx * dx + dy * dy;
-            bool stripe = dx < 1 || dy < 1 || Mathf.Abs(dx - dy) < 1;
-            texture.SetPixel(x, y, r > 62 ? Color.clear : r > 47 || (r > 15 && r < 24) ? Ink :
-                r > 15 && stripe ? Paper : y < 5 ? new Color32(196, 106, 25, 255) : Gold);
-        }
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, 16, 16), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect);
     }
 
     static AudioClip Chime()

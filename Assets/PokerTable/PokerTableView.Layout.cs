@@ -181,26 +181,7 @@ namespace CyberCasino.Poker
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             var canvasRect = (RectTransform)canvas.transform;
-            var background = new GameObject("Room background", typeof(RectTransform), typeof(RawImage));
-            var backdrop = (RectTransform)background.transform;
-            backdrop.SetParent(canvasRect, false);
-            backdrop.anchorMin = Vector2.zero;
-            backdrop.anchorMax = Vector2.one;
-            backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
-            var roomImage = background.GetComponent<RawImage>();
-            roomImage.raycastTarget = false;
-            var roomTexture = PixelCasinoSkin.Texture(PixelCasinoSkin.TableRoom);
-            if (roomTexture)
-            {
-                roomImage.texture = roomTexture;
-                var aspect = background.AddComponent<AspectRatioFitter>();
-                aspect.aspectRatio = (float)roomTexture.width / roomTexture.height;
-                aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            }
-            else
-            {
-                roomImage.color = PixelCasinoSkin.Ink;
-            }
+            PixelCasinoSkin.AddTableBackdrop(canvasRect);
 
             layout = Place(canvasRect, "Fixed dealer composition", 0, 0, 1280, 720);
             layout.anchorMin = layout.anchorMax = layout.pivot = new Vector2(0.5f, 0.5f);
@@ -208,7 +189,7 @@ namespace CyberCasino.Poker
 
             Block(layout, "Top rail", 0, 0, 1280, 76, new Color32(21, 21, 27, 176));
             Block(layout, "Title rule", 58, 76, 1164, 1, Edge);
-            Block(layout, "Title accent", 58, 27, 4, 35, Gold);
+            Block(layout, "Timer status lamp", 57, 37, 7, 7, Gold);
             titleText = Label(layout, "Table title", "", 0, 0, 1, 1, 10, Ink, TextAnchor.MiddleLeft);
             titleText.gameObject.SetActive(false);
             rulesButton = MakeButton(layout, "Rules F1", 365, 26, 116, 34, () => RulesRequested?.Invoke(), true);
@@ -295,7 +276,7 @@ namespace CyberCasino.Poker
         private void BuildReactionNotice()
         {
             var notice = Panel(layout, "Latest reaction", 227, 497, 826, 41, Rgb(0xD48E75), Rgb(0x252523));
-            Block(notice, "Reaction accent", 0, 0, 4, 39, Alert);
+            Block(notice, "Reaction indicator", 5, 8, 6, 6, Alert);
             reactionSummary = Label(notice, "Summary", "", 14, 0, 626, 21, 17, Ink, TextAnchor.MiddleLeft, true);
             reactionEffect = Label(notice, "Effect", "", 14, 20, 626, 18, 13, Muted, TextAnchor.MiddleLeft);
             reactionSuspicion = Label(notice, "Suspicion change", "", 645, 0, 164, 39, 16, Alert, TextAnchor.MiddleRight, true);
@@ -312,7 +293,8 @@ namespace CyberCasino.Poker
             var portraitBounds = CasinoTableLayout.Portrait;
             var portrait = Block(root, "Standing character", portraitBounds.x, portraitBounds.y, portraitBounds.width, portraitBounds.height, Color.white);
             portrait.preserveAspect = true;
-            var turn = Block(root, "Turn marker", 83, 141, 68, 3, Gold);
+            var turn = Block(root, "Current turn indicator", 63, 111, 7, 7, Gold);
+            var dealer = Block(root, "Dealer button", 40, 22, 31, 31, Color.white);
             var reaction = Block(root, "Reaction marker", 83, 138, 68, 3, Alert).gameObject;
             reaction.SetActive(false);
             var alertBounds = CasinoTableLayout.Alertness;
@@ -349,7 +331,7 @@ namespace CyberCasino.Poker
             var bet = Label(root, "Current wager", "", 164, 216, 88, 18, 13, Gold, TextAnchor.MiddleCenter);
             info.parent.gameObject.SetActive(false); moneyInfo.parent.gameObject.SetActive(false);
             return new SeatDisplay {
-                Root=root, Portrait=portrait, Position=position, Outcome=outcome, Emotion=emotion, Action=action, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
+                Root=root, Portrait=portrait, Dealer=dealer, Position=position, Outcome=outcome, Emotion=emotion, Action=action, Name=name, Traits=traits, Stack=stack, Delta=delta, Bet=bet,
                 HoleCards=holeCards, ReactionHighlight=reaction, Turn=turn.gameObject,
                 Info=info.parent.gameObject, MoneyInfo=moneyInfo.parent.gameObject,
                 MoneyRect=money, ChipPieces=chips, AlertFill=alertFill.rectTransform,

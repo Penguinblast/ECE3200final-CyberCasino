@@ -295,8 +295,8 @@ internal sealed partial class CasinoRewardView
     static string RarityLabel(int tier) => tier == 3 ? (Chinese ? "传奇" : "Legendary") :
         tier == 2 ? (Chinese ? "史诗" : "Epic") : tier == 1 ? (Chinese ? "稀有" : "Rare") : (Chinese ? "普通" : "Common");
 
-    static Color RarityColor(int tier) => tier == 3 ? Gold : tier == 2 ? new Color32(213, 157, 255, 255) :
-        tier == 1 ? new Color32(112, 203, 255, 255) : Paper;
+    static Color RarityColor(int tier) => tier == 3 ? Gold : tier == 2 ? (Color)new Color32(213, 157, 255, 255) :
+        tier == 1 ? (Color)new Color32(112, 203, 255, 255) : Paper;
 
     Card hovered;
     void HoverCards(CasinoRun run)

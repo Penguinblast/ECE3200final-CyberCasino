@@ -89,7 +89,7 @@ internal static class DealerQteArt
         if (!qte.Active && qte.ResultPulse > 0)
             CasinoFeedOverlay.Fill(new Rect(card.x + 5, card.y + 3, card.width - 10, 3),
                 Transparent(HintColor(qte), qte.ResultPulse));
-        var style = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 19 };
+        var style = new GUIStyle(GUI.skin.label) { font = CasinoLanguage.UiFont, alignment = TextAnchor.MiddleCenter, fontSize = 19 };
         GUI.Label(new Rect(card.x, card.y + 6, card.width, 28), qte.Title, style);
         Color old = GUI.color;
         int count = KeycapCount(qte);

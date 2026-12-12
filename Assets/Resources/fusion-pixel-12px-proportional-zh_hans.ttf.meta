@@ -1,0 +1,19 @@
+fileFormatVersion: 2
+guid: cc527b7542f14051a1b3546a04001836
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 24
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontNames:
+  - Fusion Pixel 12px Prop zh-Hans
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: 698d167c6f464e2e84a839928472363e, type: 3}
+  customCharacters:
+  fontRenderingMode: 2
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1

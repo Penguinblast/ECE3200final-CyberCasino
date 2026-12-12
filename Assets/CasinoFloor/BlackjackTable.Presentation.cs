@@ -65,7 +65,7 @@ internal sealed partial class BlackjackTable
             float seatWidth = (area.width - 2 * seatInset - gap * (BlackjackGame.SeatCount - 1)) / BlackjackGame.SeatCount;
             var dealerArea = new Rect(144, 345, right - 144 - gap - skillWidth - 94, 200);
             Rect? flightTarget = null;
-            PixelCasinoSkin.Draw(new Rect(28, 186, area.width - 56, area.height - 229), "PokerFelt", ScaleMode.StretchToFill);
+            PixelCasinoSkin.DrawTableFelt(new Rect(28, 186, area.width - 56, area.height - 229));
             foreach (GuestState guest in snapshot.Guests)
             {
                 var guestArea = new Rect(seatInset + (guest.Seat - 1) * (seatWidth + gap), guestTop, seatWidth, 236);

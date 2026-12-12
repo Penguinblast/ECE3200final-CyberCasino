@@ -35,8 +35,8 @@ internal static class CasinoControls
         int k = (int)kind;
         if (backgrounds[k, state]) return backgrounds[k, state];
         Color32 edge = accents[k];
-        Color32 fill = state == 2 ? Color.Lerp(edge, Paper, .5f) :
-            state == 1 || kind == Kind.Primary ? edge : Color.Lerp(Ink, edge, .13f);
+        Color fill = state == 2 ? Color.Lerp(edge, Paper, .5f) :
+            state == 1 || kind == Kind.Primary ? (Color)edge : Color.Lerp(Ink, edge, .13f);
         var tex = new Texture2D(12, 12, TextureFormat.RGBA32, false) {
             hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
         };
@@ -46,7 +46,7 @@ internal static class CasinoControls
             {
                 int cut = Mathf.Min(x + y, 22 - x - y);
                 pixels[y * 12 + x] = cut < 3 ? new Color32(0, 0, 0, 0) :
-                    cut == 3 || x == 0 || x == 11 || y == 0 || y == 11 ? edge : fill;
+                    cut == 3 || x == 0 || x == 11 || y == 0 || y == 11 ? edge : (Color32)fill;
             }
         tex.SetPixels32(pixels);
         tex.Apply(false, true);

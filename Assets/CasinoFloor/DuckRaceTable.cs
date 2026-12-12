@@ -229,7 +229,7 @@ internal sealed partial class DuckRaceTable
             GUI.Label(new Rect(24, 16, 340, 38), T("Duck Race"), title);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && CanLeave && (session == null || !session.Run.HasOffer);
-            bool exit = GUI.Button(new Rect(789, 19, 187, 34), T("Return to lobby"), button);
+            bool exit = GUI.Button(new Rect(789, 19, 187, 34), T("Return to lobby"), CasinoControls.Button(15, CasinoControls.Kind.Back));
             GUI.enabled = enabled;
             if (exit) { leave(); return; }
 
@@ -243,8 +243,9 @@ internal sealed partial class DuckRaceTable
             DrawStartLights();
             GUI.Label(new Rect(672, 69, 302, 28), F("Round {0}", roundNumber), accent);
             GUI.Label(new Rect(672, 98, 302, 23), T("Win pays 5:2 plus stake"), body);
-            for (int number = 1; number <= DuckRaceGame.DuckCount; number++) DrawLane(number, 102 + (number - 1) * 85);
-            PixelCasinoSkin.Draw(new Rect(646, 222, 347, 146), "PokerFelt", ScaleMode.StretchToFill);
+            PixelCasinoSkin.DrawCabinetArt(new Rect(24, 102, 624, 340), "DuckPool", ScaleMode.StretchToFill);
+            for (int number = 1; number <= DuckRaceGame.DuckCount; number++) DrawLane(number, 119 + (number - 1) * 74);
+            CasinoArcadeSeats.Floor(new Rect(660, 241, 321, 87));
             DrawGuests();
             if (IsShowingResult) DrawRaceReceipt();
             DrawControls(area.height, leave);
@@ -278,20 +279,22 @@ internal sealed partial class DuckRaceTable
     void DrawLane(int number, float y)
     {
         bool winner = game.WinningDuckNumber == number;
-        bool selected = (IsLaunching || game.Phase == DuckRacePhase.Racing) && number == selectedDuck;
+        bool canSelect = IsLaunching || game.Phase == DuckRacePhase.Racing;
+        bool selected = canSelect && number == selectedDuck;
         double progress = game.GetProgress(number);
-        var lane = new Rect(24, y, 624, 77);
-        Fill(lane, winner ? Color.Lerp(Slate, Gold, FinishPulse * .28f) : selected ? Color.Lerp(Slate, Mint, .16f) : Slate);
-        Fill(new Rect(24, y, 3, 77), winner ? Gold : selected ? Mint : Rule);
-        if (selected) Fill(new Rect(24, y + 76, 624, 1), Mint);
-        GUI.Label(new Rect(37, y + 4, 102, 23), F("Lane {0}", number), accent);
-        GUI.Label(new Rect(135, y + 4, 171, 23), F("Wagers: {0} chips", game.Bets.Where(bet => bet.DuckNumber == number).Sum(bet => (long)bet.Amount)), body);
-        if (game.Phase == DuckRacePhase.Betting)
-            GUI.Label(new Rect(544, y + 4, 90, 23), "5 : 2", accent);
+        var lane = new Rect(45, y, 579, 73);
+        if (selected || winner)
         {
-            long houseNet = -game.Bets.Sum(bet => (long)bet.ChipDeltaFor(number));
-            GUI.Label(new Rect(304, y + 4, 218, 23), F("House if won: {0}", Signed(houseNet)), body);
+            Color color = winner ? Gold : Mint;
+            Fill(new Rect(lane.x, lane.y, lane.width, 2), color);
+            Fill(new Rect(lane.x, lane.yMax - 2, lane.width, 2), color);
         }
+        GUI.Label(new Rect(54, y + 2, 88, 21), F("Lane {0}", number), accent);
+        long wager = game.Bets.Where(bet => bet.DuckNumber == number).Sum(bet => (long)bet.Amount);
+        GUI.Label(new Rect(150, y + 2, 157, 21), F("Wagers: {0} chips", wager), body);
+        long houseNet = -game.Bets.Sum(bet => (long)bet.ChipDeltaFor(number));
+        if (lane.Contains(Event.current.mousePosition))
+            GUI.Label(new Rect(315, y + 2, 218, 21), F("House if won: {0}", Signed(houseNet)), body);
         if (game.Phase >= DuckRacePhase.Racing && game.Phase != DuckRacePhase.Voided)
         {
             int rank = 1;
@@ -300,22 +303,14 @@ internal sealed partial class DuckRaceTable
                 double otherProgress = game.GetProgress(other);
                 if (otherProgress > progress || (other != number && game.WinningDuckNumber == other && otherProgress == progress)) rank++;
             }
-            GUI.Label(new Rect(544, y + 4, 90, 23), F("Rank {0}", rank), accent);
+            GUI.Label(new Rect(533, y + 2, 90, 21), F("Rank {0}", rank), accent);
         }
 
-        const float trackStart = 58, finish = 609;
-        Color checkpoint = winner ? Color.Lerp(Paper, Gold, .6f + FinishPulse * .4f) : Paper;
-        var water = new Rect(40, y + 27, 592, 43);
-        PixelCasinoSkin.Draw(water, number % 2 == 0 ? "RaceLaneAlternate" : "RaceLane", ScaleMode.StretchToFill);
-        Fill(new Rect(trackStart, y + 62, finish - trackStart, 1), Rule);
-        Fill(new Rect(trackStart, y + 32, 1, 31), Rule);
-        for (int tile = 0; tile < 6; tile++)
-            Fill(new Rect(finish + (tile % 2) * 4, y + 34 + tile * 5, 4, 5), checkpoint);
-
-        float x = Mathf.Lerp(trackStart, finish, (float)progress);
-        DrawDuck(number, x, y, trackStart, winner);
-        GUI.Label(new Rect(x - 14, y + 53, 35, 20), "#" + number, accent);
-        if ((IsLaunching || game.Phase == DuckRacePhase.Racing) && !HasInspection && GUI.Button(lane, GUIContent.none, GUIStyle.none))
+        const float start = 78, finish = 598;
+        float x = Mathf.Lerp(start, finish, (float)progress);
+        DrawDuck(number, x, y, start, winner);
+        GUI.Label(new Rect(x - 12, y + 51, 36, 20), "#" + number, accent);
+        if (canSelect && !HasInspection && GUI.Button(lane, GUIContent.none, GUIStyle.none))
             TrySelectDuck(number);
     }
 
@@ -323,32 +318,17 @@ internal sealed partial class DuckRaceTable
     {
         foreach (GuestState guest in snapshot.Guests)
         {
-            float center = 737 + (guest.Seat - 1) * 154;
-            var portrait = new Rect(center - 33, 125, 66, 116);
             var actor = guest.Name == session.SeatName(DuckRaceGame.AnchorId)
-                ? CasinoCharacterArt.SpriteFor(session.SeatLook) : CasinoCharacterArt.Guest(guest.IdentityId);
-            CasinoCharacterArt.DrawPortrait(portrait, actor);
-            float alert = Mathf.Clamp01((float)guest.Alertness / 100) * 57;
-            Fill(new Rect(portrait.xMax + 5, 141, 5, 57), Rule);
-            Fill(new Rect(portrait.xMax + 5, 198 - alert, 5, alert), PixelCasinoSkin.Alert);
-            var cash = new Rect(center + 28, 222, 55, 33);
-            CasinoChipStack.DrawWallet(new Vector2(cash.x, cash.yMax - 10), guest.Chips, .69f);
-            if (cash.Contains(Event.current.mousePosition))
-                GUI.Label(new Rect(cash.x, cash.y - 18, cash.width, 20), guest.Chips.ToString(), body);
-            if (portrait.Contains(Event.current.mousePosition))
-                GUI.Label(new Rect(center - 65, 125, 145, 20), guest.Name, accent);
+                ? CasinoCharacterArt.SpriteFor(session.SeatLook)
+                : CasinoCharacterArt.Guest(guest.IdentityId);
             var bet = game.Bets.FirstOrDefault(wager => wager.GuestId == guest.Id);
-            if (bet == null) continue;
-            var wagerPosition = new Vector2(center - 16, 289);
-            CasinoChipStack.Draw(wagerPosition, bet.Amount, .78f);
-            GUI.Label(new Rect(center - 28, 303, 104, 22), F("Duck #{0}", bet.DuckNumber), accent);
-            if (new Rect(wagerPosition.x - 5, wagerPosition.y - 32, 63, 44).Contains(Event.current.mousePosition))
-                GUI.Label(new Rect(center - 28, 278, 110, 22), bet.Amount.ToString(), body);
             var settlement = game.Settlements.FirstOrDefault(result => result.GuestId == guest.Id);
-            if (settlement != null)
-                GUI.Label(new Rect(center - 38, 325, 130, 21), F("Net {0}", Signed(settlement.ChipDelta)), body);
+            var seat = new Rect(659 + (guest.Seat - 1) * 164, 138, 157, 177);
+            CasinoArcadeSeats.Draw(seat, guest, actor,
+                bet == null ? T("No wager") : (Chinese ? bet.DuckNumber + " 号鸭" : F("Duck #{0}", bet.DuckNumber)) + " · " + bet.Amount,
+                bet?.Amount ?? 0,
+                settlement == null ? null : F("Net {0}", Signed(settlement.ChipDelta)), accent, body);
         }
-
     }
 
     void DrawControls(float height, Action leave)

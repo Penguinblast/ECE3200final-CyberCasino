@@ -102,7 +102,7 @@ internal sealed partial class CasinoCrowd
             GUI.DrawTexture(new Rect(left + 2, top + 2, 356, 114), Texture2D.whiteTexture);
             GUI.color = Color.white;
             CasinoCharacterArt.DrawPortrait(new Rect(left + 10, top + 7, 55, 58), CasinoCharacterArt.SpriteFor(look), true);
-            var style = new GUIStyle(GUI.skin.label) { font = NameFont, fontSize = 18, alignment = TextAnchor.MiddleLeft };
+            var style = new GUIStyle(GUI.skin.label) { font = UiFont, fontSize = 18, alignment = TextAnchor.MiddleLeft };
             style.normal.textColor = new Color32(255, 204, 100, 255);
             GUI.Label(new Rect(left + 75, top + 6, 280, 28), name + "   /   " + trait, style);
             style.fontSize = 15;

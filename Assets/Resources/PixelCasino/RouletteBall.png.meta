@@ -4,7 +4,7 @@ TextureImporter:
   serializedVersion: 12
   mipmaps:
     enableMipMap: 0
-  isReadable: 0
+  isReadable: 1
   textureSettings:
     serializedVersion: 2
     filterMode: 0

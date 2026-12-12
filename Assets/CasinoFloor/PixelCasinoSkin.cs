@@ -5,8 +5,6 @@ using UnityEngine.UI;
 
 internal static class PixelCasinoSkin
 {
-    internal const string TableRoom = "TableRoom";
-
     internal static readonly Color32 Ink = new Color32(21, 21, 27, 255);
     internal static readonly Color32 Slate = new Color32(37, 33, 40, 255);
     internal static readonly Color32 Rule = new Color32(99, 71, 68, 255);
@@ -19,6 +17,7 @@ internal static class PixelCasinoSkin
     internal static readonly Color32 TicketInk = new Color32(77, 55, 51, 255);
 
     static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
+    static readonly Dictionary<string, Texture2D> imguiTextures = new Dictionary<string, Texture2D>();
     static readonly Dictionary<(string, RectInt), Sprite> sprites = new Dictionary<(string, RectInt), Sprite>();
     static readonly string[] Ranks = { "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
     static readonly int[] SuitRows = { 3, 2, 1, 0 }; // Game order: clubs, diamonds, hearts, spades.
@@ -92,26 +91,77 @@ internal static class PixelCasinoSkin
         if (texture && Event.current.type == EventType.Repaint) GUI.DrawTexture(area, texture, scale, true);
     }
 
-    internal static void DrawTableRoom(Rect area)
+    internal static void DrawCabinetArt(Rect area, string name, ScaleMode scale = ScaleMode.ScaleToFit)
     {
-        if (Event.current.type != EventType.Repaint) return;
-
-        var texture = Texture(TableRoom);
-        if (!texture)
-        {
-            CasinoFeedOverlay.Fill(area, Ink);
-            return;
-        }
-
-        var previousColor = GUI.color;
-        GUI.color = Color.white;
-        GUI.DrawTexture(area, texture, ScaleMode.ScaleAndCrop, false);
-        GUI.color = previousColor;
+        Color previous = GUI.color;
+        GUI.color = new Color(.55f, .55f, .55f, previous.a);
+        Draw(area, name, scale);
+        GUI.color = previous;
     }
+
+    internal static bool DrawPaletteArt(Rect area, string name, ScaleMode scale = ScaleMode.ScaleToFit)
+    {
+        if (Event.current.type != EventType.Repaint) return Texture(name);
+        var texture = ImguiTexture(name);
+        if (!texture) return false;
+        GUI.DrawTexture(area, texture, scale, true);
+        return true;
+    }
+
+    internal static Texture2D ImguiTexture(string name)
+    {
+        var original = Texture(name);
+        if (!original || QualitySettings.activeColorSpace != ColorSpace.Linear) return original;
+        if (imguiTextures.TryGetValue(name, out var texture) && texture) return texture;
+
+        // Compensate for the extra output gamma applied to IMGUI textures in linear color space.
+        var pixels = original.GetPixels32();
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = ((Color)pixels[i]).linear;
+        texture = new Texture2D(original.width, original.height, TextureFormat.RGBA32, false)
+        {
+            name = original.name + " for IMGUI",
+            filterMode = original.filterMode,
+            wrapMode = original.wrapMode,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        imguiTextures[name] = texture;
+        return texture;
+    }
+
+    internal static void AddTableBackdrop(Transform parent)
+    {
+        var backdrop = new GameObject("Room background", typeof(RectTransform), typeof(RawImage));
+        var rect = (RectTransform)backdrop.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+
+        var image = backdrop.GetComponent<RawImage>();
+        image.raycastTarget = false;
+        image.texture = Texture("TableRoom");
+        if (image.texture)
+        {
+            var aspect = backdrop.AddComponent<AspectRatioFitter>();
+            aspect.aspectRatio = (float)image.texture.width / image.texture.height;
+            aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        }
+        else image.color = Ink;
+    }
+
+    internal static bool DrawTableFelt(Rect area) => DrawPaletteArt(area, "PokerFelt", ScaleMode.StretchToFill);
 
     // IMGUI's color multiplier is sampled in the project's output color space.
     internal static Color Tint(Color color) =>
         QualitySettings.activeColorSpace == ColorSpace.Linear ? color.linear : color;
+
+    internal static void StatusLamp(Rect area, Color color)
+    {
+        CasinoFeedOverlay.Fill(area, Ink);
+        CasinoFeedOverlay.Fill(new Rect(area.x + 2, area.y + 2, area.width - 4, area.height - 4), color);
+    }
 
     internal static void Frame(Rect area, Color surface)
     {

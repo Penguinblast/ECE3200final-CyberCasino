@@ -84,11 +84,11 @@ namespace CyberCasino.Poker
                 display.Label.text = T(skill?.Label) ?? string.Empty;
                 bool primary = available && (skill.Id == "start" || skill.Id == "deal" || skill.Id == "continue");
                 var colors = display.Button.colors;
-                colors.normalColor = primary ? (Color)Gold : Rgb(0x41333A);
-                colors.highlightedColor = primary ? Rgb(0xF3CF8C) : Rgb(0x634640);
+                colors.normalColor = primary ? Gold : (Color)Rgb(0x41333A);
+                colors.highlightedColor = primary ? (Color)Rgb(0xF3CF8C) : (Color)Rgb(0x634640);
                 colors.selectedColor = colors.highlightedColor;
                 display.Button.colors = colors;
-                display.Label.color = primary ? PixelCasinoSkin.TicketInk : available ? Ink : Muted;
+                display.Label.color = primary ? (Color)PixelCasinoSkin.TicketInk : (available ? Ink : Muted);
                 display.DisabledReason.text = available ? string.Empty : T(skill?.DisabledReason) ?? string.Empty;
             }
 
@@ -216,7 +216,11 @@ namespace CyberCasino.Poker
             if (newHand || display.Id != seat?.Id)
                 display.ReactionHighlight.SetActive(false);
 
-            display.Position.text=T(seat?.PositionLabel??"");
+            bool isDealer = seat?.PositionLabel == "D";
+            display.Dealer.gameObject.SetActive(isDealer);
+            if (isDealer)
+                display.Dealer.sprite = PixelCasinoSkin.Art(Chinese ? "DealerButtonZh" : "DealerButtonEn");
+            display.Position.text = isDealer ? "" : T(seat?.PositionLabel ?? "");
             display.Winner=seat?.IsWinner??false;display.Loser=seat?.HasLost??false;display.Folded=seat?.Folded??false;
             display.Outcome.text=T(display.Winner?(seat.SplitWinner?"SPLIT":"WINNER"):display.Loser?"LOSS":"");
             display.Emotion.text=display.Winner?T("Ha ha!"):display.Loser?"...":"";
@@ -282,7 +286,7 @@ namespace CyberCasino.Poker
         {
             public string Id,RawName;
             public RectTransform Root, MoneyRect, AlertFill;
-            public Image Portrait;
+            public Image Portrait, Dealer;
             public bool Winner,Loser,Folded,Celebrating;
             public Text Position,Outcome,Emotion,Action;
             public GameObject TableBet;

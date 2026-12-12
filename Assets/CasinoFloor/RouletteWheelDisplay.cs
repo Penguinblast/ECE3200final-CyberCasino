@@ -140,9 +140,9 @@ internal sealed class RouletteWheelDisplay
     void EnsureTextures()
     {
         if (wheel) return;
-        wheel = PixelCasinoSkin.Texture("RouletteRotor");
-        housing = PixelCasinoSkin.Texture("RouletteCase");
-        sphere = PixelCasinoSkin.Texture("RouletteBall");
+        wheel = PixelCasinoSkin.ImguiTexture("RouletteRotor");
+        housing = PixelCasinoSkin.ImguiTexture("RouletteCase");
+        sphere = PixelCasinoSkin.ImguiTexture("RouletteBall");
         var shader = Resources.Load<Shader>("RouletteRotor");
         if (shader && shader.isSupported) rotorMaterial = new Material(shader);
     }
