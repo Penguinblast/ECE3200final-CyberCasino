@@ -19,6 +19,7 @@ internal sealed partial class RouletteTable
     GUIStyle title, body, accent, button;
 
     internal bool IsShowingResult => game != null && (menu || Time.unscaledTime < resultVisibleUntil);
+    internal bool HighAlert => HasInspection || game?.Snapshot?.Guests.Any(g => g.Alertness >= 75) == true;
     internal bool HasInspection => game != null && game.Snapshot.PendingInspection != null;
     internal bool IsSpinning => game != null && game.WheelMoving;
 

@@ -50,6 +50,7 @@ internal sealed class PokerTerminal
     internal bool IsOpen => view.gameObject.activeSelf;
     internal bool HasLiveHand => IsOpen && hand != null && !hand.Preparing && hand.Phase != Phase.Finished && hand.Phase != Phase.Failed;
     internal bool IsShowingPayout => IsOpen && payoutStarted && payoutElapsed < PayoutDuration;
+    internal bool HighAlert { get; private set; }
     internal bool HasInspection => IsOpen && hand != null && hand.Inspecting;
 
     internal void SetPausedByMenu(bool paused) => view.SetPausedByMenu(paused);
@@ -523,6 +524,7 @@ internal sealed class PokerTerminal
     void Render()
     {
         var tableGuests = guests.GetSnapshot();
+        HighAlert = tableGuests.Guests.Any(g => !g.HasLeft && g.Alertness >= 75);
         var snapshot = hand?.GetSnapshot();
         bool finished = !string.IsNullOrEmpty(settlement);
         bool active = hand != null && !finished;

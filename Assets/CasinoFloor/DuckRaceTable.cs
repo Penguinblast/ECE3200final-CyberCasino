@@ -39,6 +39,7 @@ internal sealed partial class DuckRaceTable
     internal bool CanLeave => game == null || game.Phase == DuckRacePhase.Betting ||
         (game.Phase == DuckRacePhase.BetsLocked && !IsLaunching) || game.Phase == DuckRacePhase.Voided || recorded;
     internal bool IsLaunching => countdownRemaining > 0f;
+    internal bool HighAlert => HasInspection || snapshot?.Guests.Any(g => g.Alertness >= 75) == true;
     internal bool HasInspection => snapshot?.PendingInspection != null;
     int PurgeCost => session.Run.Value(UpgradeId.EmergencyPurge);
 

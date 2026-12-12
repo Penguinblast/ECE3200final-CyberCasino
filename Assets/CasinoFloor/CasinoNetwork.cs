@@ -63,7 +63,8 @@ public sealed class CasinoNetwork : MonoBehaviour
     void Awake()
     {
         feed = Camera.main;
-        CasinoAudioSettings.StartMusic(gameObject);
+        soundtrack = new CasinoSoundtrack(gameObject);
+        CasinoAudioSettings.Attach(soundtrack);
         Session = new CasinoSession(slotSkills);
         foreach (var node in FindObjectsOfType<CasinoAnchor>())
         {
@@ -191,7 +192,9 @@ public sealed class CasinoNetwork : MonoBehaviour
             return;
         }
         if (pauseMenu.IsOpen) return;
-        if (TryGetRoomExit(out var exit, out _) && exit.Contains(new Vector2(pointer.x, Screen.height - pointer.y)))
+        var guiPoint = new Vector2(pointer.x, Screen.height - pointer.y);
+        if (TryGetRoomExit(out var exit, out _) &&
+            (exit.Contains(guiPoint) || LobbyReturnArea().Contains(guiPoint) && !PanelCovers(guiPoint)))
         {
             hover = null;
             if (primaryDown)
@@ -352,6 +355,28 @@ public sealed class CasinoNetwork : MonoBehaviour
         if (Panel == "roulette") { LeaveRoulette(authorizeFee: true); return; }
         if (Panel.Length > 0) DisconnectPanel();
         if (Zone != Lobby) BeginConnection(Lobby, null);
+    }
+
+    CasinoSoundtrack soundtrack;
+
+    void LateUpdate()
+    {
+        if (soundtrack == null) return;
+        bool danger = false;
+        if (activeTable && !RewardVisible && !PlayPaused)
+        {
+            switch (Panel)
+            {
+                case "roulette": danger = roulette.HighAlert; break;
+                case BlackjackTable.PanelId: danger = blackjack.HighAlert; break;
+                case DuckRaceTable.PanelId: danger = duckRace.HighAlert; break;
+                case PinballTable.PanelId: danger = pinball.HighAlert; break;
+                case NeonShuttleTable.PanelId: danger = neonShuttle.HighAlert; break;
+                case DiceTerminal.PanelId: danger = dice != null && dice.HighAlert; break;
+                default: danger = poker != null && poker.IsOpen && (poker.HighAlert || poker.HasInspection); break;
+            }
+        }
+        soundtrack.Mix(Zone, activeTable != null, danger);
     }
 
     void FixedUpdate()
@@ -525,12 +550,44 @@ public sealed class CasinoNetwork : MonoBehaviour
         float margin = zone == Lobby ? 0.15f : 0.38f;
         float aspect = feed.pixelWidth / (float)Mathf.Max(1, feed.pixelHeight);
         float size = Mathf.Max(frame.height * 0.5f + margin, (frame.width * 0.5f + margin) / aspect);
-        Vector2 center = Vector2.Lerp(startCenter, frame.center, progress);
+        // Reserve at least a quarter of the view for the adjoining casino floor.
+        Vector2 target = frame.center;
+        if (zone == MarketZone)
+        {
+            size = Mathf.Max(size, (frame.height + margin) / 1.5f);
+            target.y = frame.yMax + margin - size;
+        }
+        else if (zone == "office" || zone == "restroom")
+        {
+            size = Mathf.Max(size, (frame.width + margin) / (1.5f * aspect));
+            target.x = zone == "office" ? frame.xMax + margin - size * aspect
+                : frame.xMin - margin + size * aspect;
+        }
+        Vector2 center = Vector2.Lerp(startCenter, target, progress);
         feed.transform.position = new Vector3(center.x, center.y, -10f);
         feed.orthographicSize = Mathf.Lerp(startSize, size, progress);
     }
 
     CasinoAnchor ZoneArea(string zone) => nodes[zone == MarketZone ? MarketStreet : "room." + zone];
+
+    bool PanelCovers(Vector2 point)
+    {
+        if (Panel.Length == 0) return false;
+        if (Panel == JohnnyPanel) return true;
+        float scale = CasinoConsole.ViewportScale(Screen.width, Screen.height);
+        return CasinoConsole.PanelArea(Screen.width / scale, Screen.height / scale).Contains(point / scale);
+    }
+
+    Rect LobbyReturnArea()
+    {
+        Rect view = feed.pixelRect;
+        var area = Rect.MinMaxRect(view.xMin, Screen.height - view.yMax, view.xMax, Screen.height - view.yMin);
+        Rect room = ZoneArea(Zone).HitRect;
+        if (Zone == MarketZone) area.yMin = Screen.height - feed.WorldToScreenPoint(room.min).y;
+        else if (Zone == "office") area.xMax = feed.WorldToScreenPoint(room.min).x;
+        else area.xMin = feed.WorldToScreenPoint(room.max).x;
+        return area;
+    }
 
     bool TryGetRoomExit(out Rect bounds, out string arrow)
     {
@@ -602,6 +659,12 @@ public sealed class CasinoNetwork : MonoBehaviour
         {
             float outside = !IsConnecting ? 1f : (Zone == Lobby ? transition : nextZone == Lobby ? 1f - transition : 1f);
             overlay.DrawOutside(feed, ZoneArea(room).HitRect, outside);
+            if (TryGetRoomExit(out _, out _))
+            {
+                Rect hall = LobbyReturnArea();
+                bool overHall = hall.Contains(Event.current.mousePosition) && !PanelCovers(Event.current.mousePosition);
+                overlay.DrawLobbyReturn(hall, overHall);
+            }
         }
         if (Zone == Lobby || nextZone == Lobby)
         {
@@ -637,7 +700,7 @@ public sealed class CasinoNetwork : MonoBehaviour
         console.Draw(Session, Panel, activeTable, Zone, PlayPaused, Back, OpenPokerPractice, OpenCurrentSettings,
             DrawLiveRoulette, DrawBlackjack, DrawDuckRace, DrawPinball, DrawNeonShuttle);
         if (Event.current.type == EventType.Repaint && TryGetRoomExit(out var exit, out var arrow))
-            overlay.DrawRoomExit(exit, arrow);
+            overlay.DrawRoomExit(exit, arrow, LobbyReturnArea().Contains(Event.current.mousePosition) && !PanelCovers(Event.current.mousePosition));
         if (IsConnecting && Event.current.type == EventType.Repaint)
             overlay.DrawConnection(feed, destination, elapsed / ConnectionTime);
     }

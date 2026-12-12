@@ -34,6 +34,7 @@ internal sealed partial class PinballTable
 
     internal bool IsShowingResult { get; private set; }
     internal bool SkillUsed { get; private set; }
+    internal bool HighAlert => HasInspection || snapshot?.Guests.Any(g => g.Alertness >= 75) == true;
     internal bool HasInspection => snapshot?.PendingInspection != null;
     int PurgeCost => session.Run.Value(UpgradeId.EmergencyPurge);
     internal bool CanLeave => !launchRequested && (game == null || game.Phase == PinballPhase.Betting ||

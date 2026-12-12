@@ -121,6 +121,7 @@ internal sealed partial class NeonShuttleTable
 
     internal ViewState State { get; private set; }
     internal bool IsShowingResult { get; private set; }
+    internal bool HighAlert => HasInspection || State?.Riders.Any(g => g.Alertness >= 75) == true;
     internal bool HasInspection => State?.HasInspection == true;
     internal bool CanLeave => State == null || State.Phase == NeonShuttlePhase.Voided || recorded ||
         (State.Phase == NeonShuttlePhase.Betting && !lockRequested);

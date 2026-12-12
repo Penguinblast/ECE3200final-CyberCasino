@@ -37,9 +37,16 @@ internal sealed class CasinoFeedOverlay
         Fill(area, new Color(0.015f, 0.028f, 0.045f, Mathf.Lerp(0.57f, 0.02f, light)));
     }
 
-    internal void DrawRoomExit(Rect bounds, string arrow)
+    internal void DrawLobbyReturn(Rect area, bool hover)
     {
-        bool hover = bounds.Contains(Event.current.mousePosition);
+        if (Event.current.type != EventType.Repaint) return;
+        Fill(area, new Color(.012f, .023f, .033f, hover ? .15f : .52f));
+        if (hover) Brackets(area, Amber);
+    }
+
+    internal void DrawRoomExit(Rect bounds, string arrow, bool overHall)
+    {
+        bool hover = overHall || bounds.Contains(Event.current.mousePosition);
         var accent = hover ? Amber : Mint;
         Fill(bounds, new Color32(23, 27, 34, 242));
         Brackets(bounds, accent);
@@ -56,7 +63,7 @@ internal sealed class CasinoFeedOverlay
     {
         if (Event.current.type != EventType.Repaint) return;
         Rect r = ScreenRect(camera, room);
-        var shade = new Color(0.012f, 0.023f, 0.033f, opacity * 0.90f);
+        var shade = new Color(0.012f, 0.023f, 0.033f, opacity * 0.22f);
         Fill(new Rect(0, 0, Screen.width, r.yMin), shade);
         Fill(new Rect(0, r.yMax, Screen.width, Screen.height - r.yMax), shade);
         Fill(new Rect(0, r.yMin, r.xMin, r.height), shade);

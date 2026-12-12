@@ -331,10 +331,13 @@ public sealed partial class CasinoConsole
             enabled: !paused && session.CanActivateSlotSkill(skill));
     }
 
+    internal static Rect PanelArea(float width, float height) =>
+        new Rect((width - 1000) / 2, (height - 518) / 2 + 5, 1000, 518);
+
     void DrawPanel(CasinoSession session, string panel, CasinoAnchor table, string zone, Action back, float width, float height)
     {
         const float w = 1000, h = 518;
-        GUI.BeginGroup(new Rect((width - w) / 2, (height - h) / 2 + 5, w, h));
+        GUI.BeginGroup(PanelArea(width, height));
         try
         {
             bool market = panel == CasinoNetwork.MarketPanel;

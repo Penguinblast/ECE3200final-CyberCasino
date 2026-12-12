@@ -4,6 +4,7 @@ using DealerPrototype;
 internal sealed partial class DiceTerminal
 {
     internal const string AnchorId = "table.sicbo";
+    internal bool HighAlert => game != null && game.alert >= 75;
     internal const string PanelId = "dice";
     static readonly Rect MiniatureArea = new Rect(250, 285, 760, 318);
     GUIStyle button;

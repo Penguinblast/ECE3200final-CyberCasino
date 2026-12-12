@@ -52,6 +52,7 @@ internal sealed partial class BlackjackTable
 
     internal bool IsShowingResult { get; private set; }
     internal bool CanLeave => game == null || game.Phase == BlackjackPhase.Betting || game.Phase == BlackjackPhase.Voided || recorded;
+    internal bool HighAlert => HasInspection || snapshot?.Guests.Any(g => g.Alertness >= 75) == true;
     internal bool HasInspection => snapshot?.PendingInspection != null;
     internal bool IsDealing => cardInFlight.HasValue;
     internal bool IsShowingPeek => game != null && previewPhase == game.Phase
