@@ -37,7 +37,14 @@ internal sealed class CasinoVisits
         this.nodes = nodes;
         this.random = random;
         visitors = new Visit[actors.Length];
-        for (int i = 0; i < actors.Length; i++) visitors[i] = new Visit(actors[i], i * 4f);
+        for (int i = 0; i < actors.Length; i++) visitors[i] = new Visit(actors[i], i * 1.65f);
+    }
+
+    internal void Inspect(CasinoCrowd crowd, Vector2 point)
+    {
+        foreach (var v in visitors)
+            if (v.patron >= 0 && v.from != Mirror && v.feet.x > 7f && v.feet.x < 33f)
+                crowd.Consider(v.actor, v.patron, point);
     }
 
     internal int AtTable(string id)
@@ -146,7 +153,7 @@ internal sealed class CasinoVisits
         if (id == Door) return entrance;
         Vector2 center = nodes[id].transform.position;
         if (id == Mirror) return center + Vector2.down * 2.05f;
-        return center + new Vector2((seat - 1) * .75f, -1.65f);
+        return center + new Vector2((seat - (visitors.Length - 1) * .5f) * .75f, -1.65f);
     }
 
     static float Lane(Vector2 stop, string id)

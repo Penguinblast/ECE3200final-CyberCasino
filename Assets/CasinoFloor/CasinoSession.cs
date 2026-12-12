@@ -326,6 +326,8 @@ public sealed partial class CasinoSession
     }
 
     public int VisitorIndex => state.visitor;
+    internal static string PatronName(int i) => Patrons[i].Name;
+    internal static string PatronTrait(int i) => Patrons[i].Trait;
     internal static int PatronCount => Patrons.Length;
     internal bool MirrorOccupied { get; set; }
     internal int SeatedPatron { get; private set; } = -1;
@@ -351,8 +353,9 @@ public sealed partial class CasinoSession
     int PreferredTableIndex(int index)
     {
         var guest = Patrons[index];
-        return guest.Personality == Disposition.Collector
+        int choice = guest.Personality == Disposition.Collector
             ? (guest.Favourite + state.fulfilled[index] % WishTableCount) % WishTableCount : guest.Favourite;
+        return Tables[choice].Id == "table.vip" ? FindTable("table.poker") : choice;
     }
 
     // The first stop and dwell time distinguish a brief cautious visit from a long gambling session.
@@ -364,8 +367,10 @@ public sealed partial class CasinoSession
             case Disposition.Compulsive: return random.Next(2) == 0 ? "table.sicbo" : "table.slots";
             case Disposition.Generous: return "table.duckrace";
             case Disposition.Superstitious: return "table.roulette";
-            case Disposition.Collector: return Tables[random.Next(Tables.Length)].Id;
-            default: return "table.vip";
+            case Disposition.Collector:
+                string pick = Tables[random.Next(Tables.Length)].Id;
+                return pick == "table.vip" ? NeonShuttleGame.AnchorId : pick;
+            default: return "table.poker";
         }
     }
 

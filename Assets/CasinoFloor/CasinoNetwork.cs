@@ -180,6 +180,7 @@ public sealed class CasinoNetwork : MonoBehaviour
     {
         if (escapeDown)
         {
+            if (crowd.Dismiss()) return;
             if (pauseMenu.IsOpen) ResumeOrGoBack();
             else if (Panel == DiceTerminal.PanelId && dice.IsPaused)
             {
@@ -193,6 +194,8 @@ public sealed class CasinoNetwork : MonoBehaviour
         bool onMap = focused && Panel.Length == 0 && feed.pixelRect.Contains(pointer)
             && !console.HandlePointer(Zone, pointer, primaryDown, Session.SlotMachine);
         hover = onMap ? FindTarget(feed.ScreenToWorldPoint(pointer)) : null;
+        if (crowd.Point(onMap && Zone == Lobby && !IsConnecting, feed.ScreenToWorldPoint(pointer), primaryDown))
+            hover = null;
         leftLight = LightLevel(leftLight, "room.restroom");
         rightLight = LightLevel(rightLight, "room.office");
         streetLight = LightLevel(streetLight, MarketDoor);
@@ -536,6 +539,9 @@ public sealed class CasinoNetwork : MonoBehaviour
             return;
         }
         DrawFloor();
+        if (Zone == Lobby && Panel.Length == 0 && !IsConnecting && !RewardVisible)
+            crowd.DrawProfile(feed, Session);
+        else crowd.Dismiss();
         if (Session != null && !IsConnecting && (RewardVisible || Panel.Length == 0 || AtBaccarat))
             CasinoTutorial.Draw(Session, Zone, Panel, activeTable ? activeTable.anchorId : null,
                 AtBaccarat ? console.BaccaratHint : "", claimedUpgrade.HasValue);

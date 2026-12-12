@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 using Look = CasinoCharacterArt.Look;
 
-internal sealed class CasinoCrowd
+internal sealed partial class CasinoCrowd
 {
-    // Routes stay in aisles and on the two sidewalks. Ambient actors do not take map input.
+    // Routes stay in aisles and on the two sidewalks.
     static readonly Vector2[][] streetRoutes =
     {
         new[] { new Vector2(1.4f, 1.1f), new Vector2(6.7f, 1.1f), new Vector2(6.7f, 2.15f), new Vector2(1.4f, 2.15f) },
@@ -31,7 +31,14 @@ internal sealed class CasinoCrowd
 
         visits = new CasinoVisits(session, nodes, random, new[] {
             nodes["npc.guest1"].GetComponent<SpriteRenderer>(), nodes["npc.guest2"].GetComponent<SpriteRenderer>(),
-            nodes["npc.guest3"].GetComponent<SpriteRenderer>() });
+            nodes["npc.guest3"].GetComponent<SpriteRenderer>(),
+            MakeActor(host, material, "Guest 4"), MakeActor(host, material, "Guest 5") });
+        for (int i = 0; i < aisles.Length; i++)
+        {
+            var actor = MakeActor(host, material, "Lobby visitor " + i);
+            extras.Add(actor);
+            walkers.Add(new Walker(actor, aisles[i], extraLooks[i], random));
+        }
         var positions = PickUnique(streetLooks);
         int streetCount = random.Next(2, 4);
         for (int i = 0; i < streetCount; i++)
