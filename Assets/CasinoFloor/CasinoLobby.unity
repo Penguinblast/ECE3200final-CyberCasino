@@ -1233,74 +1233,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1000281}
 
---- !u!1 &1000300
-GameObject:
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1000301}
-  - component: {fileID: 1000302}
-  - component: {fileID: 1000303}
-  - component: {fileID: 1000304}
-  m_Layer: 0
-  m_Name: VIP
-  m_TagString: Untagged
-  m_IsActive: 1
---- !u!4 &1000301
-Transform:
-  m_GameObject: {fileID: 1000300}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 28.375, y: -14.10417, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_Children: 
-  - {fileID: 1000311}
-  m_Father: {fileID: 0}
---- !u!212 &1000302
-SpriteRenderer:
-  m_GameObject: {fileID: 1000300}
-  m_Enabled: 1
-  m_Materials:
-  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
-  m_SortingLayerID: 0
-  m_SortingOrder: 362
-  m_Sprite: {fileID: 21300000, guid: d05335dbfd774e26b015000000000008, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_WasSpriteAssigned: 1
---- !u!61 &1000303
-BoxCollider2D:
-  m_GameObject: {fileID: 1000300}
-  m_Enabled: 1
-  m_Density: 1
-  m_IsTrigger: 0
-  m_Offset: {x: 0, y: -0.1875}
-  m_Size: {x: 3.16667, y: 1.58333}
---- !u!114 &1000304
-MonoBehaviour:
-  m_GameObject: {fileID: 1000300}
-  m_Enabled: 1
-  m_Script: {fileID: 11500000, guid: d05335dbfd774e26b01500000000001a, type: 3}
-  m_Name: 
-  anchorId: table.vip
-  displayName: VIP Poker
-  dealerPosition: {fileID: 1000311}
-
---- !u!1 &1000310
-GameObject:
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1000311}
-  m_Layer: 0
-  m_Name: Dealer Position
-  m_TagString: Untagged
-  m_IsActive: 1
---- !u!4 &1000311
-Transform:
-  m_GameObject: {fileID: 1000310}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.41667, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_Children: []
-  m_Father: {fileID: 1000301}
-
 --- !u!1 &1000490
 GameObject:
   serializedVersion: 6
@@ -2185,7 +2117,7 @@ GameObject:
 Transform:
   m_GameObject: {fileID: 1000520}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 24.35, y: -19.25, z: 0}
+  m_LocalPosition: {x: 28.375, y: -14.10417, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_Children: []
   m_Father: {fileID: 0}
@@ -2196,7 +2128,7 @@ SpriteRenderer:
   m_Materials:
   - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
   m_SortingLayerID: 0
-  m_SortingOrder: 234
+  m_SortingOrder: 362
   m_Sprite: {fileID: 21300000, guid: 5116f74d705b40e99a346ef6c0ee7eb2, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_WasSpriteAssigned: 1
