@@ -330,6 +330,7 @@ public sealed class CasinoNetwork : MonoBehaviour
 
     void BeginConnection(string zone, CasinoAnchor target)
     {
+        console.CollapseSlotQuickControls();
         nextZone = zone;
         destination = target;
         hover = null;

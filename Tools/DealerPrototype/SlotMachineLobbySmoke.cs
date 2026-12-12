@@ -13,12 +13,14 @@ using Object = UnityEngine.Object;
 
 // Copy into Assets in an isolated project named SlotMachineValidation-*.
 // Launch with -batchmode -executeMethod SlotMachineLobbySmoke.Run and omit -quit.
+// Add -slotQuickControlsOnly to run only the lobby foldout checks.
 public sealed class SlotMachineLobbySmoke : MonoBehaviour
 {
     const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-    const string LobbyScene = "Assets/CasinoFloor/CasinoLobby.scene";
+    const string LobbyScene = "Assets/CasinoFloor/CasinoLobby.unity";
     static string SavePath => Path.Combine(Application.persistentDataPath, "casino-hacker-v1.json");
     static bool IsIsolated => Application.productName.StartsWith("SlotMachineValidation-", StringComparison.Ordinal);
+    static bool QuickControlsOnly => Environment.GetCommandLineArgs().Contains("-slotQuickControlsOnly");
 
     public static void Run()
     {
@@ -58,7 +60,7 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
             }
             yield return next;
         }
-        Debug.Log("SLOT_MACHINE_LOBBY_PASS " + Application.unityVersion);
+        Debug.Log((QuickControlsOnly ? "SLOT_QUICK_CONTROLS_PASS " : "SLOT_MACHINE_LOBBY_PASS ") + Application.unityVersion);
         EditorApplication.Exit(0);
     }
 
@@ -161,8 +163,11 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
 
     static IEnumerator CheckLobby()
     {
-        CheckLedger();
-        CheckSkillLedger();
+        if (!QuickControlsOnly)
+        {
+            CheckLedger();
+            CheckSkillLedger();
+        }
         var network = Object.FindObjectOfType<CasinoNetwork>();
         var session = network.Session;
         network.SendMessage("OnApplicationFocus", true);
@@ -175,27 +180,11 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
         Require(cabinet.GetComponent<SpriteRenderer>().sprite && network.FindTarget(cabinet.transform.position) == cabinet,
             "The distinct cabinet sprite and clickable scene anchor are imported");
         CheckSlotTranslations();
+        IEnumerator quickControls = CheckSlotQuickControls(network, cabinet, camera);
+        while (quickControls.MoveNext()) yield return quickControls.Current;
+        if (QuickControlsOnly) yield break;
+
         float consoleScale = CasinoConsole.ViewportScale(Screen.width, Screen.height);
-        Rect card = CasinoConsole.SlotQuickArea(Screen.width / consoleScale);
-        var plus = new Vector2((card.x + 230) * consoleScale, Screen.height - (card.y + 34) * consoleScale);
-        var underCard = new GameObject("Slot quick controls click-through probe").AddComponent<CasinoAnchor>();
-        underCard.transform.position = camera.ScreenToWorldPoint(new Vector3(plus.x, plus.y, -camera.transform.position.z));
-        underCard.hitSize = Vector2.one * 0.8f;
-        var tables = Field<List<CasinoAnchor>>(network, "tables");
-        tables.Insert(0, underCard);
-        Require(camera.pixelRect.Contains(plus) && network.FindTarget(underCard.transform.position) == underCard,
-            "The quick-control position would hit the underlying map without UI ownership");
-        network.HandleFloorInput(plus, primaryDown: true, escapeDown: false);
-        Require(session.SlotMachine.HouseEdgePercent == 11 && network.FocusedTarget == "" && !network.IsConnecting && network.Panel == "",
-            "A press in the plus control raises the edge by one point without connecting to the map behind it");
-        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
-        Require(session.SlotMachine.HouseEdgePercent == 11, "Hovering or releasing does not apply another step");
-        var minus = new Vector2((card.x + 154) * consoleScale, plus.y);
-        network.HandleFloorInput(minus, primaryDown: true, escapeDown: false);
-        Require(session.SlotMachine.HouseEdgePercent == 10 && !network.IsConnecting,
-            "The minus control lowers the edge by one point without opening a panel");
-        tables.Remove(underCard);
-        Destroy(underCard.gameObject);
 
         Vector2 cabinetPointer = camera.WorldToScreenPoint(cabinet.transform.position);
         network.HandleFloorInput(cabinetPointer, primaryDown: true, escapeDown: false);
@@ -369,6 +358,78 @@ public sealed class SlotMachineLobbySmoke : MonoBehaviour
             "Slot labels and formatted payout values switch to English");
         PlayerPrefs.SetInt(CasinoLanguage.PreferenceKey, preference);
     }
+
+    static IEnumerator CheckSlotQuickControls(CasinoNetwork network, CasinoAnchor cabinet, Camera camera)
+    {
+        CheckSlotQuickLayout();
+        var game = network.Session.SlotMachine;
+        float scale = CasinoConsole.ViewportScale(Screen.width, Screen.height);
+        float width = Screen.width / scale;
+        Rect card = CasinoConsole.SlotQuickArea(width);
+        Vector2 toggle = SlotQuickPointer(CasinoConsole.SlotQuickToggleArea(width).center, scale);
+        Vector2 plus = SlotQuickPointer(card.position + new Vector2(227, 22), scale);
+        Vector2 minus = SlotQuickPointer(card.position + new Vector2(155, 22), scale);
+        var underCard = new GameObject("Slot quick controls click-through probe").AddComponent<CasinoAnchor>();
+        underCard.anchorId = "table.slot-quick-probe";
+        underCard.transform.position = camera.ScreenToWorldPoint(new Vector3(plus.x, plus.y, -camera.transform.position.z));
+        underCard.hitSize = Vector2.one * 0.8f;
+        var tables = Field<List<CasinoAnchor>>(network, "tables");
+        tables.Insert(0, underCard);
+        Require(camera.pixelRect.Contains(plus) && network.FindTarget(underCard.transform.position) == underCard,
+            "The quick-control position would hit the underlying map without UI ownership");
+
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(network.FocusedTarget == underCard.anchorId, "The controls start collapsed and their footprint belongs to the map");
+        network.HandleFloorInput(toggle, primaryDown: true, escapeDown: false);
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(network.FocusedTarget == "" && !network.IsConnecting, "Opening the panel gives the UI ownership of its footprint");
+        network.HandleFloorInput(plus, primaryDown: true, escapeDown: false);
+        Require(game.HouseEdgePercent == 11 && network.FocusedTarget == "" && !network.IsConnecting && network.Panel == "",
+            "A press in the plus control raises the edge by one point without connecting to the map behind it");
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(game.HouseEdgePercent == 11, "Hovering or releasing does not apply another step");
+        network.HandleFloorInput(minus, primaryDown: true, escapeDown: false);
+        Require(game.HouseEdgePercent == 10 && !network.IsConnecting,
+            "The minus control lowers the edge by one point without opening a panel");
+        network.HandleFloorInput(toggle, primaryDown: true, escapeDown: false);
+        int hiddenSpins = game.Capture().spinsSettled;
+        yield return new WaitForSecondsRealtime(1.5f);
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(network.FocusedTarget == underCard.anchorId && game.Capture().spinsSettled > hiddenSpins,
+            "The map gets its hit area back and slot data continues to update with the panel collapsed");
+        network.HandleFloorInput(toggle, primaryDown: true, escapeDown: false);
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(network.FocusedTarget == "", "The same toggle reopens the panel after a data refresh");
+
+        network.HandleFloorInput(camera.WorldToScreenPoint(cabinet.transform.position), primaryDown: true, escapeDown: false);
+        yield return new WaitForSecondsRealtime(0.75f);
+        Require(network.Panel == CasinoNetwork.SlotPanelId, "The cabinet remains clickable while the quick controls are open");
+        if (network.Session.NeedsRules(SlotMachineGame.AnchorId))
+            network.HandleFloorInput(Vector2.zero, primaryDown: false, escapeDown: true);
+        network.Back();
+        network.HandleFloorInput(plus, primaryDown: false, escapeDown: false);
+        Require(network.Panel == "" && network.FocusedTarget == underCard.anchorId,
+            "Returning to the lobby collapses the quick controls again");
+        tables.Remove(underCard);
+        Destroy(underCard.gameObject);
+    }
+
+    static void CheckSlotQuickLayout()
+    {
+        foreach (var size in new[] { new Vector2Int(1280, 720), new Vector2Int(1920, 1080), new Vector2Int(1440, 1080), new Vector2Int(2560, 1080) })
+        {
+            float scale = CasinoConsole.ViewportScale(size.x, size.y);
+            float width = size.x / scale;
+            Rect toggle = CasinoConsole.SlotQuickToggleArea(width);
+            Rect card = CasinoConsole.SlotQuickArea(width);
+            Require(toggle.yMin > 58 && card.yMin > toggle.yMax && card.yMax < size.y / scale - 48 &&
+                card.xMax == toggle.xMax && toggle.xMax < width && card.xMin > width / 2 && card.width < 300,
+                "The right-aligned compact panel and toggle fit between the HUD and footer at " + size);
+        }
+    }
+
+    static Vector2 SlotQuickPointer(Vector2 position, float scale) =>
+        new Vector2(position.x * scale, Screen.height - position.y * scale);
 
     static Vector2 SlotSkillPointer(Rect panel, float scale, SlotMachineSkill skill)
     {

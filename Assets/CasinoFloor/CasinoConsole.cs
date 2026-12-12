@@ -16,8 +16,8 @@ public sealed partial class CasinoConsole
     static readonly Color Rose = PixelCasinoSkin.Alert;
     const float Header = 58f;
     const float Footer = 48f;
-    static readonly Rect SlotEdgeDecrease = new Rect(141, 22, 26, 24);
-    static readonly Rect SlotEdgeIncrease = new Rect(217, 22, 26, 24);
+    static readonly Rect SlotEdgeDecrease = new Rect(142, 10, 26, 24);
+    static readonly Rect SlotEdgeIncrease = new Rect(214, 10, 26, 24);
     static readonly string[] ModeLabels = { "HOUSE EDGE", "GUEST WIN", "SIGNATURE" };
     static readonly Color[] ModeColors = { Gold, Jade, Rose };
     static readonly Vector2Int[] DiePips =
@@ -33,6 +33,7 @@ public sealed partial class CasinoConsole
     GUIStyle lettering;
     GUIStyle hitArea;
     float tableResultVisibleUntil;
+    bool slotQuickExpanded;
 
     internal bool IsShowingTableResult => Time.unscaledTime < tableResultVisibleUntil;
 
@@ -51,7 +52,15 @@ public sealed partial class CasinoConsole
         return new Rect((width - tableWidth) * .5f, Header + (availableHeight - tableHeight) * .5f, tableWidth, tableHeight);
     }
 
-    internal static Rect SlotQuickArea(float width) => new Rect(width - 557f, Header + 9f, 542f, 54f);
+    internal static Rect SlotQuickToggleArea(float width) => new Rect(width - 169f, Header + 9f, 154f, 32f);
+
+    internal static Rect SlotQuickArea(float width)
+    {
+        Rect toggle = SlotQuickToggleArea(width);
+        return new Rect(toggle.xMax - 252f, toggle.yMax + 4f, 252f, 115f);
+    }
+
+    internal void CollapseSlotQuickControls() => slotQuickExpanded = false;
 
     internal static Rect SlotSkillButton(float panelHeight, SlotMachineSkill skill) =>
         new Rect(skill == SlotMachineSkill.PayoutSkim ? 28f : 510f, panelHeight - 48f, 462f, 36f);
@@ -69,8 +78,16 @@ public sealed partial class CasinoConsole
         float height = Screen.height / scale;
         if (point.y <= Header || point.y >= height - Footer) return true;
 
-        Rect quick = SlotQuickArea(Screen.width / scale);
-        if (zone != "lobby" || !quick.Contains(point)) return false;
+        if (zone != "lobby") return false;
+        float width = Screen.width / scale;
+        if (SlotQuickToggleArea(width).Contains(point))
+        {
+            if (primaryDown) slotQuickExpanded = !slotQuickExpanded;
+            return true;
+        }
+
+        Rect quick = SlotQuickArea(width);
+        if (!slotQuickExpanded || !quick.Contains(point)) return false;
         if (primaryDown)
         {
             Vector2 local = point - quick.position;
@@ -115,7 +132,7 @@ public sealed partial class CasinoConsole
             else if (panel == PinballTable.PanelId) drawPinball(tableArea);
             else if (panel == CasinoNetwork.SlotPanelId) DrawSlotDetails(session, tableArea, playPaused, back);
             else if (modal) DrawPanel(session, panel, table, zone, back, width, height);
-            else if (zone == "lobby") DrawSlotQuickControls(session.SlotMachine, SlotQuickArea(width));
+            else if (zone == "lobby") DrawSlotQuickControls(session.SlotMachine, width);
         }
         finally
         {
@@ -185,28 +202,40 @@ public sealed partial class CasinoConsole
             Text(new Rect(18, y - 34, width - 36, 30), session.SaveWarning, 15, Rose, true);
     }
 
-    void DrawSlotQuickControls(SlotMachineGame game, Rect bounds)
+    void DrawSlotQuickControls(SlotMachineGame game, float width)
     {
+        Rect toggle = SlotQuickToggleArea(width);
+        DrawButton(toggle, "Slot machine", Jade);
+        // Draw the arrow in pixels so it works with either language's font.
+        for (int row = 0; row < 4; row++)
+        {
+            int arrowWidth = 7 - row * 2;
+            float y = toggle.center.y - 2 + (slotQuickExpanded ? 3 - row : row);
+            Fill(new Rect(toggle.xMax - 15 - arrowWidth / 2, y, arrowWidth, 1), Jade);
+        }
+        if (!slotQuickExpanded) return;
+
+        Rect bounds = SlotQuickArea(width);
         Fill(bounds, Ink);
         Border(bounds, Rule);
         Fill(new Rect(bounds.x, bounds.y, 3, bounds.height), Jade);
         GUI.BeginGroup(bounds);
         try
         {
-            Text(new Rect(14, 2, 119, 50), "Slot machine", 16, Paper, true);
             int edge = game.HouseEdgePercent;
             string edgeLabel = edge == game.EffectiveHouseEdgePercent ? "Base house edge" :
                 F("Base · effective {0}%", game.EffectiveHouseEdgePercent);
-            Text(new Rect(131, 4, 122, 17), edgeLabel, 12, Mist, false, TextAnchor.MiddleCenter);
+            Text(new Rect(14, 10, 124, 24), edgeLabel, 12, Mist);
             DrawButton(SlotEdgeDecrease, "−", Jade, enabled: edge > SlotMachineGame.MinHouseEdgePercent);
             DrawButton(SlotEdgeIncrease, "+", Jade, enabled: edge < SlotMachineGame.MaxHouseEdgePercent);
-            Text(new Rect(171, 22, 42, 24), edge + "%", 16, Jade, true, TextAnchor.MiddleCenter);
-            Fill(new Rect(258, 9, 1, 36), Rule);
-            Text(new Rect(273, 4, 105, 19), "Guest traffic", 12, Mist);
-            Text(new Rect(273, 22, 105, 24), game.CurrentTraffic.ToString("0%"), 16, Paper, true);
-            Text(new Rect(390, 4, 143, 19), "Last 30 s net", 12, Mist);
-            Text(new Rect(390, 22, 143, 24), F("{0} chips", Signed(game.RecentNetChips)), 16,
-                game.RecentNetChips < 0 ? Rose : Jade, true);
+            Text(new Rect(168, 10, 46, 24), edge + "%", 16, Jade, true, TextAnchor.MiddleCenter);
+            Fill(new Rect(14, 42, 226, 1), Rule);
+            Text(new Rect(14, 43, 135, 35), "Guest traffic", 12, Mist);
+            Text(new Rect(149, 43, 91, 35), game.CurrentTraffic.ToString("0%"), 16, Paper, true, TextAnchor.MiddleRight);
+            Fill(new Rect(14, 78, 226, 1), Rule);
+            Text(new Rect(14, 79, 135, 35), "Last 30 s net", 12, Mist);
+            Text(new Rect(149, 79, 91, 35), F("{0} chips", Signed(game.RecentNetChips)), 16,
+                game.RecentNetChips < 0 ? Rose : Jade, true, TextAnchor.MiddleRight);
         }
         finally { GUI.EndGroup(); }
     }
