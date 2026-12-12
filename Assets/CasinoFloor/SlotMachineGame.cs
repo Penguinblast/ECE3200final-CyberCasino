@@ -60,7 +60,7 @@ public sealed class SlotMachineGame
     const double TrafficRecoveryPerSecond = 0.20;
     const double SpinThresholdTolerance = 1e-9;
     const double ProfitWindowSeconds = 30;
-    const int RecentPayoutLimit = 5;
+    internal const int RecentPayoutLimit = 5;
 
     static readonly int[] PayoutMultipliers = { 0, 1, 2, 5, 10 };
     readonly List<TimedSpin> history = new List<TimedSpin>();
@@ -106,6 +106,7 @@ public sealed class SlotMachineGame
     public double ExpectedNetChipsPerSecond => IsInspecting ? 0 : WagerChips * CurrentTraffic * EffectiveHouseEdgePercent / 100.0;
     public int RecentNetChips { get; private set; }
     public int RecentPayoutCount => Math.Min(history.Count, RecentPayoutLimit);
+    internal int SpinsSettled => spinsSettled;
     internal SlotMachineSkill ActiveSkill { get; private set; }
     internal double EffectSecondsRemaining { get; private set; }
     internal int Exposure { get; private set; }
